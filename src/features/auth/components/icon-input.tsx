@@ -34,7 +34,7 @@ export function IconInput({
       <Input
         aria-invalid={error}
         className={cn(
-          "text-foreground h-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-[15px] shadow-none sm:h-full",
+          "text-foreground h-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-base shadow-none sm:h-full",
           className,
         )}
         {...props}

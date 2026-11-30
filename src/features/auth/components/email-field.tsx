@@ -23,7 +23,7 @@ export function EmailField({
       <Label
         nativeID="email-label"
         htmlFor="email"
-        className="text-[13px] font-semibold"
+        className="text-sm font-semibold"
       >
         Email address
       </Label>

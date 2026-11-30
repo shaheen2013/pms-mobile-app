@@ -68,16 +68,12 @@ export default function VerifyEmailScreen() {
     <AuthScreen back>
       <View className="mt-2 items-center">
         <AuthHeroIcon variant="mail-check" />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-6 text-center">
           Verify Your Email
         </Text>
-        <Text className="text-muted-foreground mt-2.5 text-center text-[15px] leading-[22px]">
+        <Text variant="muted" className="mt-2.5 text-center text-base">
           We&apos;ve sent a 6-digit verification code to{"\n"}
-          <Text className="text-foreground text-[15px] font-semibold">
+          <Text className="text-foreground text-base font-semibold">
             {email || "your workspace email"}
           </Text>
         </Text>
@@ -104,14 +100,14 @@ export default function VerifyEmailScreen() {
           onPress={handleResend}
         >
           {seconds > 0 ? (
-            <Text className="text-muted-foreground text-[14px]">
+            <Text variant="muted">
               Resend code in{" "}
-              <Text className="text-primary text-[14px] font-semibold">
+              <Text variant="small" className="text-primary font-semibold">
                 {formatted}
               </Text>
             </Text>
           ) : (
-            <Text className="text-primary text-[14px] font-semibold">
+            <Text variant="small" className="text-primary font-semibold">
               Resend code
             </Text>
           )}

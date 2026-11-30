@@ -40,14 +40,10 @@ export default function ClientAccessScreen() {
     <AuthScreen back>
       <View className="mt-2 items-center">
         <AuthHeroIcon variant="shield-key" />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-6 text-center">
           Enter Client Access Code
         </Text>
-        <Text className="text-muted-foreground mt-2.5 px-4 text-center text-[15px] leading-[22px]">
+        <Text variant="muted" className="mt-2.5 px-4 text-center text-base">
           Provide the access code from your organization to continue.
         </Text>
       </View>

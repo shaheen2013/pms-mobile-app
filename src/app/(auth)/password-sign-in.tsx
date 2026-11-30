@@ -54,7 +54,7 @@ export default function PasswordSignInScreen() {
       <View className="mt-8 gap-5">
         <EmailField value={email} onChangeText={setValue} error={emailError} />
         <View>
-          <Label htmlFor="password" className="mb-2 text-[13px] font-semibold">
+          <Label htmlFor="password" className="mb-2 text-sm font-semibold">
             Password
           </Label>
           <View className="relative justify-center">

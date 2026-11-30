@@ -47,16 +47,12 @@ export default function SetNewPasswordScreen() {
     <AuthScreen back>
       <View className="mt-2 items-center">
         <AuthHeroIcon variant="lock-question" />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-6 text-center">
           Set New Password
         </Text>
-        <Text className="text-muted-foreground mt-2.5 px-2 text-center text-[15px] leading-[22px]">
+        <Text variant="muted" className="mt-2.5 px-2 text-center text-base">
           Create a new password for{"\n"}
-          <Text className="text-foreground text-[15px] font-semibold">
+          <Text className="text-foreground text-base font-semibold">
             {email || "your account"}
           </Text>
         </Text>

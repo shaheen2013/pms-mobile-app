@@ -37,14 +37,10 @@ export default function ResetPasswordScreen() {
     <AuthScreen back>
       <View className="mt-2 items-center">
         <AuthHeroIcon variant="lock-question" />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-6 text-center">
           Forgot Password?
         </Text>
-        <Text className="text-muted-foreground mt-2.5 px-2 text-center text-[15px] leading-[22px]">
+        <Text variant="muted" className="mt-2.5 px-2 text-center text-base">
           No worries. Enter your email address and we&apos;ll send you a link to
           reset your password.
         </Text>

@@ -82,7 +82,7 @@ export function CodeInput({
           }}
           aria-invalid={error}
           className={cn(
-            "border-input bg-background text-foreground h-14 min-w-0 flex-1 rounded-xl px-0 text-center text-[22px] font-semibold shadow-sm shadow-black/5 sm:h-14",
+            "border-input bg-background text-foreground h-14 min-w-0 flex-1 rounded-xl px-0 text-center text-2xl font-semibold shadow-sm shadow-black/5 sm:h-14",
             focused === index && "border-primary",
             error && "border-destructive",
           )}

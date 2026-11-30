@@ -259,12 +259,10 @@ export function InfoCallout({
           <Icon as={Info} size={20} className="text-primary" />
         </View>
         <View className="flex-1 gap-1">
-          <Text className="text-foreground text-[14px] font-semibold">
+          <Text variant="small" className="text-foreground font-semibold">
             {title}
           </Text>
-          <Text className="text-muted-foreground text-[13px] leading-[19px]">
-            {description}
-          </Text>
+          <Text variant="caption">{description}</Text>
         </View>
       </CardContent>
     </Card>

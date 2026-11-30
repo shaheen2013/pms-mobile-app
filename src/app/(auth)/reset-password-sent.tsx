@@ -19,22 +19,18 @@ export default function ResetPasswordSentScreen() {
     <AuthScreen back>
       <View className="mt-2 items-center">
         <AuthHeroIcon variant="success-check" />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-6 text-center">
           {isComplete ? "Password Reset Complete" : "Password Reset Email Sent"}
         </Text>
-        <Text className="text-muted-foreground mt-2.5 text-center text-[15px] leading-[22px]">
+        <Text variant="muted" className="mt-2.5 text-center text-base">
           {isComplete
             ? "Your password has been updated for\n"
             : "We've sent a password reset link to\n"}
-          <Text className="text-foreground text-[15px] font-semibold">
+          <Text className="text-foreground text-base font-semibold">
             {email || "your email address"}
           </Text>
         </Text>
-        <Text className="text-muted-foreground mt-4 px-2 text-center text-[14.5px] leading-[21px]">
+        <Text variant="muted" className="mt-4 px-2 text-center">
           {isComplete
             ? "You can now sign in to your workspace with your new password."
             : "Check your inbox and follow the instructions to set a new password."}

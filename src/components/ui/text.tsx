@@ -24,11 +24,15 @@ const textVariants = cva(
           Platform.select({ web: "scroll-m-20 first:mt-0" }),
         ),
         h3: cn(
-          "text-2xl font-semibold tracking-tight",
+          "text-2xl font-bold leading-snug tracking-tight",
           Platform.select({ web: "scroll-m-20" }),
         ),
         h4: cn(
-          "text-xl font-semibold tracking-tight",
+          "text-xl font-bold tracking-tight",
+          Platform.select({ web: "scroll-m-20" }),
+        ),
+        display: cn(
+          "text-3xl font-bold tracking-tight",
           Platform.select({ web: "scroll-m-20" }),
         ),
         p: "mt-3 leading-7 sm:mt-6",
@@ -39,7 +43,8 @@ const textVariants = cva(
         lead: "text-muted-foreground text-xl",
         large: "text-lg font-semibold",
         small: "text-sm font-medium leading-none",
-        muted: "text-muted-foreground text-sm",
+        muted: "text-muted-foreground text-sm leading-relaxed",
+        caption: "text-muted-foreground text-xs leading-normal",
       },
     },
     defaultVariants: {

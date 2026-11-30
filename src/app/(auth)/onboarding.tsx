@@ -97,14 +97,10 @@ export default function OnboardingScreen() {
           </View>
 
           <View className="mt-8 gap-3">
-            <Text
-              role="heading"
-              aria-level={1}
-              className="text-foreground text-[24px] font-bold leading-[31px] tracking-tight"
-            >
+            <Text variant="h3" className="text-foreground">
               {slide.title}
             </Text>
-            <Text className="text-muted-foreground text-[15px] leading-[22px]">
+            <Text variant="muted" className="text-base">
               {slide.description}
             </Text>
 
@@ -119,7 +115,7 @@ export default function OnboardingScreen() {
                   >
                     <Icon as={feature.icon} size={19} className={feature.color} />
                   </View>
-                  <Text className="text-foreground text-[15px] font-medium">
+                  <Text className="text-foreground text-base font-medium">
                     {feature.label}
                   </Text>
                 </View>
@@ -141,7 +137,7 @@ export default function OnboardingScreen() {
               className="h-10 px-6"
               onPress={finishOnboarding}
             >
-              <Text className="text-muted-foreground text-[15px] font-medium">
+              <Text variant="small" className="text-muted-foreground">
                 Skip
               </Text>
             </Button>

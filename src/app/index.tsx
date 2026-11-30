@@ -50,13 +50,12 @@ export default function SplashScreen() {
       <View className="flex-1 items-center justify-center px-6 pb-20">
         <BrandMark size={88} variant="inverse" />
         <Text
-          role="heading"
-          aria-level={1}
-          className="text-primary-foreground mt-7 text-[28px] font-bold tracking-tight"
+          variant="display"
+          className="text-primary-foreground mt-7"
         >
           Mediusware PMS
         </Text>
-        <Text className="mt-1.5 text-[14px] text-blue-200">
+        <Text variant="small" className="mt-1.5 font-normal text-blue-200">
           Project Management System
         </Text>
         <View
@@ -71,7 +70,7 @@ export default function SplashScreen() {
               className="text-primary-foreground"
             />
           </View>
-          <Text className="text-[14px] font-medium text-blue-100">
+          <Text variant="small" className="text-blue-100">
             Checking your session...
           </Text>
         </View>

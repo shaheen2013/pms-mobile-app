@@ -53,18 +53,16 @@ export function WorkspaceOption({
       >
         <Avatar alt={workspace.name} className="size-12 rounded-xl">
           <AvatarFallback className={cn("rounded-xl", style.bg)}>
-            <Text className={cn("text-[20px] font-bold", style.text)}>
+            <Text className={cn("text-xl font-bold", style.text)}>
               {workspace.initials}
             </Text>
           </AvatarFallback>
         </Avatar>
         <View className="flex-1 gap-0.5">
-          <Text className="text-foreground text-[16px] font-semibold">
+          <Text className="text-foreground text-base font-semibold">
             {workspace.name}
           </Text>
-          <Text className="text-muted-foreground text-[13px]">
-            Business unit
-          </Text>
+          <Text variant="caption">Business unit</Text>
         </View>
         <View
           className={cn(

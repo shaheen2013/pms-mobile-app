@@ -39,14 +39,10 @@ export default function SignInScreen() {
     <AuthScreen className="pt-12">
       <View className="items-center">
         <BrandMark size={64} />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-5 text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-5">
           Mediusware PMS
         </Text>
-        <Text className="text-muted-foreground mt-1.5 text-[15px]">
+        <Text variant="muted" className="mt-1.5 text-base">
           Sign in to your workspace
         </Text>
       </View>
@@ -121,7 +117,7 @@ export default function SignInScreen() {
               router.push("/reset-password");
             }}
           >
-            <Text className="text-primary text-[14px] font-medium">
+            <Text variant="small" className="text-primary">
               Forgot password?
             </Text>
           </Button>
@@ -158,7 +154,7 @@ export default function SignInScreen() {
               router.push("/client-access");
             }}
           >
-            <Text className="text-primary text-[14px] font-medium">
+            <Text variant="small" className="text-primary">
               Have a client access code?
             </Text>
           </Button>

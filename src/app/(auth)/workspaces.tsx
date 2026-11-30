@@ -44,14 +44,10 @@ export default function WorkspacesScreen() {
     >
       <View className="mb-7 items-center">
         <BrandMark size={58} />
-        <Text
-          role="heading"
-          aria-level={1}
-          className="text-foreground mt-5 text-center text-[24px] font-bold tracking-tight"
-        >
+        <Text variant="h3" className="text-foreground mt-5 text-center">
           Choose Your Workspace
         </Text>
-        <Text className="text-muted-foreground mt-1.5 text-center text-[15px]">
+        <Text variant="muted" className="mt-1.5 text-center text-base">
           Select a business unit to continue.
         </Text>
       </View>
