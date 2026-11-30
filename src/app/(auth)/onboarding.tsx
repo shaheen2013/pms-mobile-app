@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AuthGlassBackdrop } from "@/components/layout/auth-glass-backdrop";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -62,7 +63,8 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <SafeAreaView className="bg-background flex-1">
+    <SafeAreaView className="bg-background relative flex-1">
+      <AuthGlassBackdrop />
       <StatusBar style="dark" />
       <ScrollView
         className="flex-1"
