@@ -42,7 +42,7 @@ export default function SplashScreen() {
   ]);
 
   return (
-    <SafeAreaView className="relative flex-1 overflow-hidden bg-[#0B2E5B]">
+    <SafeAreaView className="bg-brand-navy relative flex-1 overflow-hidden">
       <StatusBar style="light" />
       <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-72">
         <BrandWaves />
@@ -52,11 +52,11 @@ export default function SplashScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-7 text-[28px] font-bold tracking-tight text-white"
+          className="text-primary-foreground mt-7 text-[28px] font-bold tracking-tight"
         >
           Mediusware PMS
         </Text>
-        <Text className="mt-1.5 text-[14px] text-[#B8D0EB]">
+        <Text className="mt-1.5 text-[14px] text-blue-200">
           Project Management System
         </Text>
         <View
@@ -65,9 +65,13 @@ export default function SplashScreen() {
           className="mt-16 items-center gap-4"
         >
           <View className="animate-spin motion-reduce:animate-none">
-            <Icon as={LoaderCircle} size={38} className="text-white/95" />
+            <Icon
+              as={LoaderCircle}
+              size={38}
+              className="text-primary-foreground"
+            />
           </View>
-          <Text className="text-[14px] font-medium text-[#E2E8F0]">
+          <Text className="text-[14px] font-medium text-blue-100">
             Checking your session...
           </Text>
         </View>

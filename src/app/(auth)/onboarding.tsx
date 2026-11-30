@@ -34,20 +34,20 @@ const FEATURES = [
   {
     label: "Plan & track work",
     icon: Zap,
-    bg: "bg-[#E8F3FF]",
-    color: "text-[#1976F3]",
+    bg: "bg-pastel-info",
+    color: "text-primary",
   },
   {
     label: "Collaborate across teams",
     icon: Users,
-    bg: "bg-[#E6F9ED]",
-    color: "text-[#16A34A]",
+    bg: "bg-pastel-success",
+    color: "text-success",
   },
   {
     label: "Monitor progress & milestones",
     icon: BarChart3,
-    bg: "bg-[#F3ECFF]",
-    color: "text-[#7C3AED]",
+    bg: "bg-pastel-planning",
+    color: "text-planning",
   },
 ] as const;
 
@@ -62,7 +62,7 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView className="bg-background flex-1">
       <StatusBar style="dark" />
       <ScrollView
         className="flex-1"
@@ -88,7 +88,7 @@ export default function OnboardingScreen() {
                     onPress={() => setSlideIndex(index)}
                     className={cn(
                       "h-2 rounded-full transition-all",
-                      active ? "w-5 bg-[#1976F3]" : "w-2 bg-[#CBD5E1]",
+                      active ? "bg-primary w-5" : "bg-border w-2",
                     )}
                   />
                 );
@@ -100,11 +100,11 @@ export default function OnboardingScreen() {
             <Text
               role="heading"
               aria-level={1}
-              className="text-[24px] font-bold leading-[31px] tracking-tight text-[#0F172A]"
+              className="text-foreground text-[24px] font-bold leading-[31px] tracking-tight"
             >
               {slide.title}
             </Text>
-            <Text className="text-[15px] leading-[22px] text-[#64748B]">
+            <Text className="text-muted-foreground text-[15px] leading-[22px]">
               {slide.description}
             </Text>
 
@@ -119,7 +119,7 @@ export default function OnboardingScreen() {
                   >
                     <Icon as={feature.icon} size={19} className={feature.color} />
                   </View>
-                  <Text className="text-[15px] font-medium text-[#1E293B]">
+                  <Text className="text-foreground text-[15px] font-medium">
                     {feature.label}
                   </Text>
                 </View>
@@ -129,19 +129,19 @@ export default function OnboardingScreen() {
 
           <View className="mt-10 items-center gap-2">
             <Button
-              className="h-[52px] w-full rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
+              variant="navy"
+              size="lg"
+              className="w-full"
               onPress={finishOnboarding}
             >
-              <Text className="text-[16px] font-semibold text-white">
-                Get Started
-              </Text>
+              <Text>Get Started</Text>
             </Button>
             <Button
               variant="ghost"
               className="h-10 px-6"
               onPress={finishOnboarding}
             >
-              <Text className="text-[15px] font-medium text-[#64748B]">
+              <Text className="text-muted-foreground text-[15px] font-medium">
                 Skip
               </Text>
             </Button>

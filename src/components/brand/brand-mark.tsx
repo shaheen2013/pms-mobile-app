@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const markVariants = cva("items-center justify-center overflow-hidden", {
   variants: {
     variant: {
-      default: "bg-[#0B2E5B]",
+      default: "bg-brand-navy",
       inverse: "border border-white/40 bg-white shadow-lg shadow-black/15",
     },
   },

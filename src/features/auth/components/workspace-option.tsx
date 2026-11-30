@@ -15,17 +15,17 @@ const optionVariants = cva(
   {
     variants: {
       selected: {
-        true: "border-[1.5px] border-[#1976F3] bg-[#F4F8FF]",
-        false: "border-[#E2E8F0] bg-white",
+        true: "border-[1.5px] border-primary bg-selected-surface",
+        false: "border-border bg-card",
       },
     },
   },
 );
 
 const TONE_STYLES = {
-  blue: { bg: "bg-[#E8F3FF]", text: "text-[#1976F3]" },
-  green: { bg: "bg-[#E6F9ED]", text: "text-[#16A34A]" },
-  warning: { bg: "bg-[#FFF5E0]", text: "text-[#D97706]" },
+  blue: { bg: "bg-pastel-info", text: "text-primary" },
+  green: { bg: "bg-pastel-success", text: "text-success" },
+  warning: { bg: "bg-pastel-warning", text: "text-warning" },
 } as const;
 
 export function WorkspaceOption({
@@ -59,21 +59,23 @@ export function WorkspaceOption({
           </AvatarFallback>
         </Avatar>
         <View className="flex-1 gap-0.5">
-          <Text className="text-[16px] font-semibold text-[#0F172A]">
+          <Text className="text-foreground text-[16px] font-semibold">
             {workspace.name}
           </Text>
-          <Text className="text-[13px] text-[#64748B]">Business unit</Text>
+          <Text className="text-muted-foreground text-[13px]">
+            Business unit
+          </Text>
         </View>
         <View
           className={cn(
             "size-5 items-center justify-center rounded-full border",
             selected
-              ? "border-[#1976F3] bg-[#1976F3]"
-              : "border-[#CBD5E1] bg-white",
+              ? "border-primary bg-primary"
+              : "border-border bg-background",
           )}
         >
           <RadioGroupPrimitive.Indicator>
-            <Icon as={Check} size={13} className="text-white" />
+            <Icon as={Check} size={13} className="text-primary-foreground" />
           </RadioGroupPrimitive.Indicator>
         </View>
       </Button>

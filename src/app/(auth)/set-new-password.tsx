@@ -1,7 +1,7 @@
 import { router } from "expo-router";
-import { Eye, EyeOff, LockKeyhole } from "lucide-react-native";
+import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
@@ -50,13 +50,13 @@ export default function SetNewPasswordScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
+          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
         >
           Set New Password
         </Text>
-        <Text className="mt-2.5 px-2 text-center text-[15px] leading-[22px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-2.5 px-2 text-center text-[15px] leading-[22px]">
           Create a new password for{"\n"}
-          <Text className="text-[15px] font-semibold text-[#0F172A]">
+          <Text className="text-foreground text-[15px] font-semibold">
             {email || "your account"}
           </Text>
         </Text>
@@ -85,13 +85,15 @@ export default function SetNewPasswordScreen() {
               variant="ghost"
               size="icon"
               className="size-9"
-              accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              accessibilityLabel={
+                showPassword ? "Hide password" : "Show password"
+              }
               onPress={() => setShowPassword((prev) => !prev)}
             >
               <Icon
                 as={showPassword ? EyeOff : Eye}
                 size={20}
-                className="text-[#64748B]"
+                className="text-muted-foreground"
               />
             </Button>
           }
@@ -120,13 +122,15 @@ export default function SetNewPasswordScreen() {
               variant="ghost"
               size="icon"
               className="size-9"
-              accessibilityLabel={showConfirm ? "Hide password" : "Show password"}
+              accessibilityLabel={
+                showConfirm ? "Hide password" : "Show password"
+              }
               onPress={() => setShowConfirm((prev) => !prev)}
             >
               <Icon
                 as={showConfirm ? EyeOff : Eye}
                 size={20}
-                className="text-[#64748B]"
+                className="text-muted-foreground"
               />
             </Button>
           }
@@ -135,16 +139,22 @@ export default function SetNewPasswordScreen() {
         <FieldError message={error ?? apiError} />
 
         <Button
+          variant="navy"
+          size="lg"
           disabled={isLoading}
-          className="mt-1 h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
+          className="mt-1"
           onPress={submit}
         >
           {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <View className="animate-spin motion-reduce:animate-none">
+              <Icon
+                as={LoaderCircle}
+                size={20}
+                className="text-primary-foreground"
+              />
+            </View>
           ) : (
-            <Text className="text-[16px] font-semibold text-white">
-              Reset Password
-            </Text>
+            <Text>Reset Password</Text>
           )}
         </Button>
       </View>

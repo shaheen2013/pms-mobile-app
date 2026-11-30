@@ -50,7 +50,7 @@ export function AuthScreen({
                     : router.replace("/sign-in")
                 }
               >
-                <Icon as={ChevronLeft} size={24} className="text-[#0F172A]" />
+                <Icon as={ChevronLeft} size={24} className="text-foreground" />
               </Button>
             )}
             {children}

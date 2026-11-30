@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { LoaderCircle } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { AuthHeroIcon } from "@/features/auth/components/auth-illustrations";
 import { CodeInput, emptyCode } from "@/features/auth/components/code-input";
@@ -69,13 +71,13 @@ export default function VerifyEmailScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
+          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
         >
           Verify Your Email
         </Text>
-        <Text className="mt-2.5 text-center text-[15px] leading-[22px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-2.5 text-center text-[15px] leading-[22px]">
           We&apos;ve sent a 6-digit verification code to{"\n"}
-          <Text className="text-[15px] font-semibold text-[#0F172A]">
+          <Text className="text-foreground text-[15px] font-semibold">
             {email || "your workspace email"}
           </Text>
         </Text>
@@ -102,14 +104,14 @@ export default function VerifyEmailScreen() {
           onPress={handleResend}
         >
           {seconds > 0 ? (
-            <Text className="text-[14px] text-[#64748B]">
+            <Text className="text-muted-foreground text-[14px]">
               Resend code in{" "}
-              <Text className="text-[14px] font-semibold text-[#1976F3]">
+              <Text className="text-primary text-[14px] font-semibold">
                 {formatted}
               </Text>
             </Text>
           ) : (
-            <Text className="text-[14px] font-semibold text-[#1976F3]">
+            <Text className="text-primary text-[14px] font-semibold">
               Resend code
             </Text>
           )}
@@ -118,14 +120,21 @@ export default function VerifyEmailScreen() {
 
       <View className="mt-6">
         <Button
+          variant="navy"
+          size="lg"
           disabled={isLoading}
-          className="h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
           onPress={verify}
         >
           {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <View className="animate-spin motion-reduce:animate-none">
+              <Icon
+                as={LoaderCircle}
+                size={20}
+                className="text-primary-foreground"
+              />
+            </View>
           ) : (
-            <Text className="text-[16px] font-semibold text-white">Verify</Text>
+            <Text>Verify</Text>
           )}
         </Button>
       </View>

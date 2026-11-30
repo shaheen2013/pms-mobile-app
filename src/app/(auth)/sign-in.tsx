@@ -1,7 +1,7 @@
 import { router } from "expo-router";
-import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react-native";
+import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { BrandMark } from "@/components/brand/brand-mark";
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
@@ -42,11 +42,11 @@ export default function SignInScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-5 text-[24px] font-bold tracking-tight text-[#0F172A]"
+          className="text-foreground mt-5 text-[24px] font-bold tracking-tight"
         >
           Mediusware PMS
         </Text>
-        <Text className="mt-1.5 text-[15px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-1.5 text-[15px]">
           Sign in to your workspace
         </Text>
       </View>
@@ -105,7 +105,7 @@ export default function SignInScreen() {
                 <Icon
                   as={showPassword ? EyeOff : Eye}
                   size={20}
-                  className="text-[#64748B]"
+                  className="text-muted-foreground"
                 />
               </Button>
             }
@@ -121,7 +121,7 @@ export default function SignInScreen() {
               router.push("/reset-password");
             }}
           >
-            <Text className="text-[14px] font-medium text-[#1976F3]">
+            <Text className="text-primary text-[14px] font-medium">
               Forgot password?
             </Text>
           </Button>
@@ -130,16 +130,22 @@ export default function SignInScreen() {
         <FieldError message={apiError} />
 
         <Button
+          variant="navy"
+          size="lg"
           disabled={isLoading}
-          className="mt-1 h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
+          className="mt-1"
           onPress={submit}
         >
           {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <View className="animate-spin motion-reduce:animate-none">
+              <Icon
+                as={LoaderCircle}
+                size={20}
+                className="text-primary-foreground"
+              />
+            </View>
           ) : (
-            <Text className="text-[16px] font-semibold text-white">
-              Sign In
-            </Text>
+            <Text>Sign In</Text>
           )}
         </Button>
 
@@ -152,7 +158,7 @@ export default function SignInScreen() {
               router.push("/client-access");
             }}
           >
-            <Text className="text-[14px] font-medium text-[#1976F3]">
+            <Text className="text-primary text-[14px] font-medium">
               Have a client access code?
             </Text>
           </Button>

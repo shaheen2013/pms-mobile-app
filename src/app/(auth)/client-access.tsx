@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import { KeyRound } from "lucide-react-native";
+import { KeyRound, LoaderCircle } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import {
   AuthHeroIcon,
@@ -42,11 +43,11 @@ export default function ClientAccessScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
+          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
         >
           Enter Client Access Code
         </Text>
-        <Text className="mt-2.5 px-4 text-center text-[15px] leading-[22px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-2.5 px-4 text-center text-[15px] leading-[22px]">
           Provide the access code from your organization to continue.
         </Text>
       </View>
@@ -75,16 +76,22 @@ export default function ClientAccessScreen() {
         </View>
 
         <Button
+          variant="navy"
+          size="lg"
           disabled={isLoading}
-          className="mt-1 h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
+          className="mt-1"
           onPress={submit}
         >
           {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <View className="animate-spin motion-reduce:animate-none">
+              <Icon
+                as={LoaderCircle}
+                size={20}
+                className="text-primary-foreground"
+              />
+            </View>
           ) : (
-            <Text className="text-[16px] font-semibold text-white">
-              Continue
-            </Text>
+            <Text>Continue</Text>
           )}
         </Button>
       </View>

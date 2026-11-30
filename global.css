@@ -14,10 +14,13 @@
   --font-sans: "Inter_400Regular", "Inter", system-ui, -apple-system, sans-serif;
   --color-brand-navy: hsl(var(--brand-navy));
   --color-bright-blue: hsl(var(--bright-blue));
-  --color-pastel-success: #E6F9ED;
-  --color-pastel-info: #E8F3FF;
-  --color-pastel-planning: #F3ECFF;
-  --color-pastel-warning: #FFF5E0;
+  --color-pastel-success: hsl(var(--pastel-success));
+  --color-pastel-info: hsl(var(--pastel-info));
+  --color-pastel-info-border: hsl(var(--pastel-info-border));
+  --color-pastel-planning: hsl(var(--pastel-planning));
+  --color-pastel-warning: hsl(var(--pastel-warning));
+  --color-selected-surface: hsl(var(--selected-surface));
+  --color-planning: hsl(var(--planning));
   --color-success: hsl(var(--success));
   --color-warning: hsl(var(--warning));
   --color-background: hsl(var(--background));
@@ -76,11 +79,11 @@
   :root {
     color-scheme: light;
     --background: 0 0% 100%;
-    --foreground: 220 28% 12%;
+    --foreground: 222 47% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 220 28% 12%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 28% 12%;
+    --popover-foreground: 222 47% 11%;
     --primary: 214 90% 52%;
     --primary-foreground: 0 0% 100%;
     --secondary: 214 35% 97%;
@@ -96,6 +99,13 @@
     --ring: 214 90% 52%;
     --brand-navy: 214 78% 20%;
     --bright-blue: 214 90% 52%;
+    --pastel-success: 143 64% 94%;
+    --pastel-info: 211 100% 95%;
+    --pastel-info-border: 213 97% 87%;
+    --pastel-planning: 263 100% 96%;
+    --pastel-warning: 41 100% 94%;
+    --selected-surface: 216 100% 98%;
+    --planning: 263 83% 58%;
     --success: 142 71% 38%;
     --warning: 32 95% 46%;
     --radius: 0.75rem;

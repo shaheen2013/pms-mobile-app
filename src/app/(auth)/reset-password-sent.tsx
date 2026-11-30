@@ -22,19 +22,19 @@ export default function ResetPasswordSentScreen() {
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
+          className="text-foreground mt-6 text-center text-[24px] font-bold tracking-tight"
         >
           {isComplete ? "Password Reset Complete" : "Password Reset Email Sent"}
         </Text>
-        <Text className="mt-2.5 text-center text-[15px] leading-[22px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-2.5 text-center text-[15px] leading-[22px]">
           {isComplete
             ? "Your password has been updated for\n"
             : "We've sent a password reset link to\n"}
-          <Text className="text-[15px] font-semibold text-[#0F172A]">
+          <Text className="text-foreground text-[15px] font-semibold">
             {email || "your email address"}
           </Text>
         </Text>
-        <Text className="mt-4 px-2 text-center text-[14.5px] leading-[21px] text-[#64748B]">
+        <Text className="text-muted-foreground mt-4 px-2 text-center text-[14.5px] leading-[21px]">
           {isComplete
             ? "You can now sign in to your workspace with your new password."
             : "Check your inbox and follow the instructions to set a new password."}
@@ -43,12 +43,11 @@ export default function ResetPasswordSentScreen() {
 
       <View className="mt-8">
         <Button
-          className="h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
+          variant="navy"
+          size="lg"
           onPress={() => router.replace("/sign-in")}
         >
-          <Text className="text-[16px] font-semibold text-white">
-            Back to Sign In
-          </Text>
+          <Text>Back to Sign In</Text>
         </Button>
       </View>
 

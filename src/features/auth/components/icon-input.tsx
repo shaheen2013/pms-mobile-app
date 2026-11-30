@@ -22,16 +22,19 @@ export function IconInput({
   return (
     <View
       className={cn(
-        "h-[52px] w-full flex-row items-center rounded-xl border border-[#E2E8F0] bg-white px-3.5",
+        "border-input bg-background h-[52px] w-full flex-row items-center rounded-xl border px-3.5",
         error && "border-destructive",
       )}
     >
-      <Icon as={icon} size={20} className="mr-3 shrink-0 text-[#64748B]" />
+      <Icon
+        as={icon}
+        size={20}
+        className="text-muted-foreground mr-3 shrink-0"
+      />
       <Input
-        placeholderTextColor="#94A3B8"
         aria-invalid={error}
         className={cn(
-          "h-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-[15px] text-[#0F172A] shadow-none sm:h-full",
+          "text-foreground h-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-[15px] shadow-none sm:h-full",
           className,
         )}
         {...props}

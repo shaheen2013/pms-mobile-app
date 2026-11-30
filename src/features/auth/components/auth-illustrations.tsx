@@ -9,6 +9,7 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
+import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,7 @@ export function AuthHeroIcon({ variant }: { variant: AuthHeroVariant }) {
     <View
       className={cn(
         "size-24 items-center justify-center rounded-full",
-        isSuccess ? "bg-[#E6F9ED]" : "bg-[#E8F3FF]",
+        isSuccess ? "bg-pastel-success" : "bg-pastel-info",
       )}
     >
       {variant === "shield-key" && (
@@ -151,7 +152,7 @@ export function AuthHeroIcon({ variant }: { variant: AuthHeroVariant }) {
 export function OnboardingClipboardIllustration() {
   return (
     <View className="items-center justify-center py-2">
-      <View className="size-48 items-center justify-center rounded-full bg-[#E8F3FF]/85">
+      <View className="bg-pastel-info/85 size-48 items-center justify-center rounded-full">
         <Svg width={154} height={154} viewBox="0 0 156 156" aria-hidden>
           <Defs>
             <LinearGradient id="board-bg" x1="0" y1="0" x2="1" y2="1">
@@ -252,16 +253,20 @@ export function InfoCallout({
   description: string;
 }) {
   return (
-    <View className="flex-row items-start gap-3.5 rounded-2xl border border-[#BFDBFE]/70 bg-[#E8F3FF]/65 p-4">
-      <View className="mt-0.5">
-        <Icon as={Info} size={20} className="text-[#1976F3]" />
-      </View>
-      <View className="flex-1 gap-1">
-        <Text className="text-[14px] font-semibold text-[#0F172A]">{title}</Text>
-        <Text className="text-[13px] leading-[19px] text-[#475569]">
-          {description}
-        </Text>
-      </View>
-    </View>
+    <Card className="border-pastel-info-border bg-pastel-info/65 rounded-2xl py-0 shadow-none">
+      <CardContent className="flex-row items-start gap-3.5 p-4">
+        <View className="mt-0.5">
+          <Icon as={Info} size={20} className="text-primary" />
+        </View>
+        <View className="flex-1 gap-1">
+          <Text className="text-foreground text-[14px] font-semibold">
+            {title}
+          </Text>
+          <Text className="text-muted-foreground text-[13px] leading-[19px]">
+            {description}
+          </Text>
+        </View>
+      </CardContent>
+    </Card>
   );
 }

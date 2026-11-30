@@ -17,6 +17,10 @@ const buttonVariants = cva(
           "bg-primary active:bg-primary/90 shadow-sm shadow-black/5",
           Platform.select({ web: "hover:bg-primary/90" }),
         ),
+        navy: cn(
+          "bg-brand-navy active:bg-brand-navy/90 shadow-sm shadow-black/5",
+          Platform.select({ web: "hover:bg-brand-navy/90" }),
+        ),
         destructive: cn(
           "bg-destructive active:bg-destructive/90 dark:bg-destructive/60 shadow-sm shadow-black/5",
           Platform.select({
@@ -49,7 +53,7 @@ const buttonVariants = cva(
           Platform.select({ web: "has-[>svg]:px-2.5" }),
         ),
         lg: cn(
-          "h-12 rounded-xl px-6",
+          "h-[52px] rounded-xl px-6",
           Platform.select({ web: "has-[>svg]:px-4" }),
         ),
         icon: "size-11",
@@ -71,6 +75,7 @@ const buttonTextVariants = cva(
     variants: {
       variant: {
         default: "text-primary-foreground",
+        navy: "text-primary-foreground",
         destructive: "text-white",
         outline: cn(
           "group-active:text-accent-foreground",
@@ -88,7 +93,7 @@ const buttonTextVariants = cva(
       size: {
         default: "",
         sm: "",
-        lg: "",
+        lg: "text-base font-semibold",
         icon: "",
       },
     },
