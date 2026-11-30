@@ -15,7 +15,8 @@
         "backgroundColor": "#0058CC",
         "foregroundImage": "./assets/brand/app-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.anonymous.pmsmobileapp"
     },
     "web": {
       "bundler": "metro",
