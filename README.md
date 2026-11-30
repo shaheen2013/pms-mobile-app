@@ -2,6 +2,8 @@
 
 An Expo SDK 58 mobile app built with Expo Router, React Native Reusables, NativeWind 5, and Tailwind CSS 4.
 
+The app starts in light mode on Android, iOS and web, including when the system preference is dark. The branded navy welcome/header is intentional.
+
 ## Start
 
 Use Node.js 24 (see `.nvmrc`). With NVM installed, run `nvm use` first.
@@ -54,6 +56,14 @@ npx expo-doctor
 ```
 
 Native branding changes are applied when creating a new native build.
+
+## API reference and local tests
+
+All 1,217 supplied API operations are indexed in [docs/api/endpoints.md](./docs/api/endpoints.md), with [per-operation test cases](./docs/api/test-cases.md). Future API work follows [skills/pms-api/SKILL.md](./skills/pms-api/SKILL.md). The imported reference stays out of the app bundle; JWT examples are redacted.
+
+The shared client in `src/lib/api/client.ts` provides request encoding, current-token injection, multipart support, timeout/cancellation and structured errors for future feature integration. Screens currently use demo data.
+
+Run `npm run verify` for reference drift checks, lint, typecheck, Expo dependency validation, and all local Android/iOS Jest tests. See [docs/testing.md](./docs/testing.md) for device acceptance cases and [docs/test-results.md](./docs/test-results.md) for recorded results. Mocked tests do not validate the live backend or replace native iPhone testing.
 
 ## Recovering a stale development session
 

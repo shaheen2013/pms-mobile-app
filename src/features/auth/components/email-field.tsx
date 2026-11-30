@@ -30,6 +30,7 @@ export function EmailField({
       <View className="relative mt-2 justify-center">
         <Input
           nativeID="email"
+          testID="auth-email"
           aria-labelledby="email-label"
           accessibilityLabel="Email address"
           value={value}

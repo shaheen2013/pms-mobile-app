@@ -7,6 +7,9 @@ import { StatusBar } from "expo-status-bar";
 import { WorkspaceProvider, useSession } from "@/features/workspace/provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { NAV_THEME } from "@/lib/theme";
+import { applyDefaultAppearance } from "@/lib/appearance";
+
+applyDefaultAppearance();
 
 export default function RootLayout() {
   return (
@@ -22,7 +25,7 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
-      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerShown: false,

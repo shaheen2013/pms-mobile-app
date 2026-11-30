@@ -56,6 +56,7 @@ export function AppTabBar({
             return (
               <TabsTrigger
                 key={route.key}
+                testID={`nav-${route.name}`}
                 value={route.key}
                 aria-controls={`tab-panel-${route.name}`}
                 accessibilityLabel={options.title ?? route.name}

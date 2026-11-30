@@ -55,6 +55,7 @@ export function CodeInput({
       {value.map((digit, index) => (
         <Input
           key={index}
+          testID={`auth-code-${index + 1}`}
           ref={(ref) => {
             refs.current[index] = ref;
           }}

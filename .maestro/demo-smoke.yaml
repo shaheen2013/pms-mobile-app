@@ -1,0 +1,49 @@
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Sign in to continue to your workspace."
+    timeout: 15000
+- tapOn:
+    id: "auth-email"
+- inputText: "test@example.com"
+- hideKeyboard
+- tapOn: "Continue"
+- assertVisible: "Verify your email"
+- tapOn:
+    id: "auth-code-1"
+- inputText: "1"
+- tapOn:
+    id: "auth-code-2"
+- inputText: "2"
+- tapOn:
+    id: "auth-code-3"
+- inputText: "3"
+- tapOn:
+    id: "auth-code-4"
+- inputText: "4"
+- tapOn:
+    id: "auth-code-5"
+- inputText: "5"
+- tapOn:
+    id: "auth-code-6"
+- inputText: "6"
+- hideKeyboard
+- tapOn: "Verify"
+- assertVisible: "Select your workspace"
+- tapOn: "Continue"
+- assertVisible: "Good morning!"
+- tapOn:
+    id: "nav-milestones"
+- assertVisible: "Your milestones"
+- tapOn:
+    id: "nav-inbox"
+- assertVisible: "Your channels"
+- tapOn:
+    id: "nav-my-work"
+- assertVisible: "All tasks"
+- tapOn:
+    id: "nav-account"
+- assertVisible: "Your account"
+- tapOn: "Sign out"
+- assertVisible: "Sign in to continue to your workspace."
