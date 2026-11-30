@@ -1,5 +1,9 @@
-import { DEFAULT_COLOR_SCHEME } from '@/lib/appearance';
+import { useThemeStore } from "@/store/use-theme-store";
 
 export function useColorScheme() {
-  return DEFAULT_COLOR_SCHEME;
+  return useThemeStore.getState().colorScheme;
+}
+
+export function useAppColorScheme() {
+  return useThemeStore((s) => s.colorScheme);
 }

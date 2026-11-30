@@ -16,10 +16,13 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { useSession } from "@/features/workspace/provider";
 
 export default function AccountScreen() {
   const { session, signOut } = useSession();
+  const colorScheme = useAppColorScheme();
   const name =
     session.access === "client"
       ? "Client account"
@@ -65,6 +68,16 @@ export default function AccountScreen() {
               {session.workspace.name}
             </Text>
           </View>
+        </View>
+        <Separator className="mx-4 w-auto" />
+        <View className="flex-row items-center justify-between gap-3 p-4">
+          <View className="gap-1">
+            <Text className="text-xs text-muted-foreground">Appearance</Text>
+            <Text className="text-sm font-medium">
+              {colorScheme === "dark" ? "Dark mode" : "Light mode"}
+            </Text>
+          </View>
+          <ThemeToggle showLabel />
         </View>
       </Card>
       <Button

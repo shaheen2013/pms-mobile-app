@@ -9,6 +9,7 @@ import { AuthGlassBackdrop } from "@/components/layout/auth-glass-backdrop";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 export function AuthScreen({
@@ -40,21 +41,26 @@ export function AuthScreen({
               className,
             )}
           >
-            {back && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="-ml-3 mb-4 size-11"
-                accessibilityLabel="Go back"
-                onPress={() =>
-                  router.canGoBack()
-                    ? router.back()
-                    : router.replace("/sign-in")
-                }
-              >
-                <Icon as={ChevronLeft} size={24} className="text-foreground" />
-              </Button>
-            )}
+            <View className="mb-4 flex-row items-center justify-between">
+              {back ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="-ml-3 size-11"
+                  accessibilityLabel="Go back"
+                  onPress={() =>
+                    router.canGoBack()
+                      ? router.back()
+                      : router.replace("/sign-in")
+                  }
+                >
+                  <Icon as={ChevronLeft} size={24} className="text-foreground" />
+                </Button>
+              ) : (
+                <View />
+              )}
+              <ThemeToggle />
+            </View>
             {children}
             {footer && <View className="mt-auto pt-10">{footer}</View>}
           </View>

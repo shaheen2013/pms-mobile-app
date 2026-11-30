@@ -10,15 +10,19 @@ import {
 import { PortalHost } from "@rn-primitives/portal";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { applyDefaultAppearance } from "@/lib/appearance";
 import { NAV_THEME } from "@/lib/theme";
 import { useAuthStore } from "@/store/use-auth-store";
+import { useThemeStore } from "@/store/use-theme-store";
 
 applyDefaultAppearance();
 
 export default function RootLayout() {
+  const hydrateTheme = useThemeStore((s) => s.hydrateTheme);
+
   useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -26,16 +30,20 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
+  useEffect(() => {
+    void hydrateTheme();
+  }, [hydrateTheme]);
+
   return <RootNavigator />;
 }
 
 function RootNavigator() {
-  const colorScheme = useColorScheme() ?? "light";
+  const colorScheme = useAppColorScheme();
   const signedIn = useAuthStore((s) => s.signedIn);
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
-      <StatusBar style="dark" />
+      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
           headerShown: false,

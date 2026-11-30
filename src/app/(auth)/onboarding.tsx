@@ -9,6 +9,7 @@ import { AuthGlassBackdrop } from "@/components/layout/auth-glass-backdrop";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { OnboardingClipboardIllustration } from "@/features/auth/components/auth-illustrations";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -65,13 +66,16 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView className="bg-background relative flex-1">
       <AuthGlassBackdrop />
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
       <ScrollView
         className="flex-1"
         contentContainerClassName="grow"
         showsVerticalScrollIndicator={false}
       >
-        <View className="mx-auto w-full max-w-md flex-1 justify-between px-6 pb-8 pt-8 sm:px-8">
+        <View className="mx-auto w-full max-w-md flex-1 justify-between px-6 pb-8 pt-6 sm:px-8">
+          <View className="items-end">
+            <ThemeToggle />
+          </View>
           <View className="items-center">
             <OnboardingClipboardIllustration />
             <View
