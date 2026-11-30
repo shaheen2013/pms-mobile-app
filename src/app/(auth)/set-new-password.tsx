@@ -6,10 +6,9 @@ import { ActivityIndicator, View } from "react-native";
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { AuthHeroIcon } from "@/features/auth/components/auth-illustrations";
-import { cn } from "@/lib/utils";
+import { IconInput } from "@/features/auth/components/icon-input";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function SetNewPasswordScreen() {
@@ -64,92 +63,74 @@ export default function SetNewPasswordScreen() {
       </View>
 
       <View className="mt-8 gap-4">
-        <View className="relative justify-center">
-          <View
-            pointerEvents="none"
-            className="absolute left-3.5 z-10 justify-center"
-          >
-            <Icon as={LockKeyhole} size={20} className="text-[#64748B]" />
-          </View>
-          <Input
-            nativeID="new-password"
-            accessibilityLabel="New password"
-            value={password}
-            onChangeText={(value) => {
-              setPassword(value);
-              if (error) setError(null);
-              if (apiError) clearError();
-            }}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            placeholder="New password"
-            placeholderTextColor="#94A3B8"
-            returnKeyType="next"
-            className={cn(
-              "h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-12 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]",
-              (error || apiError) && "border-destructive",
-            )}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute right-1 size-10"
-            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
-            onPress={() => setShowPassword((prev) => !prev)}
-          >
-            <Icon
-              as={showPassword ? EyeOff : Eye}
-              size={20}
-              className="text-[#64748B]"
-            />
-          </Button>
-        </View>
+        <IconInput
+          icon={LockKeyhole}
+          nativeID="new-password"
+          accessibilityLabel="New password"
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            if (error) setError(null);
+            if (apiError) clearError();
+          }}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          placeholder="New password"
+          returnKeyType="next"
+          error={!!(error || apiError)}
+          rightElement={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              onPress={() => setShowPassword((prev) => !prev)}
+            >
+              <Icon
+                as={showPassword ? EyeOff : Eye}
+                size={20}
+                className="text-[#64748B]"
+              />
+            </Button>
+          }
+        />
 
-        <View className="relative justify-center">
-          <View
-            pointerEvents="none"
-            className="absolute left-3.5 z-10 justify-center"
-          >
-            <Icon as={LockKeyhole} size={20} className="text-[#64748B]" />
-          </View>
-          <Input
-            nativeID="confirm-password"
-            accessibilityLabel="Confirm new password"
-            value={confirmPassword}
-            onChangeText={(value) => {
-              setConfirmPassword(value);
-              if (error) setError(null);
-              if (apiError) clearError();
-            }}
-            secureTextEntry={!showConfirm}
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            placeholder="Confirm new password"
-            placeholderTextColor="#94A3B8"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-            className={cn(
-              "h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-12 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]",
-              (error || apiError) && "border-destructive",
-            )}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute right-1 size-10"
-            accessibilityLabel={showConfirm ? "Hide password" : "Show password"}
-            onPress={() => setShowConfirm((prev) => !prev)}
-          >
-            <Icon
-              as={showConfirm ? EyeOff : Eye}
-              size={20}
-              className="text-[#64748B]"
-            />
-          </Button>
-        </View>
+        <IconInput
+          icon={LockKeyhole}
+          nativeID="confirm-password"
+          accessibilityLabel="Confirm new password"
+          value={confirmPassword}
+          onChangeText={(value) => {
+            setConfirmPassword(value);
+            if (error) setError(null);
+            if (apiError) clearError();
+          }}
+          secureTextEntry={!showConfirm}
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          placeholder="Confirm new password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          error={!!(error || apiError)}
+          rightElement={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              accessibilityLabel={showConfirm ? "Hide password" : "Show password"}
+              onPress={() => setShowConfirm((prev) => !prev)}
+            >
+              <Icon
+                as={showConfirm ? EyeOff : Eye}
+                size={20}
+                className="text-[#64748B]"
+              />
+            </Button>
+          }
+        />
 
         <FieldError message={error ?? apiError} />
 

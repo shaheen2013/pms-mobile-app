@@ -7,10 +7,9 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { IconInput } from "@/features/auth/components/icon-input";
 import { validateEmail } from "@/features/auth/validation";
-import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function SignInScreen() {
@@ -54,80 +53,63 @@ export default function SignInScreen() {
 
       <View className="mt-8 gap-4">
         <View>
-          <View className="relative justify-center">
-            <View
-              pointerEvents="none"
-              className="absolute left-3.5 z-10 justify-center"
-            >
-              <Icon as={Mail} size={20} className="text-[#64748B]" />
-            </View>
-            <Input
-              nativeID="email"
-              accessibilityLabel="Email address"
-              value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                if (emailError) setEmailError(null);
-                if (apiError) clearError();
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              textContentType="emailAddress"
-              placeholder="Email address"
-              placeholderTextColor="#94A3B8"
-              returnKeyType="next"
-              aria-invalid={!!emailError}
-              className={cn(
-                "h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-4 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]",
-                emailError && "border-destructive",
-              )}
-            />
-          </View>
+          <IconInput
+            icon={Mail}
+            nativeID="email"
+            accessibilityLabel="Email address"
+            value={email}
+            onChangeText={(value) => {
+              setEmail(value);
+              if (emailError) setEmailError(null);
+              if (apiError) clearError();
+            }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            textContentType="emailAddress"
+            placeholder="Email address"
+            returnKeyType="next"
+            error={!!emailError}
+          />
           <FieldError message={emailError} />
         </View>
 
         <View>
-          <View className="relative justify-center">
-            <View
-              pointerEvents="none"
-              className="absolute left-3.5 z-10 justify-center"
-            >
-              <Icon as={LockKeyhole} size={20} className="text-[#64748B]" />
-            </View>
-            <Input
-              nativeID="password"
-              accessibilityLabel="Password"
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                if (apiError) clearError();
-              }}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoComplete="current-password"
-              textContentType="password"
-              placeholder="Password"
-              placeholderTextColor="#94A3B8"
-              returnKeyType="go"
-              onSubmitEditing={submit}
-              className="h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-12 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]"
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute right-1 size-10"
-              accessibilityLabel={showPassword ? "Hide password" : "Show password"}
-              onPress={() => setShowPassword((prev) => !prev)}
-            >
-              <Icon
-                as={showPassword ? EyeOff : Eye}
-                size={20}
-                className="text-[#64748B]"
-              />
-            </Button>
-          </View>
+          <IconInput
+            icon={LockKeyhole}
+            nativeID="password"
+            accessibilityLabel="Password"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              if (apiError) clearError();
+            }}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="current-password"
+            textContentType="password"
+            placeholder="Password"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            rightElement={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                accessibilityLabel={
+                  showPassword ? "Hide password" : "Show password"
+                }
+                onPress={() => setShowPassword((prev) => !prev)}
+              >
+                <Icon
+                  as={showPassword ? EyeOff : Eye}
+                  size={20}
+                  className="text-[#64748B]"
+                />
+              </Button>
+            }
+          />
         </View>
 
         <View className="items-end">
