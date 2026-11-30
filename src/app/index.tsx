@@ -1,4 +1,5 @@
 import * as Device from 'expo-device';
+import { useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -6,6 +7,8 @@ import { AnimatedIcon } from '@/components/animated-icon';
 import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 
@@ -29,6 +32,8 @@ function getDevMenuHint() {
 }
 
 export default function HomeScreen() {
+  const [pressCount, setPressCount] = useState(0);
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -38,6 +43,10 @@ export default function HomeScreen() {
             Welcome to&nbsp;Expo
           </ThemedText>
         </ThemedView>
+
+        <Button className="min-h-11" onPress={() => setPressCount((count) => count + 1)}>
+          <Text>{pressCount === 0 ? 'Try Button' : `Button pressed: ${pressCount}`}</Text>
+        </Button>
 
         <ThemedText type="code" style={styles.code}>
           get started

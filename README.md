@@ -25,6 +25,61 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## React Native Reusables
+
+This project uses [React Native Reusables](https://reactnativereusables.com/docs/installation/manual)
+with NativeWind 5 (`5.0.0-rc.2`), its matching `react-native-css` engine
+(`4.0.0-rc.1`), and Tailwind CSS 4. Metro, PostCSS, Babel, TypeScript,
+light/dark themes, and the portal host are configured for Expo SDK 58.
+
+The Button and Text components live in `src/components/ui/`. Use the provided
+Text component inside Button so its text inherits the button variant's colors:
+
+```tsx
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
+
+<Button onPress={() => console.log('Pressed')}>
+  <Text>Continue</Text>
+</Button>;
+```
+
+The home screen includes a working Button example. Button supports `default`,
+`secondary`, `outline`, `destructive`, `ghost`, and `link` variants.
+
+Add more components with:
+
+```bash
+npx @react-native-reusables/cli@latest add input
+```
+
+The CLI uses `components.json` and the existing `@/*` alias to place components
+under `src/components/ui/`. Theme variables and Tailwind's `@theme inline`
+utility mappings are in `global.css`, with matching navigation colors in
+`src/lib/theme.ts`. Themes follow the system appearance on native and web.
+
+Tailwind 4 uses CSS configuration; there is no `tailwind.config.js`. The stylesheet
+imports Tailwind's theme, preflight, and utilities separately so utilities take
+precedence over React Native Web defaults. Animations use `tw-animate-css`.
+Metro retains `inlineRem: 16`; v5 discovers the stylesheet from the root layout
+import and does not use v4's `input` option or Babel/JSX configuration.
+Expo Metro's Lightning CSS is pinned to `1.30.1` through an npm override because
+the v5 RC's native compiler fails with the AST produced by `1.33.0`. Tailwind's
+separate Lightning CSS dependency keeps its required version.
+
+After changing Babel or Metro configuration, restart with a cleared cache:
+
+```bash
+npx expo start --clear
+```
+
+Validate changes with:
+
+```bash
+npm run lint
+npm run typecheck
+```
+
 ## Get a fresh project
 
 When you're ready, run:
