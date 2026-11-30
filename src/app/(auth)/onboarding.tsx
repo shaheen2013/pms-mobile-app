@@ -100,26 +100,26 @@ export default function OnboardingScreen() {
             <Text
               role="heading"
               aria-level={1}
-              className="text-[22px] font-bold leading-[29px] tracking-tight text-[#0F172A]"
+              className="text-[24px] font-bold leading-[31px] tracking-tight text-[#0F172A]"
             >
               {slide.title}
             </Text>
-            <Text className="text-[14px] leading-[21px] text-[#64748B]">
+            <Text className="text-[15px] leading-[22px] text-[#64748B]">
               {slide.description}
             </Text>
 
-            <View className="mt-4 gap-3.5">
+            <View className="mt-5 gap-4">
               {FEATURES.map((feature) => (
                 <View key={feature.label} className="flex-row items-center gap-3.5">
                   <View
                     className={cn(
-                      "size-9 items-center justify-center rounded-full",
+                      "size-10 items-center justify-center rounded-full",
                       feature.bg,
                     )}
                   >
-                    <Icon as={feature.icon} size={17} className={feature.color} />
+                    <Icon as={feature.icon} size={19} className={feature.color} />
                   </View>
-                  <Text className="text-[14px] font-medium text-[#1E293B]">
+                  <Text className="text-[15px] font-medium text-[#1E293B]">
                     {feature.label}
                   </Text>
                 </View>
@@ -129,10 +129,10 @@ export default function OnboardingScreen() {
 
           <View className="mt-10 items-center gap-2">
             <Button
-              className="h-12 w-full rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-12"
+              className="h-[52px] w-full rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
               onPress={finishOnboarding}
             >
-              <Text className="text-[15px] font-semibold text-white">
+              <Text className="text-[16px] font-semibold text-white">
                 Get Started
               </Text>
             </Button>
@@ -141,7 +141,7 @@ export default function OnboardingScreen() {
               className="h-10 px-6"
               onPress={finishOnboarding}
             >
-              <Text className="text-[14px] font-medium text-[#64748B]">
+              <Text className="text-[15px] font-medium text-[#64748B]">
                 Skip
               </Text>
             </Button>

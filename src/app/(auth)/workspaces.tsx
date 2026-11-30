@@ -35,26 +35,26 @@ export default function WorkspacesScreen() {
 
   return (
     <AuthScreen
-      className="pt-14"
+      className="pt-12"
       footer={
         <Button
-          className="h-12 rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-12"
+          className="h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
           onPress={enter}
         >
-          <Text className="text-[15px] font-semibold text-white">Continue</Text>
+          <Text className="text-[16px] font-semibold text-white">Continue</Text>
         </Button>
       }
     >
       <View className="mb-7 items-center">
-        <BrandMark size={52} />
+        <BrandMark size={58} />
         <Text
           role="heading"
           aria-level={1}
-          className="mt-5 text-center text-[22px] font-bold tracking-tight text-[#0F172A]"
+          className="mt-5 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
         >
           Choose Your Workspace
         </Text>
-        <Text className="mt-1.5 text-center text-[14px] text-[#64748B]">
+        <Text className="mt-1.5 text-center text-[15px] text-[#64748B]">
           Select a business unit to continue.
         </Text>
       </View>

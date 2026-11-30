@@ -1,5 +1,18 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 
+jest.mock("expo-secure-store", () => {
+  const store = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (key: string) => store.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => {
+      store.set(key, value);
+    }),
+    deleteItemAsync: jest.fn(async (key: string) => {
+      store.delete(key);
+    }),
+  };
+});
+
 import { createAuthApi } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { clearPersistedAuth, savePersistedAuth } from "@/lib/storage/auth-storage";
@@ -168,12 +181,28 @@ describe("auth API + Zustand store", () => {
     expect(useAuthStore.getState().error).toBe("Invalid OTP");
   });
 
-  test("forgot password and resend OTP call expected endpoints", async () => {
-    const fetchMock = jest.fn(async (url: string) => {
+  test("forgot password OTP verify and reset password call expected endpoints", async () => {
+    const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/authentication/users/forgot-password/")) {
         return jsonResponse({
           message: "OTP sent successfully for password reset",
         });
+      }
+      if (url.endsWith("/authentication/users/verify-password-reset-otp/")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          email: "md.solyman@mediusware.com",
+          otp: "583927",
+        });
+        return jsonResponse({
+          message: "OTP verified successfully for password reset",
+        });
+      }
+      if (url.endsWith("/authentication/users/reset-password/")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          email: "md.solyman@mediusware.com",
+          new_password: "NewSecurePassword123",
+        });
+        return jsonResponse({ message: "Password reset successfully" });
       }
       if (url.endsWith("/authentication/users/resend-otp/")) {
         return jsonResponse({ message: "OTP resent successfully", user_id: 88 });
@@ -193,6 +222,16 @@ describe("auth API + Zustand store", () => {
       .getState()
       .requestPasswordReset("md.solyman@mediusware.com");
     expect(resetOk).toBe(true);
+
+    const verifyResetOk = await useAuthStore
+      .getState()
+      .verifyPasswordResetOtp("md.solyman@mediusware.com", "583927");
+    expect(verifyResetOk).toBe(true);
+
+    const confirmResetOk = await useAuthStore
+      .getState()
+      .confirmPasswordReset("md.solyman@mediusware.com", "NewSecurePassword123");
+    expect(confirmResetOk).toBe(true);
 
     const resendOk = await useAuthStore.getState().resendEmailOtp();
     expect(resendOk).toBe(true);

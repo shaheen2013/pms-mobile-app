@@ -11,11 +11,11 @@ import type { Workspace } from "@/features/workspace/data";
 import { cn } from "@/lib/utils";
 
 const optionVariants = cva(
-  "h-auto min-h-[72px] w-full justify-start gap-3.5 rounded-xl px-4 py-3.5 shadow-none",
+  "h-auto min-h-[76px] w-full justify-start gap-3.5 rounded-2xl px-4 py-3.5 shadow-none",
   {
     variants: {
       selected: {
-        true: "border-[#1976F3] bg-[#F4F8FF]",
+        true: "border-[1.5px] border-[#1976F3] bg-[#F4F8FF]",
         false: "border-[#E2E8F0] bg-white",
       },
     },
@@ -51,18 +51,18 @@ export function WorkspaceOption({
         className={optionVariants({ selected })}
         accessibilityLabel={`${workspace.name}, Business unit`}
       >
-        <Avatar alt={workspace.name} className="size-11 rounded-xl">
+        <Avatar alt={workspace.name} className="size-12 rounded-xl">
           <AvatarFallback className={cn("rounded-xl", style.bg)}>
-            <Text className={cn("text-[18px] font-bold", style.text)}>
+            <Text className={cn("text-[20px] font-bold", style.text)}>
               {workspace.initials}
             </Text>
           </AvatarFallback>
         </Avatar>
         <View className="flex-1 gap-0.5">
-          <Text className="text-[15px] font-semibold text-[#0F172A]">
+          <Text className="text-[16px] font-semibold text-[#0F172A]">
             {workspace.name}
           </Text>
-          <Text className="text-[12.5px] text-[#64748B]">Business unit</Text>
+          <Text className="text-[13px] text-[#64748B]">Business unit</Text>
         </View>
         <View
           className={cn(

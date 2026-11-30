@@ -48,26 +48,26 @@ export default function SplashScreen() {
         <BrandWaves />
       </View>
       <View className="flex-1 items-center justify-center px-6 pb-20">
-        <BrandMark size={80} variant="inverse" />
+        <BrandMark size={88} variant="inverse" />
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-[24px] font-bold tracking-tight text-white"
+          className="mt-7 text-[28px] font-bold tracking-tight text-white"
         >
           Mediusware PMS
         </Text>
-        <Text className="mt-1.5 text-[13px] text-[#B8D0EB]">
+        <Text className="mt-1.5 text-[14px] text-[#B8D0EB]">
           Project Management System
         </Text>
         <View
           accessibilityRole="progressbar"
           accessibilityLabel="Checking your session"
-          className="mt-16 items-center gap-3.5"
+          className="mt-16 items-center gap-4"
         >
           <View className="animate-spin motion-reduce:animate-none">
-            <Icon as={LoaderCircle} size={32} className="text-white/90" />
+            <Icon as={LoaderCircle} size={38} className="text-white/95" />
           </View>
-          <Text className="text-[13px] font-medium text-[#E2E8F0]">
+          <Text className="text-[14px] font-medium text-[#E2E8F0]">
             Checking your session...
           </Text>
         </View>

@@ -37,17 +37,17 @@ export default function SignInScreen() {
   }
 
   return (
-    <AuthScreen className="pt-14">
+    <AuthScreen className="pt-12">
       <View className="items-center">
-        <BrandMark size={56} />
+        <BrandMark size={64} />
         <Text
           role="heading"
           aria-level={1}
-          className="mt-4 text-[21px] font-bold tracking-tight text-[#0F172A]"
+          className="mt-5 text-[24px] font-bold tracking-tight text-[#0F172A]"
         >
           Mediusware PMS
         </Text>
-        <Text className="mt-1.5 text-[14px] text-[#64748B]">
+        <Text className="mt-1.5 text-[15px] text-[#64748B]">
           Sign in to your workspace
         </Text>
       </View>
@@ -59,7 +59,7 @@ export default function SignInScreen() {
               pointerEvents="none"
               className="absolute left-3.5 z-10 justify-center"
             >
-              <Icon as={Mail} size={18} className="text-[#94A3B8]" />
+              <Icon as={Mail} size={20} className="text-[#64748B]" />
             </View>
             <Input
               nativeID="email"
@@ -80,7 +80,7 @@ export default function SignInScreen() {
               returnKeyType="next"
               aria-invalid={!!emailError}
               className={cn(
-                "h-12 rounded-xl border-[#E2E8F0] bg-white pl-11 pr-4 text-[14px] text-[#0F172A] shadow-none sm:h-12",
+                "h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-4 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]",
                 emailError && "border-destructive",
               )}
             />
@@ -94,7 +94,7 @@ export default function SignInScreen() {
               pointerEvents="none"
               className="absolute left-3.5 z-10 justify-center"
             >
-              <Icon as={LockKeyhole} size={18} className="text-[#94A3B8]" />
+              <Icon as={LockKeyhole} size={20} className="text-[#64748B]" />
             </View>
             <Input
               nativeID="password"
@@ -112,7 +112,7 @@ export default function SignInScreen() {
               placeholderTextColor="#94A3B8"
               returnKeyType="go"
               onSubmitEditing={submit}
-              className="h-12 rounded-xl border-[#E2E8F0] bg-white pl-11 pr-12 text-[14px] text-[#0F172A] shadow-none sm:h-12"
+              className="h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-12 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]"
             />
             <Button
               variant="ghost"
@@ -123,8 +123,8 @@ export default function SignInScreen() {
             >
               <Icon
                 as={showPassword ? EyeOff : Eye}
-                size={18}
-                className="text-[#94A3B8]"
+                size={20}
+                className="text-[#64748B]"
               />
             </Button>
           </View>
@@ -139,7 +139,7 @@ export default function SignInScreen() {
               router.push("/reset-password");
             }}
           >
-            <Text className="text-[13px] font-medium text-[#1976F3]">
+            <Text className="text-[14px] font-medium text-[#1976F3]">
               Forgot password?
             </Text>
           </Button>
@@ -149,13 +149,13 @@ export default function SignInScreen() {
 
         <Button
           disabled={isLoading}
-          className="mt-1 h-12 rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-12"
+          className="mt-1 h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
           onPress={submit}
         >
           {isLoading ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
-            <Text className="text-[15px] font-semibold text-white">
+            <Text className="text-[16px] font-semibold text-white">
               Sign In
             </Text>
           )}
@@ -170,7 +170,7 @@ export default function SignInScreen() {
               router.push("/client-access");
             }}
           >
-            <Text className="text-[13px] font-medium text-[#1976F3]">
+            <Text className="text-[14px] font-medium text-[#1976F3]">
               Have a client access code?
             </Text>
           </Button>

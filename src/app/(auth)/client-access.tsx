@@ -39,16 +39,16 @@ export default function ClientAccessScreen() {
 
   return (
     <AuthScreen back>
-      <View className="mt-4 items-center">
+      <View className="mt-2 items-center">
         <AuthHeroIcon variant="shield-key" />
         <Text
           role="heading"
           aria-level={1}
-          className="mt-6 text-center text-[22px] font-bold tracking-tight text-[#0F172A]"
+          className="mt-6 text-center text-[24px] font-bold tracking-tight text-[#0F172A]"
         >
           Enter Client Access Code
         </Text>
-        <Text className="mt-2 px-4 text-center text-[14px] leading-[21px] text-[#64748B]">
+        <Text className="mt-2.5 px-4 text-center text-[15px] leading-[22px] text-[#64748B]">
           Provide the access code from your organization to continue.
         </Text>
       </View>
@@ -60,7 +60,7 @@ export default function ClientAccessScreen() {
               pointerEvents="none"
               className="absolute left-3.5 z-10 justify-center"
             >
-              <Icon as={KeyRound} size={18} className="text-[#94A3B8]" />
+              <Icon as={KeyRound} size={20} className="text-[#64748B]" />
             </View>
             <Input
               nativeID="client-access-code"
@@ -80,7 +80,7 @@ export default function ClientAccessScreen() {
               onSubmitEditing={submit}
               aria-invalid={!!(error || apiError)}
               className={cn(
-                "h-12 rounded-xl border-[#E2E8F0] bg-white pl-11 pr-4 text-[14px] text-[#0F172A] shadow-none sm:h-12",
+                "h-[52px] rounded-xl border-[#E2E8F0] bg-white pl-11 pr-4 text-[15px] text-[#0F172A] shadow-none sm:h-[52px]",
                 (error || apiError) && "border-destructive",
               )}
             />
@@ -90,13 +90,13 @@ export default function ClientAccessScreen() {
 
         <Button
           disabled={isLoading}
-          className="mt-1 h-12 rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-12"
+          className="mt-1 h-[52px] rounded-xl bg-[#0B2E5B] active:bg-[#092447] sm:h-[52px]"
           onPress={submit}
         >
           {isLoading ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
-            <Text className="text-[15px] font-semibold text-white">
+            <Text className="text-[16px] font-semibold text-white">
               Continue
             </Text>
           )}
