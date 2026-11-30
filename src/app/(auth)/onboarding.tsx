@@ -1,8 +1,22 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { BarChart3, Users, Zap } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import {
+  BarChart3,
+  KeyRound,
+  Layers,
+  ShieldCheck,
+  Users,
+  Zap,
+} from "lucide-react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import {
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AuthGlassBackdrop } from "@/components/layout/auth-glass-backdrop";
@@ -19,44 +33,99 @@ const SLIDES = [
     title: "Manage Projects, Tasks, and Teams — Anywhere",
     description:
       "A powerful, enterprise-ready project management experience for your business.",
+    features: [
+      {
+        label: "Plan & track work",
+        icon: Zap,
+        bg: "bg-pastel-info",
+        color: "text-primary",
+      },
+      {
+        label: "Collaborate across teams",
+        icon: Users,
+        bg: "bg-pastel-success",
+        color: "text-success",
+      },
+      {
+        label: "Monitor progress & milestones",
+        icon: BarChart3,
+        bg: "bg-pastel-planning",
+        color: "text-planning",
+      },
+    ],
   },
   {
     title: "Collaborate Seamlessly Across Business Units",
     description:
       "Switch between SBUs, review milestones, and keep every stakeholder aligned in real time.",
+    features: [
+      {
+        label: "Switch business units in one tap",
+        icon: Layers,
+        bg: "bg-pastel-info",
+        color: "text-primary",
+      },
+      {
+        label: "Keep teams and clients in sync",
+        icon: Users,
+        bg: "bg-pastel-success",
+        color: "text-success",
+      },
+      {
+        label: "Track delivery milestones clearly",
+        icon: BarChart3,
+        bg: "bg-pastel-planning",
+        color: "text-planning",
+      },
+    ],
   },
   {
     title: "Secure Access for Staff and Clients",
     description:
       "Sign in with OTP verification or client access codes tailored to your organization.",
-  },
-] as const;
-
-const FEATURES = [
-  {
-    label: "Plan & track work",
-    icon: Zap,
-    bg: "bg-pastel-info",
-    color: "text-primary",
-  },
-  {
-    label: "Collaborate across teams",
-    icon: Users,
-    bg: "bg-pastel-success",
-    color: "text-success",
-  },
-  {
-    label: "Monitor progress & milestones",
-    icon: BarChart3,
-    bg: "bg-pastel-planning",
-    color: "text-planning",
+    features: [
+      {
+        label: "Email & 6-digit OTP verification",
+        icon: ShieldCheck,
+        bg: "bg-pastel-info",
+        color: "text-primary",
+      },
+      {
+        label: "Dedicated client access codes",
+        icon: KeyRound,
+        bg: "bg-pastel-success",
+        color: "text-success",
+      },
+      {
+        label: "Fast, protected workspace sessions",
+        icon: Zap,
+        bg: "bg-pastel-planning",
+        color: "text-planning",
+      },
+    ],
   },
 ] as const;
 
 export default function OnboardingScreen() {
   const markOnboardingSeen = useAuthStore((s) => s.markOnboardingSeen);
   const [slideIndex, setSlideIndex] = useState(0);
-  const slide = SLIDES[slideIndex];
+  const pagerRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { width: windowWidth } = useWindowDimensions();
+  const pageWidth = Math.min(windowWidth, 448);
+
+  function goToSlide(index: number) {
+    setSlideIndex(index);
+    pagerRef.current?.scrollTo({ x: index * pageWidth, animated: true });
+  }
+
+  function handleMomentumEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (pageWidth <= 0) return;
+    const nextIndex = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+    const clamped = Math.max(0, Math.min(SLIDES.length - 1, nextIndex));
+    if (clamped !== slideIndex) {
+      setSlideIndex(clamped);
+    }
+  }
 
   function finishOnboarding() {
     markOnboardingSeen();
@@ -72,14 +141,69 @@ export default function OnboardingScreen() {
         contentContainerClassName="grow"
         showsVerticalScrollIndicator={false}
       >
-        <View className="mx-auto w-full max-w-md flex-1 justify-between px-6 pb-8 pt-6 sm:px-8">
-          <View className="items-end">
+        <View className="mx-auto w-full max-w-md flex-1 justify-between pb-8 pt-6">
+          <View className="items-end px-6 sm:px-8">
             <ThemeToggle />
           </View>
-          <View className="items-center">
-            <OnboardingClipboardIllustration />
+
+          <View className="flex-1 justify-center">
+            <ScrollView
+              ref={pagerRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={handleMomentumEnd}
+              scrollEventThrottle={16}
+            >
+              {SLIDES.map((slide, index) => (
+                <View
+                  key={slide.title}
+                  style={{ width: pageWidth }}
+                  className="px-6 sm:px-8"
+                >
+                  <View className="items-center">
+                    <OnboardingClipboardIllustration slideIndex={index} />
+                  </View>
+
+                  <View className="mt-10 gap-3">
+                    <Text variant="h3" className="text-foreground">
+                      {slide.title}
+                    </Text>
+                    <Text variant="muted" className="text-base">
+                      {slide.description}
+                    </Text>
+
+                    <View className="mt-5 gap-4">
+                      {slide.features.map((feature) => (
+                        <View
+                          key={feature.label}
+                          className="flex-row items-center gap-3.5"
+                        >
+                          <View
+                            className={cn(
+                              "size-10 items-center justify-center rounded-full",
+                              feature.bg,
+                            )}
+                          >
+                            <Icon
+                              as={feature.icon}
+                              size={19}
+                              className={feature.color}
+                            />
+                          </View>
+                          <Text className="text-foreground text-base font-medium">
+                            {feature.label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+
             <View
-              className="mt-5 flex-row items-center gap-2"
+              className="mt-6 flex-row items-center justify-center gap-2"
               accessibilityRole="tablist"
               accessibilityLabel="Onboarding slides"
             >
@@ -91,7 +215,7 @@ export default function OnboardingScreen() {
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
                     accessibilityLabel={`Slide ${index + 1}`}
-                    onPress={() => setSlideIndex(index)}
+                    onPress={() => goToSlide(index)}
                     className={cn(
                       "h-2 rounded-full transition-all",
                       active ? "bg-primary w-5" : "bg-border w-2",
@@ -102,34 +226,7 @@ export default function OnboardingScreen() {
             </View>
           </View>
 
-          <View className="mt-8 gap-3">
-            <Text variant="h3" className="text-foreground">
-              {slide.title}
-            </Text>
-            <Text variant="muted" className="text-base">
-              {slide.description}
-            </Text>
-
-            <View className="mt-5 gap-4">
-              {FEATURES.map((feature) => (
-                <View key={feature.label} className="flex-row items-center gap-3.5">
-                  <View
-                    className={cn(
-                      "size-10 items-center justify-center rounded-full",
-                      feature.bg,
-                    )}
-                  >
-                    <Icon as={feature.icon} size={19} className={feature.color} />
-                  </View>
-                  <Text className="text-foreground text-base font-medium">
-                    {feature.label}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          <View className="mt-10 items-center gap-2">
+          <View className="mt-8 items-center gap-2 px-6 sm:px-8">
             <Button
               variant="navy"
               size="lg"

@@ -57,14 +57,40 @@ export function AuthHeroIcon({ variant }: { variant: AuthHeroVariant }) {
   );
 }
 
-export function OnboardingClipboardIllustration() {
+const ONBOARDING_ASSETS = [
+  {
+    source: require("../../../../assets/auth/onboarding-clipboard.png"),
+    width: 244,
+    height: 168,
+    label: "Manage projects and tasks checklist",
+  },
+  {
+    source: require("../../../../assets/auth/onboarding-collab.png"),
+    width: 244,
+    height: 168,
+    label: "Collaborate across business units and milestones",
+  },
+  {
+    source: require("../../../../assets/auth/client-shield.png"),
+    width: 168,
+    height: 168,
+    label: "Secure access for staff and clients",
+  },
+] as const;
+
+export function OnboardingClipboardIllustration({
+  slideIndex = 0,
+}: {
+  slideIndex?: number;
+}) {
+  const asset = ONBOARDING_ASSETS[slideIndex] ?? ONBOARDING_ASSETS[0];
   return (
-    <View className="items-center justify-center py-1">
+    <View className="h-44 items-center justify-center py-1">
       <Image
-        source={require("../../../../assets/auth/onboarding-clipboard.png")}
-        accessibilityLabel="Project tasks checklist illustration"
+        source={asset.source}
+        accessibilityLabel={asset.label}
         contentFit="contain"
-        style={{ width: 244, height: 168 }}
+        style={{ width: asset.width, height: asset.height }}
       />
     </View>
   );
