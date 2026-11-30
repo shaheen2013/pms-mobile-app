@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { Image } from "expo-image";
 import { useId } from "react";
 import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 const markVariants = cva("items-center justify-center overflow-hidden", {
   variants: {
     variant: {
-      default: "bg-brand-navy",
+      default: "bg-transparent",
       inverse: "border border-white/40 bg-white shadow-lg shadow-black/15",
     },
   },
@@ -17,11 +18,29 @@ const markVariants = cva("items-center justify-center overflow-hidden", {
 
 export function BrandMark({
   size = 40,
-  variant,
+  variant = "default",
   className,
 }: VariantProps<typeof markVariants> & { size?: number; className?: string }) {
   const inverse = variant === "inverse";
   const gradientId = `brand-wave-${useId().replace(/:/g, "")}`;
+
+  if (!inverse) {
+    return (
+      <View
+        accessibilityLabel="Mediusware"
+        className={cn(markVariants({ variant }), className)}
+        style={{ width: size, height: size, borderRadius: size * 0.23 }}
+      >
+        <Image
+          source={require("../../../assets/auth/brand-badge.png")}
+          contentFit="contain"
+          style={{ width: size, height: size }}
+          accessibilityLabel="Mediusware logo"
+        />
+      </View>
+    );
+  }
+
   return (
     <View
       accessibilityLabel="Mediusware"
