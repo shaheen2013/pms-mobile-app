@@ -44,11 +44,13 @@ export default function SplashScreen() {
   return (
     <SafeAreaView className="bg-brand-navy relative flex-1 overflow-hidden">
       <StatusBar style="light" />
-      <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-72">
+      <View pointerEvents="none" className="absolute inset-0">
         <BrandWaves />
       </View>
-      <View className="flex-1 items-center justify-center px-6 pb-20">
-        <BrandMark size={88} variant="inverse" />
+      <View className="flex-1 items-center justify-center px-6 pb-16">
+        <View className="rounded-3xl bg-white/10 p-2">
+          <BrandMark size={88} variant="inverse" />
+        </View>
         <Text
           variant="display"
           className="text-primary-foreground mt-7"

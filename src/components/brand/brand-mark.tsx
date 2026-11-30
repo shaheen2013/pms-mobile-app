@@ -2,8 +2,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Image } from "expo-image";
 import { useId } from "react";
 import { View } from "react-native";
-import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+import Svg, {
+  Defs,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 
+import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const markVariants = cva("items-center justify-center overflow-hidden", {
@@ -73,28 +81,60 @@ export function BrandMark({
 }
 
 export function BrandWaves() {
+  const { brandNavy, brightBlue } = THEME.light;
+
   return (
     <Svg
       width="100%"
       height="100%"
-      viewBox="0 0 390 230"
-      preserveAspectRatio="none"
+      viewBox="0 0 390 844"
+      preserveAspectRatio="xMidYMid slice"
       aria-hidden
     >
       <Defs>
-        <LinearGradient id="splash-wave" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#0b5583" stopOpacity="0.7" />
-          <Stop offset="1" stopColor="#064275" stopOpacity="0.35" />
+        <LinearGradient id="splash-base" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#061936" />
+          <Stop offset="0.5" stopColor={brandNavy} />
+          <Stop offset="1" stopColor="#071E3F" />
+        </LinearGradient>
+        <RadialGradient id="splash-center-glow" cx="50%" cy="38%" r="48%">
+          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.34" />
+          <Stop offset="0.6" stopColor={brightBlue} stopOpacity="0.1" />
+          <Stop offset="1" stopColor={brandNavy} stopOpacity="0" />
+        </RadialGradient>
+        <LinearGradient id="splash-wave-top" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.28" />
+          <Stop offset="1" stopColor={brandNavy} stopOpacity="0" />
+        </LinearGradient>
+        <LinearGradient id="splash-wave-bottom" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.32" />
+          <Stop offset="1" stopColor="#061D3D" stopOpacity="0.1" />
         </LinearGradient>
       </Defs>
-      <Path
-        d="M0 155C77 107 127 223 208 152S317 44 390 31V230H0Z"
-        fill="url(#splash-wave)"
+
+      <Rect x="0" y="0" width="390" height="844" fill="url(#splash-base)" />
+      <Rect
+        x="0"
+        y="0"
+        width="390"
+        height="844"
+        fill="url(#splash-center-glow)"
       />
+      {/* Top-left sweeping wave */}
       <Path
-        d="M0 198C86 156 148 233 239 193S338 126 390 122V230H0Z"
-        fill="#0c4874"
-        opacity="0.62"
+        d="M0 0 H390 V180 C280 250 160 120 0 260 Z"
+        fill="url(#splash-wave-top)"
+      />
+      {/* Mid-diagonal silk wave */}
+      <Path
+        d="M0 470 C110 390 240 520 390 360 V844 H0 Z"
+        fill="url(#splash-wave-bottom)"
+      />
+      {/* Bottom foreground wave */}
+      <Path
+        d="M0 640 C120 560 250 700 390 590 V844 H0 Z"
+        fill={brightBlue}
+        fillOpacity="0.16"
       />
     </Svg>
   );
