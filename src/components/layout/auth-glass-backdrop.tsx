@@ -7,16 +7,17 @@ export function AuthGlassBackdrop() {
       pointerEvents="none"
       className="bg-background absolute inset-0 overflow-hidden"
     >
-      {/* Subtle ambient pastel depth behind the glass layer */}
-      <View className="bg-pastel-info/60 absolute -right-24 -top-24 size-72 rounded-full" />
-      <View className="bg-pastel-info/50 absolute -bottom-24 -left-20 size-80 rounded-full" />
-      <View className="bg-pastel-planning/45 absolute -bottom-16 -right-16 size-72 rounded-full" />
+      {/* Soft ambient pastel orbs for Apple-style depth */}
+      <View className="bg-pastel-info/55 absolute -right-24 -top-24 size-72 rounded-full" />
+      <View className="bg-pastel-info/70 absolute -bottom-24 -left-20 size-80 rounded-full" />
+      <View className="bg-pastel-planning/55 absolute -bottom-20 -right-16 size-80 rounded-full" />
+      <View className="bg-pastel-success/30 absolute bottom-6 left-1/3 size-44 rounded-full" />
 
-      {/* Apple Liquid Glass bottom surface (native on supported iOS, frosted token fallback elsewhere) */}
+      {/* Translucent Apple Liquid Glass layer (no opaque white box) */}
       <GlassView
-        glassEffectStyle="regular"
+        glassEffectStyle="clear"
         colorScheme="light"
-        className="border-border/50 bg-card/70 absolute inset-x-0 bottom-0 h-36 rounded-t-3xl border-t backdrop-blur-xl"
+        className="bg-background/25 absolute inset-x-0 bottom-0 h-44 backdrop-blur-2xl"
       />
     </View>
   );
