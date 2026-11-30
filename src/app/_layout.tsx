@@ -1,17 +1,42 @@
-import '../../global.css';
+import "../../global.css";
 
-import { PortalHost } from '@rn-primitives/portal';
-import { Stack, ThemeProvider } from 'expo-router';
+import { PortalHost } from "@rn-primitives/portal";
+import { Stack, ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { NAV_THEME } from '@/lib/theme';
+import { WorkspaceProvider, useSession } from "@/features/workspace/provider";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { NAV_THEME } from "@/lib/theme";
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme() ?? 'light';
+  return (
+    <WorkspaceProvider>
+      <RootNavigator />
+    </WorkspaceProvider>
+  );
+}
+
+function RootNavigator() {
+  const colorScheme = useColorScheme() ?? "light";
+  const { session } = useSession();
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
-      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: {
+            backgroundColor: NAV_THEME[colorScheme].colors.background,
+          },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Protected guard={session.signedIn}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+      </Stack>
       <PortalHost />
     </ThemeProvider>
   );

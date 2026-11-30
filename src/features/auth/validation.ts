@@ -1,0 +1,18 @@
+export function validateEmail(email: string): string | null {
+  if (!email.trim()) return "Enter your email address to continue.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    return "Enter a valid email address.";
+  return null;
+}
+
+export function validateVerificationCode(code: string): string | null {
+  return /^\d{6}$/.test(code)
+    ? null
+    : "Enter all 6 digits of your verification code.";
+}
+
+export function validateClientCode(code: string): string | null {
+  return /^[A-Z0-9]{6}$/.test(code)
+    ? null
+    : "Enter the 6-character access code from your project team.";
+}

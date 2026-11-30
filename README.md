@@ -1,112 +1,77 @@
-# Welcome to your Expo app 👋
+# Mediusware PMS
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An Expo SDK 58 mobile app built with Expo Router, React Native Reusables, NativeWind 5, and Tailwind CSS 4.
 
-## Get started
+## Start
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## React Native Reusables
-
-This project uses [React Native Reusables](https://reactnativereusables.com/docs/installation/manual)
-with NativeWind 5 (`5.0.0-rc.2`), its matching `react-native-css` engine
-(`4.0.0-rc.1`), and Tailwind CSS 4. Metro, PostCSS, Babel, TypeScript,
-light/dark themes, and the portal host are configured for Expo SDK 58.
-
-The Button and Text components live in `src/components/ui/`. Use the provided
-Text component inside Button so its text inherits the button variant's colors:
-
-```tsx
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
-
-<Button onPress={() => console.log('Pressed')}>
-  <Text>Continue</Text>
-</Button>;
-```
-
-The home screen includes a working Button example. Button supports `default`,
-`secondary`, `outline`, `destructive`, `ghost`, and `link` variants.
-
-Add more components with:
+Use Node.js 24 (see `.nvmrc`). With NVM installed, run `nvm use` first.
 
 ```bash
-npx @react-native-reusables/cli@latest add input
-```
-
-The CLI uses `components.json` and the existing `@/*` alias to place components
-under `src/components/ui/`. Theme variables and Tailwind's `@theme inline`
-utility mappings are in `global.css`, with matching navigation colors in
-`src/lib/theme.ts`. Themes follow the system appearance on native and web.
-
-Tailwind 4 uses CSS configuration; there is no `tailwind.config.js`. The stylesheet
-imports Tailwind's theme, preflight, and utilities separately so utilities take
-precedence over React Native Web defaults. Animations use `tw-animate-css`.
-Metro retains `inlineRem: 16`; v5 discovers the stylesheet from the root layout
-import and does not use v4's `input` option or Babel/JSX configuration.
-Expo Metro's Lightning CSS is pinned to `1.30.1` through an npm override because
-the v5 RC's native compiler fails with the AST produced by `1.33.0`. Tailwind's
-separate Lightning CSS dependency keeps its required version.
-
-After changing Babel or Metro configuration, restart with a cleared cache:
-
-```bash
+npm install
 npx expo start --clear
 ```
 
-Validate changes with:
+## Screens and flows
+
+- Branded welcome screen, followed by staff email sign-in.
+- Six-digit email verification, password sign-in, and password reset request screens.
+- Six-character client access and business unit selection.
+- Dashboard with workspace switching, milestone progress, search, notifications, and task creation.
+- Home, Milestones, Inbox, My Work, and Account tabs. Tasks can be completed; channel messages can be added locally.
+
+This is an interactive UI demo. There is no authentication or messaging backend connected: no email or reset link is sent, and no credential is verified by a server. In the demo, a valid email and any six-digit code work; client codes accept any six letters/numbers. Password sign-in accepts eight or more characters. Session, tasks, and messages live in memory and reset on reload or sign-out. Connect a real backend before using these flows for authentication or shared work.
+
+## Structure
+
+- `src/app/` — Expo Router screens and navigators only.
+- `src/components/ui/` — official Reusables components, adapted for NativeWind v5 and React Native 0.88 refs.
+- `src/components/brand/`, `layout/`, `navigation/` — shared branding and screen composition.
+- `src/features/auth/` — form components, validation, and verification countdown.
+- `src/features/workspace/` — demo data and separate session/work contexts.
+- `src/features/dashboard/` — dashboard cards, workspace selector, and dialogs.
+- `assets/brand/` — vector logo sources and rendered app/splash assets.
+- `global.css` and `src/lib/theme.ts` — matching light/dark design tokens.
+
+Follow [reusables-ui-rules.md](./reusables-ui-rules.md) for new UI. Add missing components with the official CLI:
+
+```bash
+npx @react-native-reusables/cli@latest add <component>
+```
+
+The CLI's current NativeWind registry still emits v4 APIs in some components. Use v5's `styled` wrapper in place of `cssInterop` and preserve React Native 0.88's component ref types when integrating additions. Its doctor currently checks v4 configuration; this project intentionally uses Tailwind 4 CSS configuration.
+
+NativeWind `5.0.0-rc.2` is paired with `react-native-css@4.0.0-rc.1`. Expo Metro's Lightning CSS is pinned to `1.30.1` to avoid a native compiler AST incompatibility; Tailwind retains its own required compiler. Utilities use unlayered imports to preserve React Native Web precedence, and Metro uses a 16px rem scale.
+
+Apply transform animations such as `animate-spin` to a wrapping native `View`, keeping the Reusables SVG `Icon` inside it. Animating the SVG root directly can fail in Reanimated's native CSS interpolator.
+
+## Validation
 
 ```bash
 npm run lint
 npm run typecheck
+npx expo install --check
+npx expo-doctor
 ```
 
-## Get a fresh project
+Native branding changes are applied when creating a new native build.
 
-When you're ready, run:
+## Recovering a stale development session
+
+After changing NativeWind, Metro configuration, or Reusables dependencies, stop the old Metro server and fully reload the app with a fresh bundle:
 
 ```bash
-npm run reset-project
+npm run android:clean
+# Or start Metro without opening a device:
+npm run start:clean
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+A numbered `Requiring unknown module` error during Fast Refresh can come from an old module graph. The `react-native-css` setup error can accompany a session started without the current NativeWind Metro resolver. A clean server restart and a full app reload are required; Fast Refresh alone does not reload Metro configuration. Keep the `withNativewind` wrapper in `metro.config.js` and preserve its resolver when composing configuration.
 
-### Other setup steps
+If Bash reports `/home/solyman/.local/bin/npm: No such file or directory`, restore Node's NVM path and clear Bash's remembered executable paths in that terminal:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-# pms-mobile-app
+```bash
+source ~/.nvm/nvm.sh
+nvm use
+hash -r
+npm run android:clean
+```

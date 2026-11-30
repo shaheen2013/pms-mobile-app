@@ -1,0 +1,98 @@
+import { router } from "expo-router";
+import {
+  Building2,
+  ChevronRight,
+  LogOut,
+  Mail,
+  ShieldCheck,
+} from "lucide-react-native";
+import { View } from "react-native";
+
+import { Page, PageHeading } from "@/components/layout/page";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
+import { Separator } from "@/components/ui/separator";
+import { Text } from "@/components/ui/text";
+import { useSession } from "@/features/workspace/provider";
+
+export default function AccountScreen() {
+  const { session, signOut } = useSession();
+  const name =
+    session.access === "client"
+      ? "Client account"
+      : session.email.split("@")[0] || "Team member";
+
+  return (
+    <Page nativeID="tab-panel-account">
+      <PageHeading
+        title="Your account"
+        description="Your place in the workspace."
+      />
+      <Card className="items-center gap-3 rounded-2xl p-6 shadow-none">
+        <Avatar alt={name} className="size-16">
+          <AvatarFallback className="bg-primary/10">
+            <Text className="text-2xl font-bold text-primary">
+              {name.slice(0, 2).toUpperCase()}
+            </Text>
+          </AvatarFallback>
+        </Avatar>
+        <Text className="text-lg font-semibold capitalize">{name}</Text>
+        <Badge variant="secondary" className="border-0 bg-primary/8">
+          <Text className="text-xs text-primary">
+            {session.access === "client" ? "Client access" : "Team member"}
+          </Text>
+        </Badge>
+      </Card>
+      <Card className="gap-0 rounded-xl py-0 shadow-none">
+        <View className="flex-row items-center gap-3 p-4">
+          <Icon as={Mail} size={20} className="text-muted-foreground" />
+          <View className="flex-1 gap-1">
+            <Text className="text-xs text-muted-foreground">Email address</Text>
+            <Text className="text-sm font-medium">
+              {session.email || "Signed in with a client access code"}
+            </Text>
+          </View>
+        </View>
+        <Separator className="mx-4 w-auto" />
+        <View className="flex-row items-center gap-3 p-4">
+          <Icon as={Building2} size={20} className="text-muted-foreground" />
+          <View className="gap-1">
+            <Text className="text-xs text-muted-foreground">Workspace</Text>
+            <Text className="text-sm font-medium">
+              {session.workspace.name}
+            </Text>
+          </View>
+        </View>
+      </Card>
+      <Button
+        variant="outline"
+        className="h-12 justify-start gap-3 rounded-xl px-4 shadow-none sm:h-12"
+        onPress={() => router.push("/workspaces")}
+      >
+        <Icon as={Building2} size={19} className="text-primary" />
+        <Text className="flex-1 text-sm font-semibold">Switch workspace</Text>
+        <Icon as={ChevronRight} size={17} className="text-muted-foreground" />
+      </Button>
+      <View className="flex-row items-center gap-2 px-1">
+        <Icon as={ShieldCheck} size={16} className="text-success" />
+        <Text className="flex-1 text-xs leading-5 text-muted-foreground">
+          Keep your account details and client access codes private.
+        </Text>
+      </View>
+      <Button
+        variant="outline"
+        className="mt-2 h-12 gap-2 rounded-xl border-destructive/20 shadow-none sm:h-12"
+        onPress={() => {
+          signOut();
+          router.replace("/sign-in");
+        }}
+      >
+        <Icon as={LogOut} size={18} className="text-destructive" />
+        <Text className="font-semibold text-destructive">Sign out</Text>
+      </Button>
+    </Page>
+  );
+}
