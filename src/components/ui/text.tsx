@@ -70,10 +70,28 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
 
 const TextClassContext = React.createContext<string | undefined>(undefined);
 
+const INTER_FONT_MAP = {
+  bold: "Inter_700Bold",
+  semibold: "Inter_600SemiBold",
+  medium: "Inter_500Medium",
+  regular: "Inter_400Regular",
+} as const;
+
+function resolveInterFont(classes: string) {
+  if (classes.includes("font-mono")) return undefined;
+  if (classes.includes("font-bold") || classes.includes("font-extrabold")) {
+    return INTER_FONT_MAP.bold;
+  }
+  if (classes.includes("font-semibold")) return INTER_FONT_MAP.semibold;
+  if (classes.includes("font-medium")) return INTER_FONT_MAP.medium;
+  return INTER_FONT_MAP.regular;
+}
+
 function Text({
   className,
   asChild = false,
   variant = "default",
+  style,
   ...props
 }: React.ComponentProps<typeof RNText> &
   TextVariantProps & {
@@ -81,9 +99,12 @@ function Text({
   }) {
   const textClass = React.useContext(TextClassContext);
   const Component = asChild ? Slot : RNText;
+  const mergedClassName = cn(textVariants({ variant }), textClass, className);
+  const fontFamily = resolveInterFont(mergedClassName);
   return (
     <Component
-      className={cn(textVariants({ variant }), textClass, className)}
+      className={mergedClassName}
+      style={[fontFamily ? { fontFamily } : undefined, style]}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}

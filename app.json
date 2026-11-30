@@ -31,7 +31,8 @@
           "image": "./assets/brand/splash-mark.png",
           "imageWidth": 80
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

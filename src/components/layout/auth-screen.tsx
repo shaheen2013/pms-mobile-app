@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
-import { ArrowLeft } from "lucide-react-native";
+import { ChevronLeft } from "lucide-react-native";
 import type { PropsWithChildren, ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -42,7 +42,7 @@ export function AuthScreen({
               <Button
                 variant="ghost"
                 size="icon"
-                className="-ml-3 mb-6 size-11"
+                className="-ml-3 mb-4 size-11"
                 accessibilityLabel="Go back"
                 onPress={() =>
                   router.canGoBack()
@@ -50,7 +50,7 @@ export function AuthScreen({
                     : router.replace("/sign-in")
                 }
               >
-                <Icon as={ArrowLeft} size={21} />
+                <Icon as={ChevronLeft} size={24} className="text-[#0F172A]" />
               </Button>
             )}
             {children}

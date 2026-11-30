@@ -1,9 +1,16 @@
-export const WORKSPACES = [
-  { id: "mediusware", name: "Mediusware", initials: "M", lastUsed: true },
-  { id: "test-sbu", name: "Test SBU", initials: "T", lastUsed: false },
-] as const;
+export type Workspace = {
+  id: string;
+  name: string;
+  initials: string;
+  lastUsed?: boolean;
+  tone?: "blue" | "green" | "warning";
+};
 
-export type Workspace = (typeof WORKSPACES)[number];
+export const WORKSPACES: readonly Workspace[] = [
+  { id: "mediusware", name: "Mediusware", initials: "M", lastUsed: true, tone: "blue" },
+  { id: "test-sbu", name: "Test SBU", initials: "T", lastUsed: false, tone: "green" },
+  { id: "client-projects", name: "Client Projects", initials: "C", lastUsed: false, tone: "warning" },
+];
 
 export type Task = {
   id: string;

@@ -4,7 +4,6 @@ import { Check } from "lucide-react-native";
 import { View } from "react-native";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -12,16 +11,22 @@ import type { Workspace } from "@/features/workspace/data";
 import { cn } from "@/lib/utils";
 
 const optionVariants = cva(
-  "h-auto min-h-20 w-full justify-start gap-3 rounded-xl p-3.5 shadow-none",
+  "h-auto min-h-[72px] w-full justify-start gap-3.5 rounded-xl px-4 py-3.5 shadow-none",
   {
     variants: {
       selected: {
-        true: "border-primary/60 bg-primary/4",
-        false: "border-border bg-card",
+        true: "border-[#1976F3] bg-[#F4F8FF]",
+        false: "border-[#E2E8F0] bg-white",
       },
     },
   },
 );
+
+const TONE_STYLES = {
+  blue: { bg: "bg-[#E8F3FF]", text: "text-[#1976F3]" },
+  green: { bg: "bg-[#E6F9ED]", text: "text-[#16A34A]" },
+  warning: { bg: "bg-[#FFF5E0]", text: "text-[#D97706]" },
+} as const;
 
 export function WorkspaceOption({
   workspace,
@@ -30,47 +35,41 @@ export function WorkspaceOption({
   workspace: Workspace;
   selected: boolean;
 }) {
+  const tone =
+    workspace.tone ??
+    (workspace.id === "mediusware"
+      ? "blue"
+      : workspace.id === "test-sbu"
+        ? "green"
+        : "warning");
+  const style = TONE_STYLES[tone];
+
   return (
     <RadioGroupPrimitive.Item value={workspace.id} asChild>
       <Button
         variant="outline"
         className={optionVariants({ selected })}
-        accessibilityLabel={`${workspace.name}, Business Unit`}
+        accessibilityLabel={`${workspace.name}, Business unit`}
       >
         <Avatar alt={workspace.name} className="size-11 rounded-xl">
-          <AvatarFallback
-            className={cn(
-              "rounded-xl",
-              workspace.id === "mediusware" ? "bg-primary/15" : "bg-success/15",
-            )}
-          >
-            <Text
-              className={cn(
-                "text-xl font-semibold",
-                workspace.id === "mediusware" ? "text-primary" : "text-success",
-              )}
-            >
+          <AvatarFallback className={cn("rounded-xl", style.bg)}>
+            <Text className={cn("text-[18px] font-bold", style.text)}>
               {workspace.initials}
             </Text>
           </AvatarFallback>
         </Avatar>
-        <View className="flex-1 gap-1">
-          <Text className="text-sm font-semibold">{workspace.name}</Text>
-          <Text className="text-xs text-muted-foreground">Business Unit</Text>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-[15px] font-semibold text-[#0F172A]">
+            {workspace.name}
+          </Text>
+          <Text className="text-[12.5px] text-[#64748B]">Business unit</Text>
         </View>
-        {workspace.lastUsed && (
-          <Badge className="border-0 bg-success/12 px-2 py-1">
-            <Text className="text-[10px] font-semibold text-success">
-              Last used
-            </Text>
-          </Badge>
-        )}
         <View
           className={cn(
             "size-5 items-center justify-center rounded-full border",
             selected
-              ? "border-primary bg-primary"
-              : "border-muted-foreground/50",
+              ? "border-[#1976F3] bg-[#1976F3]"
+              : "border-[#CBD5E1] bg-white",
           )}
         >
           <RadioGroupPrimitive.Indicator>

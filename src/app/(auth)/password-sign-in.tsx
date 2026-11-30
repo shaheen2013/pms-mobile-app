@@ -15,17 +15,19 @@ import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { EmailField } from "@/features/auth/components/email-field";
 import { validateEmail } from "@/features/auth/validation";
-import { useSession } from "@/features/workspace/provider";
+import { useAuthStore } from "@/store/use-auth-store";
 
 export default function PasswordSignInScreen() {
-  const { session, setEmail, signIn } = useSession();
-  const [email, setValue] = useState(session.email);
+  const storedEmail = useAuthStore((s) => s.email);
+  const loginWithEmail = useAuthStore((s) => s.loginWithEmail);
+  const apiError = useAuthStore((s) => s.error);
+  const [email, setValue] = useState(storedEmail);
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  function submit() {
+  async function submit() {
     const message = validateEmail(email);
     const invalidPassword =
       password.length < 8
@@ -34,9 +36,12 @@ export default function PasswordSignInScreen() {
     setEmailError(message);
     setPasswordError(invalidPassword);
     if (message || invalidPassword) return;
-    setEmail(email);
-    signIn("staff");
-    router.replace("/workspaces");
+    const ok = await loginWithEmail(email, password);
+    if (ok) {
+      router.push("/verify-email");
+    } else {
+      setPasswordError(apiError);
+    }
   }
 
   return (

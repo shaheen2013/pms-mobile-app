@@ -1,27 +1,37 @@
 import "../../global.css";
 
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from "@expo-google-fonts/inter";
 import { PortalHost } from "@rn-primitives/portal";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
-import { WorkspaceProvider, useSession } from "@/features/workspace/provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { NAV_THEME } from "@/lib/theme";
 import { applyDefaultAppearance } from "@/lib/appearance";
+import { NAV_THEME } from "@/lib/theme";
+import { useAuthStore } from "@/store/use-auth-store";
 
 applyDefaultAppearance();
 
 export default function RootLayout() {
-  return (
-    <WorkspaceProvider>
-      <RootNavigator />
-    </WorkspaceProvider>
-  );
+  useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
+
+  return <RootNavigator />;
 }
 
 function RootNavigator() {
   const colorScheme = useColorScheme() ?? "light";
-  const { session } = useSession();
+  const signedIn = useAuthStore((s) => s.signedIn);
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
@@ -36,7 +46,7 @@ function RootNavigator() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
-        <Stack.Protected guard={session.signedIn}>
+        <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
       </Stack>

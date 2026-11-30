@@ -11,7 +11,13 @@
 @custom-variant dark (@media native and (prefers-color-scheme: dark));
 
 @theme inline {
+  --font-sans: "Inter_400Regular", "Inter", system-ui, -apple-system, sans-serif;
   --color-brand-navy: hsl(var(--brand-navy));
+  --color-bright-blue: hsl(var(--bright-blue));
+  --color-pastel-success: #E6F9ED;
+  --color-pastel-info: #E8F3FF;
+  --color-pastel-planning: #F3ECFF;
+  --color-pastel-warning: #FFF5E0;
   --color-success: hsl(var(--success));
   --color-warning: hsl(var(--warning));
   --color-background: hsl(var(--background));
@@ -75,21 +81,22 @@
     --card-foreground: 220 28% 12%;
     --popover: 0 0% 100%;
     --popover-foreground: 220 28% 12%;
-    --primary: 214 100% 40%;
+    --primary: 214 90% 52%;
     --primary-foreground: 0 0% 100%;
     --secondary: 214 35% 97%;
     --secondary-foreground: 220 28% 18%;
     --muted: 214 30% 96%;
-    --muted-foreground: 218 12% 44%;
+    --muted-foreground: 215 16% 47%;
     --accent: 214 100% 96%;
-    --accent-foreground: 214 100% 40%;
+    --accent-foreground: 214 90% 52%;
     --destructive: 0 76% 54%;
     --destructive-foreground: 0 0% 100%;
-    --border: 216 23% 87%;
-    --input: 216 23% 87%;
-    --ring: 214 100% 52%;
-    --brand-navy: 208 80% 16%;
-    --success: 151 68% 32%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 214 90% 52%;
+    --brand-navy: 214 78% 20%;
+    --bright-blue: 214 90% 52%;
+    --success: 142 71% 38%;
     --warning: 32 95% 46%;
     --radius: 0.75rem;
   }
