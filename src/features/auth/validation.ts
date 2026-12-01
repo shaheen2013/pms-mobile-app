@@ -5,6 +5,23 @@ export function validateEmail(email: string): string | null {
   return null;
 }
 
+export function validatePassword(password: string, minLength = 6): string | null {
+  if (!password) return "Enter your password to continue.";
+  if (password.length < minLength) {
+    return `Enter a password with at least ${minLength} characters.`;
+  }
+  return null;
+}
+
+export function validateConfirmPassword(
+  password: string,
+  confirmPassword: string,
+): string | null {
+  if (!confirmPassword) return "Confirm your new password.";
+  if (password !== confirmPassword) return "Passwords do not match.";
+  return null;
+}
+
 export function validateVerificationCode(code: string): string | null {
   return /^\d{6}$/.test(code)
     ? null

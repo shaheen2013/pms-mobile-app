@@ -36,6 +36,7 @@ export type AuthState = {
   isHydrated: boolean;
   isLoading: boolean;
   error: string | null;
+  fieldErrors: Record<string, string[]> | null;
 
   hydrateSession: () => Promise<void>;
   checkSessionExpiry: () => Promise<boolean>;
@@ -168,6 +169,7 @@ const INITIAL_DATA = {
   isHydrated: false,
   isLoading: false,
   error: null as string | null,
+  fieldErrors: null as Record<string, string[]> | null,
 };
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -301,12 +303,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ email: email.trim().toLowerCase() });
   },
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, fieldErrors: null }),
 
   loginWithEmail: async (email, password, userType) => {
     const normalized = email.trim().toLowerCase();
     const signal = beginRequest();
-    set({ isLoading: true, error: null, email: normalized });
+    set({ isLoading: true, error: null, fieldErrors: null, email: normalized });
     try {
       const res = await getClient().loginUser(
         {
@@ -364,6 +366,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (error instanceof ApiError && error.kind === "cancelled") return false;
       set({
         isLoading: false,
+        fieldErrors: error instanceof ApiError ? error.fieldErrors : null,
         error: getApiErrorMessage(error, "Unable to sign in. Please check your credentials."),
       });
       return false;

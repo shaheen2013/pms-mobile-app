@@ -10,13 +10,14 @@ import { Icon } from "@/components/ui/icon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { IconInput } from "@/features/auth/components/icon-input";
-import { validateEmail } from "@/features/auth/validation";
+import { validateEmail, validatePassword } from "@/features/auth/validation";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function SignInScreen() {
   const storedEmail = useAuthStore((s) => s.email);
   const isLoading = useAuthStore((s) => s.isLoading);
   const apiError = useAuthStore((s) => s.error);
+  const fieldErrors = useAuthStore((s) => s.fieldErrors);
   const clearError = useAuthStore((s) => s.clearError);
   const loginWithEmail = useAuthStore((s) => s.loginWithEmail);
 
@@ -24,16 +25,33 @@ export default function SignInScreen() {
   const [email, setEmail] = useState(storedEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+
+  const localEmailError = emailTouched ? validateEmail(email) : null;
+  const localPasswordError =
+    mode === "staff" && passwordTouched ? validatePassword(password) : null;
+
+  const apiEmailError =
+    fieldErrors?.email?.[0] ?? (mode === "client" ? apiError : null);
+  const apiPasswordError =
+    fieldErrors?.password?.[0] ??
+    (mode === "staff" && !fieldErrors?.email?.[0] ? apiError : null);
+
+  const displayEmailError = localEmailError ?? apiEmailError;
+  const displayPasswordError = localPasswordError ?? apiPasswordError;
 
   async function submit() {
+    setEmailTouched(true);
+    if (mode === "staff") setPasswordTouched(true);
+
     const emailMsg = validateEmail(email);
-    setEmailError(emailMsg);
-    if (emailMsg) return;
+    const passwordMsg = mode === "staff" ? validatePassword(password) : null;
+    if (emailMsg || passwordMsg) return;
 
     const ok = await loginWithEmail(
       email,
-      mode === "staff" ? password || undefined : undefined,
+      mode === "staff" ? password : undefined,
       mode === "client" ? "client" : undefined,
     );
     if (ok) {
@@ -62,7 +80,8 @@ export default function SignInScreen() {
           value={mode}
           onValueChange={(next) => {
             setMode(next === "client" ? "client" : "staff");
-            if (apiError) clearError();
+            setPasswordTouched(false);
+            if (apiError || fieldErrors) clearError();
           }}
         >
           <TabsList className="w-full">
@@ -83,9 +102,10 @@ export default function SignInScreen() {
             value={email}
             onChangeText={(value) => {
               setEmail(value);
-              if (emailError) setEmailError(null);
-              if (apiError) clearError();
+              if (!emailTouched && value.length > 0) setEmailTouched(true);
+              if (apiError || fieldErrors) clearError();
             }}
+            onBlur={() => setEmailTouched(true)}
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
@@ -94,9 +114,9 @@ export default function SignInScreen() {
             placeholder="Email address"
             returnKeyType={mode === "staff" ? "next" : "go"}
             onSubmitEditing={mode === "client" ? submit : undefined}
-            error={!!emailError}
+            error={!!displayEmailError}
           />
-          <FieldError message={emailError} />
+          <FieldError message={displayEmailError} />
         </View>
 
         {mode === "staff" && (
@@ -109,8 +129,12 @@ export default function SignInScreen() {
                 value={password}
                 onChangeText={(value) => {
                   setPassword(value);
-                  if (apiError) clearError();
+                  if (!passwordTouched && value.length > 0) {
+                    setPasswordTouched(true);
+                  }
+                  if (apiError || fieldErrors) clearError();
                 }}
+                onBlur={() => setPasswordTouched(true)}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoComplete="current-password"
@@ -118,6 +142,7 @@ export default function SignInScreen() {
                 placeholder="Password"
                 returnKeyType="go"
                 onSubmitEditing={submit}
+                error={!!displayPasswordError}
                 rightElement={
                   <Button
                     variant="ghost"
@@ -136,6 +161,7 @@ export default function SignInScreen() {
                   </Button>
                 }
               />
+              <FieldError message={displayPasswordError} />
             </View>
 
             <View className="items-end">
@@ -154,8 +180,6 @@ export default function SignInScreen() {
             </View>
           </>
         )}
-
-        <FieldError message={apiError} />
 
         <Button
           variant="navy"

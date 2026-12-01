@@ -22,12 +22,15 @@ export default function ClientAccessScreen() {
   const loginWithClientCode = useAuthStore((s) => s.loginWithClientCode);
 
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+
+  const localError = touched ? validateClientAccessInput(code) : null;
+  const displayError = localError ?? apiError;
 
   async function submit() {
+    setTouched(true);
     const trimmed = code.trim();
     const message = validateClientAccessInput(trimmed);
-    setError(message);
     if (message) return;
 
     const ok = await loginWithClientCode(trimmed);
@@ -57,17 +60,18 @@ export default function ClientAccessScreen() {
             value={code}
             onChangeText={(value) => {
               setCode(value.replace(/\s+/g, ""));
-              if (error) setError(null);
+              if (!touched && value.length > 0) setTouched(true);
               if (apiError) clearError();
             }}
+            onBlur={() => setTouched(true)}
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="Client access code or token"
             returnKeyType="go"
             onSubmitEditing={submit}
-            error={!!(error || apiError)}
+            error={!!displayError}
           />
-          <FieldError message={error ?? apiError} />
+          <FieldError message={displayError} />
         </View>
 
         <Button
