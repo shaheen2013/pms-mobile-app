@@ -8,11 +8,14 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { PortalHost } from "@rn-primitives/portal";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { AppState, Platform } from "react-native";
 
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
+import { queryClient } from "@/lib/api/query-client";
 import { applyDefaultAppearance } from "@/lib/appearance";
 import { NAV_THEME } from "@/lib/theme";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -34,7 +37,19 @@ export default function RootLayout() {
     void hydrateTheme();
   }, [hydrateTheme]);
 
-  return <RootNavigator />;
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = AppState.addEventListener("change", (status) => {
+      focusManager.setFocused(status === "active");
+    });
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RootNavigator />
+    </QueryClientProvider>
+  );
 }
 
 const SESSION_EXPIRY_CHECK_MS = 60_000;

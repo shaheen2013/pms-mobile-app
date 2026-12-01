@@ -8,7 +8,9 @@ import {
   type UserType,
 } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
+import { bindApiClientAuth } from "@/lib/api/authenticated-client";
 import { getApiErrorMessage } from "@/lib/api/config";
+import { queryClient } from "@/lib/api/query-client";
 import {
   clearPersistedAuth,
   loadPersistedAuth,
@@ -108,6 +110,14 @@ async function refreshSessionToken(): Promise<string | null> {
 
   return inFlightStoreRefresh;
 }
+
+bindApiClientAuth({
+  getAccessToken: () => useAuthStore.getState().accessToken ?? undefined,
+  refreshAccessToken: refreshSessionToken,
+  onUnauthorized: () => {
+    void useAuthStore.getState().signOut();
+  },
+});
 
 function getClient() {
   return authApiFactory({
@@ -566,8 +576,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   selectWorkspace: (id) => {
     const workspace = get().workspaces.find((item) => item.id === id);
     if (!workspace) return;
+    const changed = workspace.id !== get().selectedWorkspace.id;
     set({ selectedWorkspace: workspace, hasSelectedWorkspace: true });
     persistFromState(get());
+    if (changed) queryClient.clear();
   },
 
   signIn: (access = "staff") => {
@@ -583,6 +595,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     activeAbortController = null;
     const hasSeenOnboarding = get().hasSeenOnboarding;
     await clearPersistedAuth();
+    queryClient.clear();
     useWorkStore.getState().resetTasks();
     set({
       ...INITIAL_DATA,
