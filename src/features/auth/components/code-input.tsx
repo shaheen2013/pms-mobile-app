@@ -19,12 +19,31 @@ export function CodeInput({
 }) {
   const refs = useRef<(ComponentRef<typeof Input> | null)[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
+  const backspaceHandledRef = useRef<number | null>(null);
+
+  function sanitize(text: string): string {
+    return mode === "numeric"
+      ? text.replace(/\D/g, "")
+      : text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
 
   function update(index: number, text: string) {
-    const clean =
-      mode === "numeric"
-        ? text.replace(/\D/g, "")
-        : text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (text === "" && backspaceHandledRef.current === index) {
+      backspaceHandledRef.current = null;
+      return;
+    }
+    backspaceHandledRef.current = null;
+
+    let clean = sanitize(text);
+    const existing = value[index];
+    if (
+      existing &&
+      clean.length === value.length + 1 &&
+      clean.startsWith(existing)
+    ) {
+      clean = clean.slice(existing.length);
+    }
+
     const next = [...value];
     if (clean.length > 1) {
       const start = clean.length >= value.length ? 0 : index;
@@ -35,12 +54,36 @@ export function CodeInput({
           next[start + offset] = char;
         });
       onChange(next);
-      refs.current[Math.min(start + clean.length, value.length - 1)]?.focus();
+      refs.current[
+        Math.min(start + clean.length, value.length - 1)
+      ]?.focus();
       return;
     }
+
     next[index] = clean;
     onChange(next);
-    if (clean && index < value.length - 1) refs.current[index + 1]?.focus();
+    if (clean && index < value.length - 1) {
+      refs.current[index + 1]?.focus();
+    } else if (!clean && index > 0) {
+      refs.current[index - 1]?.focus();
+    }
+  }
+
+  function handleBackspace(index: number) {
+    const next = [...value];
+    if (next[index]) {
+      next[index] = "";
+      backspaceHandledRef.current = index;
+      onChange(next);
+      if (index > 0) refs.current[index - 1]?.focus();
+      return;
+    }
+    if (index > 0) {
+      next[index - 1] = "";
+      backspaceHandledRef.current = index - 1;
+      onChange(next);
+      refs.current[index - 1]?.focus();
+    }
   }
 
   return (
@@ -65,7 +108,6 @@ export function CodeInput({
           keyboardType={mode === "numeric" ? "number-pad" : "default"}
           autoCapitalize="characters"
           autoCorrect={false}
-          maxLength={6}
           autoComplete={
             mode === "numeric" && index === 0 ? "one-time-code" : "off"
           }
@@ -77,8 +119,9 @@ export function CodeInput({
           onBlur={() => setFocused(null)}
           onChangeText={(text) => update(index, text)}
           onKeyPress={({ nativeEvent }) => {
-            if (nativeEvent.key === "Backspace" && !value[index] && index > 0)
-              refs.current[index - 1]?.focus();
+            if (nativeEvent.key === "Backspace") {
+              handleBackspace(index);
+            }
           }}
           aria-invalid={error}
           className={cn(
