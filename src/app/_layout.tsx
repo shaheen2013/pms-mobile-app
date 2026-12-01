@@ -37,9 +37,21 @@ export default function RootLayout() {
   return <RootNavigator />;
 }
 
+const SESSION_EXPIRY_CHECK_MS = 60_000;
+
 function RootNavigator() {
   const colorScheme = useAppColorScheme();
   const signedIn = useAuthStore((s) => s.signedIn);
+  const checkSessionExpiry = useAuthStore((s) => s.checkSessionExpiry);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    void checkSessionExpiry();
+    const timer = setInterval(() => {
+      void checkSessionExpiry();
+    }, SESSION_EXPIRY_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, checkSessionExpiry]);
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
@@ -53,6 +65,7 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="index" />
+        <Stack.Screen name="login/[token]" />
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />

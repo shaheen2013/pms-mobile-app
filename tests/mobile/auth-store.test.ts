@@ -201,6 +201,7 @@ describe("auth API + Zustand store", () => {
         expect(JSON.parse(String(init?.body))).toEqual({
           email: "md.solyman@mediusware.com",
           new_password: "NewSecurePassword123",
+          otp: "583927",
         });
         return jsonResponse({ message: "Password reset successfully" });
       }
@@ -288,5 +289,110 @@ describe("auth API + Zustand store", () => {
     expect(state.accessToken).toBe("fresh-access-token");
     expect(state.selectedWorkspace.id).toBe("2");
     expect(ApiError).toBeDefined();
+  });
+
+  test("client email-only login with SKIP_OTP signs in directly and parses ISO expires_at", async () => {
+    const futureIso = "2099-01-01T00:00:00Z";
+    const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/authentication/users/login/")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          email: "client@mediusware.com",
+          user_type: "client",
+        });
+        return jsonResponse({
+          user_id: 77,
+          user_type: "client_user",
+          access_token: "direct-client-access",
+          refresh_token: "direct-client-refresh",
+          expires_at: futureIso,
+        });
+      }
+      if (url.endsWith("/business-unit/me/")) {
+        return jsonResponse({ user_type: "client_user", email: "client@mediusware.com" });
+      }
+      if (url.endsWith("/business-unit/")) {
+        return jsonResponse([{ id: 5, name: "Client Unit" }]);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    setAuthApiFactoryForTest((opts) =>
+      createAuthApi({
+        ...opts,
+        baseUrl: "https://api.example.test",
+        fetch: fetchMock,
+      }),
+    );
+
+    const ok = await useAuthStore
+      .getState()
+      .loginWithEmail("client@mediusware.com", undefined, "client");
+    expect(ok).toBe(true);
+    expect(useAuthStore.getState()).toMatchObject({
+      signedIn: true,
+      access: "client",
+      userType: "client_user",
+      accessToken: "direct-client-access",
+      expiresAt: Date.parse(futureIso),
+    });
+  });
+
+  test("hydrateSession signs out when persisted session is past expiresAt", async () => {
+    await savePersistedAuth({
+      accessToken: "old-token",
+      refreshToken: "old-refresh",
+      expiresAt: Date.now() - 10_000,
+      userType: "client_user",
+      email: "client@mediusware.com",
+      selectedWorkspaceId: "1",
+      hasSeenOnboarding: true,
+    });
+
+    const fetchMock = jest.fn();
+    setAuthApiFactoryForTest((opts) =>
+      createAuthApi({
+        ...opts,
+        baseUrl: "https://api.example.test",
+        fetch: fetchMock as unknown as typeof fetch,
+      }),
+    );
+
+    await useAuthStore.getState().hydrateSession();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().signedIn).toBe(false);
+    expect(useAuthStore.getState().isHydrated).toBe(true);
+  });
+
+  test("preserves mixed-case long onboard client token", async () => {
+    const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/authentication/onboard-client/login/")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          user_token: "LongMixedCaseToken_123",
+        });
+        return jsonResponse({
+          access_token: "long-access",
+          refresh_token: "long-refresh",
+          user_type: "onboard_client",
+        });
+      }
+      if (url.endsWith("/business-unit/me/")) {
+        return jsonResponse({ user_type: "onboard_client" });
+      }
+      if (url.endsWith("/business-unit/")) {
+        return jsonResponse([{ id: 9, name: "Onboard Unit" }]);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    setAuthApiFactoryForTest((opts) =>
+      createAuthApi({
+        ...opts,
+        baseUrl: "https://api.example.test",
+        fetch: fetchMock,
+      }),
+    );
+
+    const ok = await useAuthStore.getState().loginWithClientCode("LongMixedCaseToken_123");
+    expect(ok).toBe(true);
   });
 });

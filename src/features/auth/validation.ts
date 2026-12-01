@@ -16,3 +16,9 @@ export function validateClientCode(code: string): string | null {
     ? null
     : "Enter the 6-character access code from your project team.";
 }
+
+export function validateClientAccessInput(value: string): string | null {
+  return /^[A-Za-z0-9._-]{6,}$/.test(value.trim())
+    ? null
+    : "Enter a valid access code or token (at least 6 characters).";
+}

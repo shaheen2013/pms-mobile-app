@@ -25,6 +25,7 @@ export type AuthState = {
   userType: UserType;
   access: AuthAccess;
   pendingUserId: number | null;
+  pendingResetOtp: string | null;
   email: string;
   user: UserProfileResponse | null;
   workspaces: Workspace[];
@@ -37,16 +38,25 @@ export type AuthState = {
   error: string | null;
 
   hydrateSession: () => Promise<void>;
+  checkSessionExpiry: () => Promise<boolean>;
   markOnboardingSeen: () => void;
   setEmail: (email: string) => void;
   clearError: () => void;
-  loginWithEmail: (email: string, password?: string) => Promise<boolean>;
+  loginWithEmail: (
+    email: string,
+    password?: string,
+    userType?: string,
+  ) => Promise<boolean>;
   verifyEmailOtp: (otp: string) => Promise<boolean>;
   resendEmailOtp: () => Promise<boolean>;
   loginWithClientCode: (code: string) => Promise<boolean>;
   requestPasswordReset: (email: string) => Promise<boolean>;
   verifyPasswordResetOtp: (email: string, otp: string) => Promise<boolean>;
-  confirmPasswordReset: (email: string, newPassword: string) => Promise<boolean>;
+  confirmPasswordReset: (
+    email: string,
+    newPassword: string,
+    otp?: string,
+  ) => Promise<boolean>;
   fetchWorkspaces: () => Promise<Workspace[]>;
   selectWorkspace: (id: string) => void;
   signIn: (access?: AuthAccess) => void;
@@ -60,9 +70,51 @@ export function setAuthApiFactoryForTest(factory: typeof createAuthApi) {
   authApiFactory = factory;
 }
 
+export function parseExpiresAt(raw?: number | string | null): number | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw)) return null;
+    // Normalize Unix seconds to epoch milliseconds.
+    return raw < 1e12 ? raw * 1000 : raw;
+  }
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+let inFlightStoreRefresh: Promise<string | null> | null = null;
+
+async function refreshSessionToken(): Promise<string | null> {
+  if (inFlightStoreRefresh) return inFlightStoreRefresh;
+  const refresh = useAuthStore.getState().refreshToken;
+  if (!refresh) return null;
+
+  inFlightStoreRefresh = authApiFactory({
+    getAccessToken: () => useAuthStore.getState().accessToken ?? undefined,
+  })
+    .refreshAccessToken(refresh)
+    .then((refreshed) => {
+      const nextRefresh = refreshed.refresh ?? refresh;
+      useAuthStore.setState({
+        accessToken: refreshed.access,
+        refreshToken: nextRefresh,
+      });
+      persistFromState(useAuthStore.getState());
+      return refreshed.access;
+    })
+    .finally(() => {
+      inFlightStoreRefresh = null;
+    });
+
+  return inFlightStoreRefresh;
+}
+
 function getClient() {
   return authApiFactory({
     getAccessToken: () => useAuthStore.getState().accessToken ?? undefined,
+    refreshAccessToken: refreshSessionToken,
+    onUnauthorized: () => {
+      void useAuthStore.getState().signOut();
+    },
   });
 }
 
@@ -105,6 +157,7 @@ const INITIAL_DATA = {
   userType: "user" as UserType,
   access: "staff" as AuthAccess,
   pendingUserId: null as number | null,
+  pendingResetOtp: null as string | null,
   email: "",
   user: null as UserProfileResponse | null,
   workspaces: [...WORKSPACES],
@@ -128,6 +181,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
+    const normalizedExpiresAt = parseExpiresAt(saved.expiresAt);
+    if (normalizedExpiresAt && Date.now() >= normalizedExpiresAt) {
+      await clearPersistedAuth();
+      set({
+        ...INITIAL_DATA,
+        hasSeenOnboarding: saved.hasSeenOnboarding,
+        isHydrated: true,
+      });
+      return;
+    }
+
     const access: AuthAccess =
       saved.userType === "client_user" || saved.userType === "onboard_client"
         ? "client"
@@ -136,7 +200,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       accessToken: saved.accessToken,
       refreshToken: saved.refreshToken,
-      expiresAt: saved.expiresAt,
+      expiresAt: normalizedExpiresAt,
       userType: saved.userType,
       access,
       email: saved.email,
@@ -219,6 +283,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  checkSessionExpiry: async () => {
+    const { signedIn, expiresAt } = get();
+    if (signedIn && expiresAt && Date.now() >= expiresAt) {
+      await get().signOut();
+      return true;
+    }
+    return false;
+  },
+
   markOnboardingSeen: () => {
     set({ hasSeenOnboarding: true });
     persistFromState(get());
@@ -230,21 +303,60 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 
-  loginWithEmail: async (email, password) => {
+  loginWithEmail: async (email, password, userType) => {
     const normalized = email.trim().toLowerCase();
     const signal = beginRequest();
     set({ isLoading: true, error: null, email: normalized });
     try {
       const res = await getClient().loginUser(
-        { email: normalized, password: password || undefined },
+        {
+          email: normalized,
+          password: password || undefined,
+          ...(userType ? { user_type: userType } : {}),
+        },
         signal,
       );
       if (signal.aborted) return false;
+
+      const directAccess = res.access ?? res.access_token;
+      const directRefresh = res.refresh ?? res.refresh_token;
+      const resolvedUserType: UserType =
+        res.user_type ??
+        (res.is_client || userType === "client" ? "client_user" : "user");
+      const access: AuthAccess =
+        resolvedUserType === "client_user" || resolvedUserType === "onboard_client"
+          ? "client"
+          : "staff";
+
+      if (directAccess && directRefresh) {
+        set({
+          accessToken: directAccess,
+          refreshToken: directRefresh,
+          expiresAt: parseExpiresAt(res.expires_at),
+          userType: resolvedUserType,
+          access,
+          signedIn: true,
+          pendingUserId: null,
+        });
+        try {
+          const profile = await getClient().getMe(signal);
+          if (!signal.aborted) {
+            set({ user: profile, email: profile.email ?? normalized });
+          }
+        } catch {
+          // Profile fetch is non-fatal after token issuance.
+        }
+        await get().fetchWorkspaces();
+        persistFromState(get());
+        set({ isLoading: false });
+        return true;
+      }
+
       set({
         pendingUserId: res.user_id,
         email: normalized,
-        userType: "user",
-        access: "staff",
+        userType: resolvedUserType,
+        access,
         isLoading: false,
       });
       return true;
@@ -269,12 +381,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await getClient().verifyOtp(userId, otp, get().userType, signal);
       if (signal.aborted) return false;
-      const resolvedUserType: UserType = res.is_client ? "client_user" : "user";
-      const access: AuthAccess = res.is_client ? "client" : "staff";
+      const accessToken = res.access ?? res.access_token;
+      const refreshToken = res.refresh ?? res.refresh_token;
+      if (!accessToken || !refreshToken) {
+        set({
+          isLoading: false,
+          error: "Verification succeeded but session tokens were missing.",
+        });
+        return false;
+      }
+      const resolvedUserType: UserType = res.is_client ? "client_user" : get().userType;
+      const access: AuthAccess =
+        resolvedUserType === "client_user" || resolvedUserType === "onboard_client"
+          ? "client"
+          : "staff";
       set({
-        accessToken: res.access,
-        refreshToken: res.refresh,
-        expiresAt: res.expires_at ?? null,
+        accessToken,
+        refreshToken,
+        expiresAt: parseExpiresAt(res.expires_at),
         userType: resolvedUserType,
         access,
         signedIn: true,
@@ -334,6 +458,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         accessToken: res.access_token,
         refreshToken: res.refresh_token,
+        expiresAt: parseExpiresAt(res.expires_at),
         userType: res.user_type,
         access: "client",
         email: res.email ?? get().email,
@@ -386,7 +511,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await getClient().verifyPasswordResetOtp(email, otp, signal);
       if (signal.aborted) return false;
-      set({ isLoading: false });
+      set({ pendingResetOtp: otp, isLoading: false });
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.kind === "cancelled") return false;
@@ -398,13 +523,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  confirmPasswordReset: async (email, newPassword) => {
+  confirmPasswordReset: async (email, newPassword, otp) => {
     const signal = beginRequest();
+    const resolvedOtp = otp ?? get().pendingResetOtp ?? undefined;
     set({ isLoading: true, error: null });
     try {
-      await getClient().resetPassword(email, newPassword, signal);
+      await getClient().resetPassword(email, newPassword, resolvedOtp, signal);
       if (signal.aborted) return false;
-      set({ isLoading: false });
+      set({ pendingResetOtp: null, isLoading: false });
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.kind === "cancelled") return false;

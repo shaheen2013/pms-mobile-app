@@ -92,4 +92,40 @@ describe('request boundaries and concurrent failures', () => {
     expect(fetcher.mock.calls[0][1]?.headers).toHaveProperty('Authorization', 'Bearer first');
     expect(fetcher.mock.calls[1][1]?.headers).not.toHaveProperty('Authorization');
   });
+
+  test('single-flight refreshes on concurrent 401s and retries once', async () => {
+    let token = 'expired';
+    let refreshCalls = 0;
+    const fetcher = jest.fn<ApiFetch>().mockImplementation(async (_url, init) => {
+      const auth = (init?.headers as Record<string, string>)?.Authorization;
+      if (auth === 'Bearer expired') return response(401, '{"detail":"expired"}');
+      return response(200, '{"ok":true}');
+    });
+
+    const client = createApiClient({
+      baseUrl: 'https://test.invalid',
+      fetch: fetcher,
+      getAccessToken: () => token,
+      refreshAccessToken: async () => {
+        refreshCalls += 1;
+        token = 'fresh';
+        return token;
+      },
+    });
+
+    const [a, b] = await Promise.all([
+      client.request(operation, { path }),
+      client.request(operation, { path }),
+    ]);
+    expect(a).toEqual({ ok: true });
+    expect(b).toEqual({ ok: true });
+    expect(refreshCalls).toBe(1);
+  });
+
+  test('parses DRF fieldErrors on 400 responses', async () => {
+    const error = await setup(response(400, '{"email":["Enter a valid email."]}'))
+      .client.request(operation, { path })
+      .catch(e => e as ApiError);
+    expect((error as ApiError).fieldErrors).toEqual({ email: ['Enter a valid email.'] });
+  });
 });

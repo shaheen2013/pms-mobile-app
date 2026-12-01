@@ -12,7 +12,7 @@ import {
   InfoCallout,
 } from "@/features/auth/components/auth-illustrations";
 import { IconInput } from "@/features/auth/components/icon-input";
-import { validateClientCode } from "@/features/auth/validation";
+import { validateClientAccessInput } from "@/features/auth/validation";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function ClientAccessScreen() {
@@ -25,12 +25,12 @@ export default function ClientAccessScreen() {
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
-    const normalized = code.trim().toUpperCase();
-    const message = validateClientCode(normalized);
+    const trimmed = code.trim();
+    const message = validateClientAccessInput(trimmed);
     setError(message);
     if (message) return;
 
-    const ok = await loginWithClientCode(normalized);
+    const ok = await loginWithClientCode(trimmed);
     if (ok) {
       router.replace("/workspaces");
     }
@@ -56,14 +56,13 @@ export default function ClientAccessScreen() {
             accessibilityLabel="Client access code"
             value={code}
             onChangeText={(value) => {
-              setCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+              setCode(value.replace(/\s+/g, ""));
               if (error) setError(null);
               if (apiError) clearError();
             }}
-            autoCapitalize="characters"
+            autoCapitalize="none"
             autoCorrect={false}
-            maxLength={6}
-            placeholder="Client access code"
+            placeholder="Client access code or token"
             returnKeyType="go"
             onSubmitEditing={submit}
             error={!!(error || apiError)}

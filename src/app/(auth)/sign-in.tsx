@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import { AuthScreen, FieldError } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { IconInput } from "@/features/auth/components/icon-input";
 import { validateEmail } from "@/features/auth/validation";
@@ -19,6 +20,7 @@ export default function SignInScreen() {
   const clearError = useAuthStore((s) => s.clearError);
   const loginWithEmail = useAuthStore((s) => s.loginWithEmail);
 
+  const [mode, setMode] = useState<"staff" | "client">("staff");
   const [email, setEmail] = useState(storedEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,9 +31,17 @@ export default function SignInScreen() {
     setEmailError(emailMsg);
     if (emailMsg) return;
 
-    const ok = await loginWithEmail(email, password || undefined);
+    const ok = await loginWithEmail(
+      email,
+      mode === "staff" ? password || undefined : undefined,
+      mode === "client" ? "client" : undefined,
+    );
     if (ok) {
-      router.push("/verify-email");
+      if (useAuthStore.getState().signedIn) {
+        router.replace("/workspaces");
+      } else {
+        router.push("/verify-email");
+      }
     }
   }
 
@@ -48,6 +58,23 @@ export default function SignInScreen() {
       </View>
 
       <View className="mt-8 gap-4">
+        <Tabs
+          value={mode}
+          onValueChange={(next) => {
+            setMode(next === "client" ? "client" : "staff");
+            if (apiError) clearError();
+          }}
+        >
+          <TabsList className="w-full">
+            <TabsTrigger value="staff" className="flex-1">
+              <Text>Staff Sign In</Text>
+            </TabsTrigger>
+            <TabsTrigger value="client" className="flex-1">
+              <Text>Client Email OTP</Text>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
         <View>
           <IconInput
             icon={Mail}
@@ -65,63 +92,68 @@ export default function SignInScreen() {
             autoCorrect={false}
             textContentType="emailAddress"
             placeholder="Email address"
-            returnKeyType="next"
+            returnKeyType={mode === "staff" ? "next" : "go"}
+            onSubmitEditing={mode === "client" ? submit : undefined}
             error={!!emailError}
           />
           <FieldError message={emailError} />
         </View>
 
-        <View>
-          <IconInput
-            icon={LockKeyhole}
-            nativeID="password"
-            accessibilityLabel="Password"
-            value={password}
-            onChangeText={(value) => {
-              setPassword(value);
-              if (apiError) clearError();
-            }}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoComplete="current-password"
-            textContentType="password"
-            placeholder="Password"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-            rightElement={
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9"
-                accessibilityLabel={
-                  showPassword ? "Hide password" : "Show password"
+        {mode === "staff" && (
+          <>
+            <View>
+              <IconInput
+                icon={LockKeyhole}
+                nativeID="password"
+                accessibilityLabel="Password"
+                value={password}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  if (apiError) clearError();
+                }}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoComplete="current-password"
+                textContentType="password"
+                placeholder="Password"
+                returnKeyType="go"
+                onSubmitEditing={submit}
+                rightElement={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9"
+                    accessibilityLabel={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    onPress={() => setShowPassword((prev) => !prev)}
+                  >
+                    <Icon
+                      as={showPassword ? EyeOff : Eye}
+                      size={20}
+                      className="text-muted-foreground"
+                    />
+                  </Button>
                 }
-                onPress={() => setShowPassword((prev) => !prev)}
-              >
-                <Icon
-                  as={showPassword ? EyeOff : Eye}
-                  size={20}
-                  className="text-muted-foreground"
-                />
-              </Button>
-            }
-          />
-        </View>
+              />
+            </View>
 
-        <View className="items-end">
-          <Button
-            variant="link"
-            className="h-8 px-0"
-            onPress={() => {
-              clearError();
-              router.push("/reset-password");
-            }}
-          >
-            <Text variant="small" className="text-primary">
-              Forgot password?
-            </Text>
-          </Button>
-        </View>
+            <View className="items-end">
+              <Button
+                variant="link"
+                className="h-8 px-0"
+                onPress={() => {
+                  clearError();
+                  router.push("/reset-password");
+                }}
+              >
+                <Text variant="small" className="text-primary">
+                  Forgot password?
+                </Text>
+              </Button>
+            </View>
+          </>
+        )}
 
         <FieldError message={apiError} />
 
