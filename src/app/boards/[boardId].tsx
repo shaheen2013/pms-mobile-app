@@ -1,0 +1,307 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { AlertCircle, ArrowLeft, Plus, Trash2 } from "lucide-react-native";
+import { useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Text } from "@/components/ui/text";
+import { getApiErrorMessage } from "@/lib/api/config";
+import {
+  useBoardColumns,
+  useBoardDetail,
+  useBoardTasks,
+  useCreateBoardTask,
+  useDeleteBoardTask,
+  useUpdateBoardTask,
+} from "@/lib/api/hooks/use-boards-blockers";
+import { useAuthStore } from "@/store/use-auth-store";
+
+export default function BoardKanbanScreen() {
+  const { boardId } = useLocalSearchParams<{ boardId?: string }>();
+  const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
+  const unitId = Number(selectedWorkspace.id);
+  const validBoardId = Number(boardId);
+
+  const boardQuery = useBoardDetail(unitId, validBoardId);
+  const columnsQuery = useBoardColumns(unitId, validBoardId);
+  const tasksQuery = useBoardTasks(unitId, validBoardId);
+
+  const createTaskMutation = useCreateBoardTask(unitId, validBoardId);
+  const updateTaskMutation = useUpdateBoardTask(unitId, validBoardId);
+  const deleteTaskMutation = useDeleteBoardTask(unitId, validBoardId);
+
+  const columns = columnsQuery.data ?? boardQuery.data?.columns ?? [];
+  const tasks = tasksQuery.data ?? [];
+
+  const [selectedColumnId, setSelectedColumnId] = useState<number | undefined>();
+  const activeColumn =
+    columns.find((c) => c.id === selectedColumnId) ?? columns[0];
+
+  const columnTasks = activeColumn
+    ? tasks.filter((t) => t.column === activeColumn.id)
+    : [];
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [taskError, setTaskError] = useState<string | null>(null);
+
+  async function handleAddTask() {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setTaskError("Enter a task title.");
+      return;
+    }
+    if (!activeColumn) return;
+    setTaskError(null);
+    try {
+      await createTaskMutation.mutateAsync({
+        columnId: activeColumn.id,
+        input: {
+          title: trimmed,
+          description: "",
+          priority: "normal",
+          position: columnTasks.length + 1,
+        },
+      });
+      setTitle("");
+      setAddOpen(false);
+    } catch (err) {
+      setTaskError(getApiErrorMessage(err, "Unable to add board task."));
+    }
+  }
+
+  return (
+    <View className="flex-1 bg-muted">
+      <StatusBar style="light" />
+      <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
+        <SafeAreaView
+          edges={["top"]}
+          className="flex-row items-center gap-3 px-4 py-3"
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 rounded-full bg-white/10"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+          >
+            <Icon as={ArrowLeft} size={20} className="text-white" />
+          </Button>
+          <View className="flex-1">
+            <Text className="text-base font-bold text-white" numberOfLines={1}>
+              {boardQuery.data?.name ?? "Board"}
+            </Text>
+            <Text className="text-xs text-blue-200">
+              {columns.length} columns · {tasks.length} tasks
+            </Text>
+          </View>
+          {activeColumn ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-10 rounded-full bg-white/15"
+              accessibilityLabel="Add board task"
+              onPress={() => setAddOpen(true)}
+            >
+              <Icon as={Plus} size={20} className="text-white" />
+            </Button>
+          ) : null}
+        </SafeAreaView>
+
+        <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-4 px-5 pb-10 pt-5"
+            refreshControl={
+              <RefreshControl
+                refreshing={columnsQuery.isRefetching || tasksQuery.isRefetching}
+                onRefresh={() => {
+                  void columnsQuery.refetch();
+                  void tasksQuery.refetch();
+                }}
+              />
+            }
+          >
+            {boardQuery.isError || tasksQuery.isError ? (
+              <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
+                <CardContent className="gap-2 p-4">
+                  <View className="flex-row items-center gap-2">
+                    <Icon
+                      as={AlertCircle}
+                      size={18}
+                      className="text-destructive"
+                    />
+                    <Text className="flex-1 text-sm text-destructive">
+                      {getApiErrorMessage(
+                        boardQuery.error ?? tasksQuery.error,
+                        "Unable to load board.",
+                      )}
+                    </Text>
+                  </View>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2"
+            >
+              {columns.map((col) => {
+                const active = col.id === activeColumn?.id;
+                const count = tasks.filter((t) => t.column === col.id).length;
+                return (
+                  <Button
+                    key={col.id}
+                    variant={active ? "navy" : "outline"}
+                    size="sm"
+                    className="h-9 gap-2 rounded-full px-3.5 sm:h-9"
+                    onPress={() => setSelectedColumnId(col.id)}
+                  >
+                    <Text className="text-xs font-semibold">
+                      {col.name} ({count})
+                    </Text>
+                  </Button>
+                );
+              })}
+            </ScrollView>
+
+            {columnTasks.map((task) => (
+              <Card
+                key={task.id}
+                className="rounded-2xl border-border/70 py-0 shadow-none"
+              >
+                <CardContent className="gap-3 p-4">
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Text className="flex-1 text-sm font-semibold">
+                      {task.title}
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7"
+                      onPress={() =>
+                        deleteTaskMutation.mutate({
+                          columnId: task.column,
+                          taskId: task.id,
+                        })
+                      }
+                    >
+                      <Icon
+                        as={Trash2}
+                        size={14}
+                        className="text-destructive"
+                      />
+                    </Button>
+                  </View>
+
+                  <View className="flex-row items-center justify-between gap-2">
+                    {task.priority ? (
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-primary/10 px-2 py-0.5"
+                      >
+                        <Text className="text-[10px] font-semibold uppercase text-primary">
+                          {task.priority}
+                        </Text>
+                      </Badge>
+                    ) : (
+                      <View />
+                    )}
+
+                    <Select
+                      value={{
+                        value: String(task.column),
+                        label: activeColumn?.name ?? "Move",
+                      }}
+                      onValueChange={(opt) => {
+                        if (opt && Number(opt.value) !== task.column) {
+                          updateTaskMutation.mutate({
+                            columnId: task.column,
+                            taskId: task.id,
+                            input: { column: Number(opt.value) },
+                          });
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 rounded-lg border-border/80 bg-background px-2.5 shadow-none sm:h-8">
+                        <SelectValue placeholder="Move" className="text-xs" />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {columns.map((c) => (
+                          <SelectItem
+                            key={c.id}
+                            value={String(c.id)}
+                            label={c.name}
+                          />
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </View>
+                </CardContent>
+              </Card>
+            ))}
+
+            {!tasksQuery.isLoading && columnTasks.length === 0 && activeColumn ? (
+              <Card className="rounded-2xl py-0 shadow-none">
+                <CardContent className="items-center p-6">
+                  <Text className="text-sm text-muted-foreground">
+                    No tasks in {activeColumn.name}.
+                  </Text>
+                </CardContent>
+              </Card>
+            ) : null}
+          </ScrollView>
+        </View>
+      </View>
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Add Card to {activeColumn?.name}</DialogTitle>
+          </DialogHeader>
+          <View className="gap-3 pt-2">
+            <Input
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Card title"
+              returnKeyType="done"
+              onSubmitEditing={() => void handleAddTask()}
+            />
+            {taskError ? (
+              <Text className="text-xs text-destructive">{taskError}</Text>
+            ) : null}
+            <Button
+              variant="navy"
+              disabled={createTaskMutation.isPending}
+              onPress={() => void handleAddTask()}
+            >
+              <Text>
+                {createTaskMutation.isPending ? "Adding..." : "Add Card"}
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+    </View>
+  );
+}

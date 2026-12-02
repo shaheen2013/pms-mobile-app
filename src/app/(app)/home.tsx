@@ -1,11 +1,13 @@
 import { router } from "expo-router";
 import {
   AlertCircle,
+  AlertTriangle,
   ChevronRight,
   CircleCheck,
   Clock3,
   Flag,
   FolderKanban,
+  Kanban,
   Users,
   Zap,
 } from "lucide-react-native";
@@ -343,6 +345,25 @@ export default function DashboardScreen() {
             </CardContent>
           </Card>
         ) : null}
+
+        <View className="flex-row gap-3">
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/boards")}
+          >
+            <Icon as={Kanban} size={17} className="text-primary" />
+            <Text className="text-xs font-semibold">SBU Boards</Text>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/blockers")}
+          >
+            <Icon as={AlertTriangle} size={17} className="text-warning" />
+            <Text className="text-xs font-semibold">Blockers</Text>
+          </Button>
+        </View>
 
         <View className="gap-2.5">
           <View className="flex-row items-center justify-between">
