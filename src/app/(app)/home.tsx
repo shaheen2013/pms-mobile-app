@@ -6,6 +6,7 @@ import {
   Clock3,
   Flag,
   FolderKanban,
+  Users,
   Zap,
 } from "lucide-react-native";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -25,6 +26,28 @@ import {
 } from "@/lib/api/hooks/use-business-units";
 import { useAuthStore } from "@/store/use-auth-store";
 
+const PREFIX_TITLES = new Set(["md", "md.", "mr", "mr.", "ms", "ms.", "dr", "dr."]);
+
+function resolveGreetingName(fullName?: unknown, name?: unknown): string {
+  const raw =
+    (typeof fullName === "string" && fullName.trim()) ||
+    (typeof name === "string" && name.trim()) ||
+    "";
+  if (!raw) return "";
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length > 1 && PREFIX_TITLES.has(parts[0].toLowerCase())) {
+    return parts[1];
+  }
+  return parts[0];
+}
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export default function DashboardScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const user = useAuthStore((s) => s.user);
@@ -37,13 +60,13 @@ export default function DashboardScreen() {
 
   const dashboard = dashboardQuery.data;
   const projects = projectsQuery.data ?? [];
+  const isInitialLoading =
+    (dashboardQuery.isLoading || projectsQuery.isLoading) && !dashboard;
   const isRefreshing =
     dashboardQuery.isRefetching || projectsQuery.isRefetching;
 
-  const firstName =
-    (typeof user?.full_name === "string" && user.full_name.trim().split(" ")[0]) ||
-    (typeof user?.name === "string" && user.name.trim().split(" ")[0]) ||
-    "";
+  const greetingName = resolveGreetingName(user?.full_name, user?.name);
+  const greeting = getTimeGreeting();
 
   const recentProjects =
     dashboard?.recent_projects && dashboard.recent_projects.length > 0
@@ -60,11 +83,15 @@ export default function DashboardScreen() {
     void projectsQuery.refetch();
   }
 
+  const completionPct = dashboard
+    ? Math.min(100, Math.max(0, Math.round(dashboard.tasks.completion_rate)))
+    : 0;
+
   return (
     <View nativeID="tab-panel-home" className="flex-1 bg-background">
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-5 px-5 pb-24 pt-4"
+        contentContainerClassName="gap-5 px-5 pb-24 pt-5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -73,17 +100,31 @@ export default function DashboardScreen() {
       >
         <WorkspaceSwitcher />
 
-        <View className="gap-1">
-          <Text
-            role="heading"
-            aria-level={1}
-            className="text-[23px] font-bold tracking-tight"
-          >
-            {firstName ? `Welcome back, ${firstName}` : "Workspace Overview"}
-          </Text>
-          <Text className="text-xs text-muted-foreground">
-            Live metrics for {selectedWorkspace.name}
-          </Text>
+        <View className="flex-row items-end justify-between gap-3">
+          <View className="flex-1 gap-1">
+            <Text
+              role="heading"
+              aria-level={1}
+              className="text-[23px] font-bold tracking-tight"
+              numberOfLines={1}
+            >
+              {greetingName ? `${greeting}, ${greetingName}` : greeting}
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              {selectedWorkspace.name} · Pull down to refresh
+            </Text>
+          </View>
+          {dashboard ? (
+            <Badge
+              variant="secondary"
+              className="gap-1 border-0 bg-primary/10 px-2.5 py-1"
+            >
+              <Icon as={Users} size={12} className="text-primary" />
+              <Text className="text-[11px] font-semibold text-primary">
+                {dashboard.total_active_unit_members} members
+              </Text>
+            </Badge>
+          ) : null}
         </View>
 
         {dashboardQuery.isError && !dashboard ? (
@@ -105,115 +146,197 @@ export default function DashboardScreen() {
           </Card>
         ) : null}
 
-        <View className="gap-3">
-          <View className="flex-row gap-3">
-            <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
-              <Button
-                variant="ghost"
-                className="h-20 justify-start gap-3 rounded-xl px-3 sm:h-20"
-                onPress={() => router.push("/projects")}
-              >
-                <View className="size-10 items-center justify-center rounded-xl bg-primary/12">
-                  <Icon as={FolderKanban} size={22} className="text-primary" />
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold">Projects</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {dashboard
-                      ? `${dashboard.total_active_projects} active · ${dashboard.total_projects} total`
-                      : `${projects.length} projects`}
-                  </Text>
-                </View>
-              </Button>
-            </Card>
-
-            <Card className="flex-1 rounded-xl border-0 bg-warning/8 py-0 shadow-none">
-              <Button
-                variant="ghost"
-                className="h-20 justify-start gap-3 rounded-xl px-3 sm:h-20"
-                onPress={() => router.push("/milestones")}
-              >
-                <View className="size-10 items-center justify-center rounded-xl bg-warning/15">
-                  <Icon as={Flag} size={22} className="text-warning" />
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold">Milestones</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {dashboard
-                      ? `${dashboard.total_active_milestones} active · ${dashboard.total_overdue_milestones} overdue`
-                      : "Loading..."}
-                  </Text>
-                </View>
-              </Button>
-            </Card>
+        {isInitialLoading ? (
+          <View className="gap-3">
+            <View className="flex-row gap-3">
+              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+            </View>
+            <View className="flex-row gap-3">
+              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+            </View>
+            <Card className="h-28 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
           </View>
+        ) : (
+          <View className="gap-3">
+            <View className="flex-row gap-3">
+              <Card className="flex-1 rounded-2xl border border-primary/15 bg-primary/6 py-0 shadow-none">
+                <Button
+                  variant="ghost"
+                  className="h-auto flex-col items-start gap-2.5 rounded-2xl p-3.5 sm:h-auto"
+                  onPress={() => router.push("/projects")}
+                >
+                  <View className="w-full flex-row items-center justify-between">
+                    <View className="size-9 items-center justify-center rounded-xl bg-primary/12">
+                      <Icon as={FolderKanban} size={19} className="text-primary" />
+                    </View>
+                    <Icon
+                      as={ChevronRight}
+                      size={15}
+                      className="text-muted-foreground"
+                    />
+                  </View>
+                  <View className="gap-0.5">
+                    <Text className="text-xl font-bold tracking-tight">
+                      {dashboard ? dashboard.total_active_projects : projects.length}
+                    </Text>
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      Active Projects · {dashboard?.total_projects ?? projects.length} total
+                    </Text>
+                  </View>
+                </Button>
+              </Card>
 
-          <View className="flex-row gap-3">
-            <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
-              <Button
-                variant="ghost"
-                className="h-20 justify-start gap-3 rounded-xl px-3 sm:h-20"
-                onPress={() => router.push("/my-work")}
-              >
-                <View className="size-10 items-center justify-center rounded-xl bg-success/15">
-                  <Icon as={CircleCheck} size={22} className="text-success" />
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold">Tasks</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {dashboard
-                      ? `${dashboard.tasks.in_progress} active · ${dashboard.tasks.overdue} overdue`
-                      : "Loading..."}
-                  </Text>
-                </View>
-              </Button>
-            </Card>
+              <Card className="flex-1 rounded-2xl border border-warning/20 bg-warning/7 py-0 shadow-none">
+                <Button
+                  variant="ghost"
+                  className="h-auto flex-col items-start gap-2.5 rounded-2xl p-3.5 sm:h-auto"
+                  onPress={() => router.push("/milestones")}
+                >
+                  <View className="w-full flex-row items-center justify-between">
+                    <View className="size-9 items-center justify-center rounded-xl bg-warning/15">
+                      <Icon as={Flag} size={19} className="text-warning" />
+                    </View>
+                    {dashboard && dashboard.total_overdue_milestones > 0 ? (
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-destructive/12 px-2 py-0.5"
+                      >
+                        <Text className="text-[10px] font-semibold text-destructive">
+                          {dashboard.total_overdue_milestones} overdue
+                        </Text>
+                      </Badge>
+                    ) : null}
+                  </View>
+                  <View className="gap-0.5">
+                    <Text className="text-xl font-bold tracking-tight">
+                      {dashboard?.total_active_milestones ?? 0}
+                    </Text>
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      Active Milestones · {dashboard?.total_milestones ?? 0} total
+                    </Text>
+                  </View>
+                </Button>
+              </Card>
+            </View>
 
-            <Card className="flex-1 rounded-xl border-0 bg-indigo-500/8 py-0 shadow-none">
-              <View className="h-20 flex-row items-center gap-3 px-3">
-                <View className="size-10 items-center justify-center rounded-xl bg-indigo-500/12">
-                  <Icon
-                    as={Zap}
-                    size={22}
-                    className="text-indigo-600 dark:text-indigo-400"
-                  />
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold">Sprints</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {dashboard
-                      ? `${dashboard.total_running_sprints} running · ${dashboard.total_sprints} total`
-                      : "Loading..."}
-                  </Text>
-                </View>
-              </View>
-            </Card>
+            <View className="flex-row gap-3">
+              <Card className="flex-1 rounded-2xl border border-success/20 bg-success/7 py-0 shadow-none">
+                <Button
+                  variant="ghost"
+                  className="h-auto flex-col items-start gap-2.5 rounded-2xl p-3.5 sm:h-auto"
+                  onPress={() => router.push("/my-work")}
+                >
+                  <View className="w-full flex-row items-center justify-between">
+                    <View className="size-9 items-center justify-center rounded-xl bg-success/15">
+                      <Icon as={CircleCheck} size={19} className="text-success" />
+                    </View>
+                    {dashboard && dashboard.tasks.overdue > 0 ? (
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-destructive/12 px-2 py-0.5"
+                      >
+                        <Text className="text-[10px] font-semibold text-destructive">
+                          {dashboard.tasks.overdue} overdue
+                        </Text>
+                      </Badge>
+                    ) : null}
+                  </View>
+                  <View className="gap-0.5">
+                    <Text className="text-xl font-bold tracking-tight">
+                      {dashboard?.tasks.in_progress ?? 0}
+                    </Text>
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      In Progress · {dashboard?.tasks.total ?? 0} tasks
+                    </Text>
+                  </View>
+                </Button>
+              </Card>
+
+              <Card className="flex-1 rounded-2xl border border-indigo-500/20 bg-indigo-500/7 py-0 shadow-none">
+                <CardContent className="gap-2.5 p-3.5">
+                  <View className="w-full flex-row items-center justify-between">
+                    <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15">
+                      <Icon
+                        as={Zap}
+                        size={19}
+                        className="text-indigo-600 dark:text-indigo-400"
+                      />
+                    </View>
+                    {dashboard && dashboard.total_running_sprints > 0 ? (
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-indigo-500/15 px-2 py-0.5"
+                      >
+                        <Text className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                          Live
+                        </Text>
+                      </Badge>
+                    ) : null}
+                  </View>
+                  <View className="gap-0.5">
+                    <Text className="text-xl font-bold tracking-tight">
+                      {dashboard?.total_running_sprints ?? 0}
+                    </Text>
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      Running Sprints · {dashboard?.total_sprints ?? 0} total
+                    </Text>
+                  </View>
+                </CardContent>
+              </Card>
+            </View>
           </View>
-        </View>
+        )}
 
         {dashboard ? (
-          <Card className="rounded-2xl py-0 shadow-none">
+          <Card className="rounded-2xl border-border/70 py-0 shadow-none">
             <CardContent className="gap-3.5 p-4">
               <View className="flex-row items-center justify-between">
-                <Text className="text-sm font-semibold">Task Completion</Text>
-                <Badge variant="secondary" className="border-0 bg-primary/10">
-                  <Text className="text-xs font-semibold text-primary">
-                    {Math.round(dashboard.tasks.completion_rate)}%
+                <View className="gap-0.5">
+                  <Text className="text-sm font-semibold">Task Completion</Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {dashboard.tasks.done + dashboard.tasks.closed} of{" "}
+                    {dashboard.tasks.total} completed
+                  </Text>
+                </View>
+                <Badge
+                  variant="secondary"
+                  className="border-0 bg-primary/10 px-2.5 py-1"
+                >
+                  <Text className="text-xs font-bold text-primary">
+                    {completionPct}%
                   </Text>
                 </Badge>
               </View>
-              <Progress
-                value={Math.min(100, Math.max(0, dashboard.tasks.completion_rate))}
-              />
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-muted-foreground">
-                  {dashboard.tasks.done + dashboard.tasks.closed} of{" "}
-                  {dashboard.tasks.total} completed
-                </Text>
+
+              <Progress value={completionPct} />
+
+              <View className="flex-row flex-wrap items-center justify-between gap-2 pt-0.5">
                 <View className="flex-row items-center gap-1.5">
+                  <Badge
+                    variant="secondary"
+                    className="border-0 bg-muted px-2 py-0.5"
+                  >
+                    <Text className="text-[11px] font-medium text-muted-foreground">
+                      Todo {dashboard.tasks.not_started}
+                    </Text>
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className="border-0 bg-destructive/10 px-2 py-0.5"
+                  >
+                    <Text className="text-[11px] font-medium text-destructive">
+                      Urgent {dashboard.tasks.by_priority.urgent}
+                    </Text>
+                  </Badge>
+                </View>
+
+                <View className="flex-row items-center gap-1">
                   <Icon as={Clock3} size={13} className="text-muted-foreground" />
-                  <Text className="text-xs text-muted-foreground">
-                    {dashboard.time.logged_hours}h / {dashboard.time.estimated_hours}h
+                  <Text className="text-xs font-medium text-muted-foreground">
+                    {dashboard.time.logged_hours.toFixed(1)}h /{" "}
+                    {dashboard.time.estimated_hours.toFixed(1)}h
                   </Text>
                 </View>
               </View>
@@ -221,12 +344,12 @@ export default function DashboardScreen() {
           </Card>
         ) : null}
 
-        <View className="gap-2">
+        <View className="gap-2.5">
           <View className="flex-row items-center justify-between">
             <Text
               role="heading"
               aria-level={2}
-              className="text-sm font-semibold"
+              className="text-base font-bold tracking-tight"
             >
               Recent Projects
             </Text>
@@ -235,34 +358,52 @@ export default function DashboardScreen() {
               className="h-8 px-0"
               onPress={() => router.push("/projects")}
             >
-              <Text className="text-xs font-semibold">See all</Text>
+              <Text className="text-xs font-semibold text-primary">See all</Text>
             </Button>
           </View>
 
           {recentProjects.length > 0 ? (
-            <Card className="gap-0 rounded-2xl py-0 shadow-none">
+            <Card className="gap-0 rounded-2xl border-border/70 py-0 shadow-none">
               {recentProjects.map((project, idx) => (
                 <View key={project.id}>
                   {idx > 0 ? <Separator className="mx-4 w-auto" /> : null}
                   <Button
                     variant="ghost"
-                    className="h-auto min-h-16 justify-start gap-3 rounded-xl px-4 py-3"
+                    className="h-auto min-h-[64px] justify-start gap-3 rounded-xl px-4 py-3"
                     onPress={() => router.push(`/projects/${project.id}`)}
                   >
-                    <View className="size-9 items-center justify-center rounded-lg bg-primary/10">
-                      <Icon as={FolderKanban} size={18} className="text-primary" />
+                    <View className="size-10 items-center justify-center rounded-xl bg-primary/10">
+                      <Icon as={FolderKanban} size={19} className="text-primary" />
                     </View>
                     <View className="flex-1 gap-0.5">
                       <Text className="text-sm font-semibold" numberOfLines={1}>
                         {project.title}
                       </Text>
                       <Text className="text-xs text-muted-foreground">
-                        {project.active ? "Active project" : "Inactive"}
+                        Tap to view milestones & sprints
                       </Text>
                     </View>
+                    <Badge
+                      variant="secondary"
+                      className={
+                        project.active
+                          ? "border-0 bg-success/12 px-2 py-0.5"
+                          : "border-0 bg-muted px-2 py-0.5"
+                      }
+                    >
+                      <Text
+                        className={
+                          project.active
+                            ? "text-[11px] font-semibold text-success"
+                            : "text-[11px] font-medium text-muted-foreground"
+                        }
+                      >
+                        {project.active ? "Active" : "Inactive"}
+                      </Text>
+                    </Badge>
                     <Icon
                       as={ChevronRight}
-                      size={17}
+                      size={16}
                       className="text-muted-foreground"
                     />
                   </Button>
@@ -270,7 +411,7 @@ export default function DashboardScreen() {
               ))}
             </Card>
           ) : (
-            <Card className="rounded-2xl py-0 shadow-none">
+            <Card className="rounded-2xl border-border/70 py-0 shadow-none">
               <CardContent className="p-4">
                 <Text className="text-xs text-muted-foreground">
                   {dashboardQuery.isLoading || projectsQuery.isLoading

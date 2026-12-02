@@ -136,8 +136,19 @@ export default function ProjectsListScreen() {
               </Card>
             ) : null}
 
+            {isLoading && !data ? (
+              <View className="gap-3">
+                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+              </View>
+            ) : null}
+
             {projects.map((project) => (
-              <Card key={project.id} className="rounded-2xl py-0 shadow-none">
+              <Card
+                key={project.id}
+                className="rounded-2xl border-border/70 py-0 shadow-none"
+              >
                 <Button
                   variant="ghost"
                   className="h-auto justify-start gap-3 rounded-2xl p-4"
@@ -161,9 +172,19 @@ export default function ProjectsListScreen() {
                     <View className="flex-row items-center gap-2">
                       <Badge
                         variant="secondary"
-                        className="border-0 bg-primary/8 px-2 py-0.5"
+                        className={
+                          project.active
+                            ? "border-0 bg-success/12 px-2 py-0.5"
+                            : "border-0 bg-muted px-2 py-0.5"
+                        }
                       >
-                        <Text className="text-[10px] font-medium text-primary">
+                        <Text
+                          className={
+                            project.active
+                              ? "text-[10px] font-semibold text-success"
+                              : "text-[10px] font-medium text-muted-foreground"
+                          }
+                        >
                           {project.active ? "Active" : "Inactive"}
                         </Text>
                       </Badge>

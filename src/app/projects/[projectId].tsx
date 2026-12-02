@@ -96,13 +96,14 @@ export default function ProjectDetailScreen() {
             ) : null}
 
             {isLoading && !data ? (
-              <Card className="rounded-2xl py-0 shadow-none">
-                <CardContent className="p-5">
-                  <Text className="text-sm text-muted-foreground">
-                    Loading project overview...
-                  </Text>
-                </CardContent>
-              </Card>
+              <View className="gap-3">
+                <View className="flex-row gap-3">
+                  <Card className="h-24 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+                  <Card className="h-24 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+                </View>
+                <Card className="h-24 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+                <Card className="h-24 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
+              </View>
             ) : null}
 
             {data ? (
