@@ -86,6 +86,8 @@ function RootNavigator() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="projects/index" />
           <Stack.Screen name="projects/[projectId]" />
+          <Stack.Screen name="milestones/[milestoneId]" />
+          <Stack.Screen name="tasks/[taskId]" />
         </Stack.Protected>
       </Stack>
       <PortalHost />
