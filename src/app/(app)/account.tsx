@@ -18,35 +18,59 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
-import { useSession } from "@/features/workspace/provider";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { useAuthStore } from "@/store/use-auth-store";
 
 export default function AccountScreen() {
-  const { session, signOut } = useSession();
   const colorScheme = useAppColorScheme();
-  const name =
-    session.access === "client"
+  const storedUser = useAuthStore((s) => s.user);
+  const email = useAuthStore((s) => s.email);
+  const access = useAuthStore((s) => s.access);
+  const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
+  const signOut = useAuthStore((s) => s.signOut);
+
+  const { data: liveProfile } = useCurrentEmployee();
+  const profile = liveProfile ?? storedUser;
+
+  const displayName =
+    (typeof profile?.full_name === "string" && profile.full_name.trim()) ||
+    (typeof profile?.name === "string" && profile.name.trim()) ||
+    (access === "client"
       ? "Client account"
-      : session.email.split("@")[0] || "Team member";
+      : email.split("@")[0] || "Team member");
+
+  const displayEmail =
+    (typeof profile?.email === "string" && profile.email.trim()) || email;
+
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "PM";
+
+  const roleLabel =
+    typeof profile?.designation === "string" && profile.designation.trim()
+      ? profile.designation.trim()
+      : access === "client"
+        ? "Client access"
+        : "Team member";
 
   return (
     <Page nativeID="tab-panel-account">
       <PageHeading
         title="Your account"
-        description="Your place in the workspace."
+        description="Your profile and workspace settings."
       />
       <Card className="items-center gap-3 rounded-2xl p-6 shadow-none">
-        <Avatar alt={name} className="size-16">
+        <Avatar alt={displayName} className="size-16">
           <AvatarFallback className="bg-primary/10">
-            <Text className="text-2xl font-bold text-primary">
-              {name.slice(0, 2).toUpperCase()}
-            </Text>
+            <Text className="text-2xl font-bold text-primary">{initials}</Text>
           </AvatarFallback>
         </Avatar>
-        <Text className="text-lg font-semibold capitalize">{name}</Text>
+        <Text className="text-lg font-semibold">{displayName}</Text>
         <Badge variant="secondary" className="border-0 bg-primary/8">
-          <Text className="text-xs text-primary">
-            {session.access === "client" ? "Client access" : "Team member"}
-          </Text>
+          <Text className="text-xs text-primary">{roleLabel}</Text>
         </Badge>
       </Card>
       <Card className="gap-0 rounded-xl py-0 shadow-none">
@@ -55,7 +79,7 @@ export default function AccountScreen() {
           <View className="flex-1 gap-1">
             <Text className="text-xs text-muted-foreground">Email address</Text>
             <Text className="text-sm font-medium">
-              {session.email || "Signed in with a client access code"}
+              {displayEmail || "Signed in with a client access code"}
             </Text>
           </View>
         </View>
@@ -65,7 +89,7 @@ export default function AccountScreen() {
           <View className="gap-1">
             <Text className="text-xs text-muted-foreground">Workspace</Text>
             <Text className="text-sm font-medium">
-              {session.workspace.name}
+              {selectedWorkspace.name}
             </Text>
           </View>
         </View>
@@ -99,8 +123,9 @@ export default function AccountScreen() {
         variant="outline"
         className="mt-2 h-12 gap-2 rounded-xl border-destructive/20 shadow-none sm:h-12"
         onPress={() => {
-          signOut();
-          router.replace("/sign-in");
+          void signOut().then(() => {
+            router.replace("/sign-in");
+          });
         }}
       >
         <Icon as={LogOut} size={18} className="text-destructive" />

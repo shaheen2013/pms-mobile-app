@@ -8,14 +8,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { WORKSPACES } from "@/features/workspace/data";
-import { useSession } from "@/features/workspace/provider";
+import { useAuthStore } from "@/store/use-auth-store";
 
 export function WorkspaceSwitcher() {
-  const { session, selectWorkspace } = useSession();
+  const workspaces = useAuthStore((s) => s.workspaces);
+  const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
+  const selectWorkspace = useAuthStore((s) => s.selectWorkspace);
+
   return (
     <Select
-      value={{ value: session.workspace.id, label: session.workspace.name }}
+      value={{ value: selectedWorkspace.id, label: selectedWorkspace.name }}
       onValueChange={(option) => {
         if (option) selectWorkspace(option.value);
       }}
@@ -33,8 +35,9 @@ export function WorkspaceSwitcher() {
         </View>
       </SelectTrigger>
       <SelectContent className="rounded-xl">
-        <SelectItem value={WORKSPACES[0].id} label={WORKSPACES[0].name} />
-        <SelectItem value={WORKSPACES[1].id} label={WORKSPACES[1].name} />
+        {workspaces.map((ws) => (
+          <SelectItem key={ws.id} value={ws.id} label={ws.name} />
+        ))}
       </SelectContent>
     </Select>
   );

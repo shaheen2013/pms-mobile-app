@@ -84,6 +84,8 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
+          <Stack.Screen name="projects/index" />
+          <Stack.Screen name="projects/[projectId]" />
         </Stack.Protected>
       </Stack>
       <PortalHost />
