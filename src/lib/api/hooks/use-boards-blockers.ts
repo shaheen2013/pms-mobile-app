@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createBlocker,
+  deleteBlocker,
   fetchBlocker,
   fetchBlockerCounts,
   fetchBlockers,
@@ -9,12 +10,25 @@ import {
 } from "../blockers";
 import {
   createBoard,
+  createBoardColumn,
   createBoardTask,
+  createBoardTaskComment,
+  deleteBoard,
+  deleteBoardColumn,
   deleteBoardTask,
+  deleteBoardTaskComment,
   fetchAllBoards,
   fetchBoard,
   fetchBoardColumns,
+  fetchBoardMembers,
+  fetchBoardsOverviewStats,
+  fetchBoardTask,
+  fetchBoardTaskActivity,
+  fetchBoardTaskComments,
   fetchBoardTasks,
+  toggleBoardTaskCommentReaction,
+  updateBoard,
+  updateBoardColumn,
   updateBoardTask,
 } from "../boards";
 import { qk } from "../query-keys";
@@ -22,9 +36,12 @@ import type {
   BlockerAction,
   BlockerCreateInput,
   BlockerView,
+  BoardColumnInput,
+  BoardCommentReaction,
   BoardInput,
   BoardTaskInput,
   BoardTaskUpdateInput,
+  SprintTaskCommentInput,
 } from "../types";
 
 function validId(id: number | undefined): id is number {
@@ -180,5 +197,241 @@ export function useRunBlockerAction(unitId: number, blockerId: number) {
         queryKey: qk.blockers.detail(unitId, blockerId),
       });
     },
+  });
+}
+
+export function useDeleteBlocker(unitId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (blockerId: number) => deleteBlocker(unitId, blockerId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.blockers.all(unitId) });
+      void qc.invalidateQueries({ queryKey: qk.blockers.counts(unitId) });
+    },
+  });
+}
+
+export function useBoardsOverviewStats(unitId: number | undefined) {
+  return useQuery({
+    queryKey: [...qk.boards.all(unitId ?? 0), "overview-stats"],
+    queryFn: ({ signal }) =>
+      fetchBoardsOverviewStats(unitId!, undefined, signal),
+    enabled: validId(unitId),
+  });
+}
+
+export function useUpdateBoard(unitId: number, boardId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Partial<BoardInput>) =>
+      updateBoard(unitId, boardId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
+    },
+  });
+}
+
+export function useDeleteBoard(unitId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (boardId: number) => deleteBoard(unitId, boardId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
+    },
+  });
+}
+
+export function useBoardMembers(
+  unitId: number | undefined,
+  boardId: number | undefined,
+) {
+  return useQuery({
+    queryKey: [...qk.boards.detail(unitId ?? 0, boardId ?? 0), "members"],
+    queryFn: ({ signal }) =>
+      fetchBoardMembers(unitId!, boardId!, undefined, signal),
+    enabled: validId(unitId) && validId(boardId),
+  });
+}
+
+export function useCreateBoardColumn(unitId: number, boardId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BoardColumnInput) =>
+      createBoardColumn(unitId, boardId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.boards.columns(unitId, boardId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.boards.detail(unitId, boardId),
+      });
+    },
+  });
+}
+
+export function useUpdateBoardColumn(unitId: number, boardId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      columnId,
+      input,
+    }: {
+      columnId: number;
+      input: Partial<BoardColumnInput>;
+    }) => updateBoardColumn(unitId, boardId, columnId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.boards.columns(unitId, boardId),
+      });
+    },
+  });
+}
+
+export function useDeleteBoardColumn(unitId: number, boardId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (columnId: number) =>
+      deleteBoardColumn(unitId, boardId, columnId),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.boards.columns(unitId, boardId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.boards.tasks(unitId, boardId),
+      });
+    },
+  });
+}
+
+export function useBoardTaskDetail(
+  unitId: number | undefined,
+  boardId: number | undefined,
+  columnId: number | undefined,
+  taskId: number | undefined,
+) {
+  return useQuery({
+    queryKey: [
+      ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
+      "detail",
+      taskId ?? 0,
+    ],
+    queryFn: ({ signal }) =>
+      fetchBoardTask(unitId!, boardId!, columnId!, taskId!, undefined, signal),
+    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
+  });
+}
+
+export function useBoardTaskComments(
+  unitId: number | undefined,
+  boardId: number | undefined,
+  columnId: number | undefined,
+  taskId: number | undefined,
+) {
+  return useQuery({
+    queryKey: [
+      ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
+      "comments",
+      taskId ?? 0,
+    ],
+    queryFn: ({ signal }) =>
+      fetchBoardTaskComments(
+        unitId!,
+        boardId!,
+        columnId!,
+        taskId!,
+        undefined,
+        signal,
+      ),
+    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
+  });
+}
+
+export function useCreateBoardTaskComment(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SprintTaskCommentInput) =>
+      createBoardTaskComment(unitId, boardId, columnId, taskId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+      });
+    },
+  });
+}
+
+export function useDeleteBoardTaskComment(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (commentId: number) =>
+      deleteBoardTaskComment(unitId, boardId, columnId, taskId, commentId),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+      });
+    },
+  });
+}
+
+export function useToggleBoardTaskCommentReaction(
+  unitId: number,
+  boardId: number,
+  taskId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      commentId,
+      reaction,
+    }: {
+      commentId: number;
+      reaction: BoardCommentReaction;
+    }) =>
+      toggleBoardTaskCommentReaction(
+        unitId,
+        boardId,
+        taskId,
+        commentId,
+        reaction,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+      });
+    },
+  });
+}
+
+export function useBoardTaskActivity(
+  unitId: number | undefined,
+  boardId: number | undefined,
+  columnId: number | undefined,
+  taskId: number | undefined,
+) {
+  return useQuery({
+    queryKey: [
+      ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
+      "activity",
+      taskId ?? 0,
+    ],
+    queryFn: ({ signal }) =>
+      fetchBoardTaskActivity(
+        unitId!,
+        boardId!,
+        columnId!,
+        taskId!,
+        undefined,
+        signal,
+      ),
+    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
   });
 }

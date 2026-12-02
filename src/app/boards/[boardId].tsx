@@ -1,6 +1,14 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { AlertCircle, ArrowLeft, Plus, Trash2 } from "lucide-react-native";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ChevronRight,
+  Columns3,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react-native";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -28,8 +36,11 @@ import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBoardColumns,
   useBoardDetail,
+  useBoardMembers,
   useBoardTasks,
+  useCreateBoardColumn,
   useCreateBoardTask,
+  useDeleteBoardColumn,
   useDeleteBoardTask,
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
@@ -44,13 +55,17 @@ export default function BoardKanbanScreen() {
   const boardQuery = useBoardDetail(unitId, validBoardId);
   const columnsQuery = useBoardColumns(unitId, validBoardId);
   const tasksQuery = useBoardTasks(unitId, validBoardId);
+  const membersQuery = useBoardMembers(unitId, validBoardId);
 
   const createTaskMutation = useCreateBoardTask(unitId, validBoardId);
   const updateTaskMutation = useUpdateBoardTask(unitId, validBoardId);
   const deleteTaskMutation = useDeleteBoardTask(unitId, validBoardId);
+  const createColumnMutation = useCreateBoardColumn(unitId, validBoardId);
+  const deleteColumnMutation = useDeleteBoardColumn(unitId, validBoardId);
 
   const columns = columnsQuery.data ?? boardQuery.data?.columns ?? [];
   const tasks = tasksQuery.data ?? [];
+  const members = membersQuery.data ?? [];
 
   const [selectedColumnId, setSelectedColumnId] = useState<number | undefined>();
   const activeColumn =
@@ -63,6 +78,10 @@ export default function BoardKanbanScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [taskError, setTaskError] = useState<string | null>(null);
+
+  const [colOpen, setColOpen] = useState(false);
+  const [colName, setColName] = useState("");
+  const [colError, setColError] = useState<string | null>(null);
 
   async function handleAddTask() {
     const trimmed = title.trim();
@@ -89,13 +108,34 @@ export default function BoardKanbanScreen() {
     }
   }
 
+  async function handleAddColumn() {
+    const trimmed = colName.trim();
+    if (!trimmed) {
+      setColError("Enter a column name.");
+      return;
+    }
+    setColError(null);
+    try {
+      await createColumnMutation.mutateAsync({
+        name: trimmed,
+        color: "#0058CC",
+        category: 1,
+        position: columns.length + 1,
+      });
+      setColName("");
+      setColOpen(false);
+    } catch (err) {
+      setColError(getApiErrorMessage(err, "Unable to create column."));
+    }
+  }
+
   return (
     <View className="flex-1 bg-muted">
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
         <SafeAreaView
           edges={["top"]}
-          className="flex-row items-center gap-3 px-4 py-3"
+          className="flex-row items-center gap-2.5 px-4 py-3"
         >
           <Button
             variant="ghost"
@@ -110,10 +150,29 @@ export default function BoardKanbanScreen() {
             <Text className="text-base font-bold text-white" numberOfLines={1}>
               {boardQuery.data?.name ?? "Board"}
             </Text>
-            <Text className="text-xs text-blue-200">
-              {columns.length} columns · {tasks.length} tasks
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <Text className="text-xs text-blue-200">
+                {columns.length} columns · {tasks.length} tasks
+              </Text>
+              {members.length > 0 ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon as={Users} size={11} className="text-blue-200" />
+                  <Text className="text-xs text-blue-200">
+                    {members.length}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 rounded-full bg-white/15"
+            accessibilityLabel="Add column"
+            onPress={() => setColOpen(true)}
+          >
+            <Icon as={Columns3} size={18} className="text-white" />
+          </Button>
           {activeColumn ? (
             <Button
               variant="ghost"
@@ -185,6 +244,23 @@ export default function BoardKanbanScreen() {
               })}
             </ScrollView>
 
+            {activeColumn && !activeColumn.is_default ? (
+              <View className="flex-row items-center justify-between px-1">
+                <Text className="text-xs text-muted-foreground">
+                  Column: {activeColumn.name}
+                </Text>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 sm:h-7"
+                  onPress={() => deleteColumnMutation.mutate(activeColumn.id)}
+                >
+                  <Icon as={Trash2} size={13} className="text-destructive" />
+                  <Text className="text-xs text-destructive">Delete column</Text>
+                </Button>
+              </View>
+            ) : null}
+
             {columnTasks.map((task) => (
               <Card
                 key={task.id}
@@ -192,9 +268,29 @@ export default function BoardKanbanScreen() {
               >
                 <CardContent className="gap-3 p-4">
                   <View className="flex-row items-start justify-between gap-2">
-                    <Text className="flex-1 text-sm font-semibold">
-                      {task.title}
-                    </Text>
+                    <Button
+                      variant="ghost"
+                      className="h-auto flex-1 justify-start gap-2 px-0 py-0"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/boards/[boardId]/tasks/[taskId]",
+                          params: {
+                            boardId: String(validBoardId),
+                            taskId: String(task.id),
+                            columnId: String(task.column),
+                          },
+                        })
+                      }
+                    >
+                      <Text className="flex-1 text-sm font-semibold">
+                        {task.title}
+                      </Text>
+                      <Icon
+                        as={ChevronRight}
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -297,6 +393,37 @@ export default function BoardKanbanScreen() {
             >
               <Text>
                 {createTaskMutation.isPending ? "Adding..." : "Add Card"}
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={colOpen} onOpenChange={setColOpen}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>New Column</DialogTitle>
+          </DialogHeader>
+          <View className="gap-3 pt-2">
+            <Input
+              value={colName}
+              onChangeText={setColName}
+              placeholder="Column name"
+              returnKeyType="done"
+              onSubmitEditing={() => void handleAddColumn()}
+            />
+            {colError ? (
+              <Text className="text-xs text-destructive">{colError}</Text>
+            ) : null}
+            <Button
+              variant="navy"
+              disabled={createColumnMutation.isPending}
+              onPress={() => void handleAddColumn()}
+            >
+              <Text>
+                {createColumnMutation.isPending
+                  ? "Creating..."
+                  : "Create Column"}
               </Text>
             </Button>
           </View>

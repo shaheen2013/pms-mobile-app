@@ -10,10 +10,17 @@ import {
 } from "@/lib/api/blockers";
 import {
   createBoard,
+  createBoardColumn,
   createBoardTask,
+  createBoardTaskComment,
+  deleteBoard,
+  deleteBoardColumn,
   deleteBoardTask,
   fetchAllBoards,
+  fetchBoardMembers,
+  fetchBoardsOverviewStats,
   fetchBoardTasks,
+  toggleBoardTaskCommentReaction,
   updateBoardTask,
 } from "@/lib/api/boards";
 import { ApiError, createApiClient, type ApiFetch } from "@/lib/api/client";
@@ -176,5 +183,71 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
       fetchBlockers(1, "all", client, controller.signal),
     ).rejects.toMatchObject({ kind: "cancelled" } satisfies Partial<ApiError>);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  test("handles board stats, columns CRUD, members, comments, and reactions", async () => {
+    const fetcher = jest.fn<ApiFetch>(async (url, init) => {
+      const s = String(url);
+      if (s.endsWith("/overview/stats/")) {
+        return jsonResponse({ total_boards: 3, total_tasks: 25, overdue_tasks: 2 });
+      }
+      if (s.endsWith("/sbu-boards/10/members/")) {
+        return jsonResponse([{ id: 1, role: "owner", user: { full_name: "Solyman" } }]);
+      }
+      if (s.endsWith("/10/columns/") && init?.method === "POST") {
+        return jsonResponse({ id: 200, name: "Review", color: "#0058CC" }, 201);
+      }
+      if (s.endsWith("/10/columns/200/") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (s.endsWith("/tasks/50/comments/") && init?.method === "POST") {
+        expect(init?.body).toBeInstanceOf(FormData);
+        return jsonResponse({ id: 300, body: "Nice!" }, 201);
+      }
+      if (s.endsWith("/comments/300/reactions/") && init?.method === "POST") {
+        return new Response(null, { status: 204 });
+      }
+      if (s.endsWith("/sbu-boards/10/") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected URL: ${s}`);
+    });
+
+    const client = createApiClient({
+      baseUrl: "https://api.example.test",
+      fetch: fetcher,
+    });
+
+    const stats = await fetchBoardsOverviewStats(1, client);
+    expect(stats.total_boards).toBe(3);
+
+    const members = await fetchBoardMembers(1, 10, client);
+    expect(members[0].role).toBe("owner");
+
+    const col = await createBoardColumn(
+      1,
+      10,
+      { name: "Review", category: 1 },
+      client,
+    );
+    expect(col.id).toBe(200);
+
+    await expect(deleteBoardColumn(1, 10, 200, client)).resolves.toBeUndefined();
+
+    const comment = await createBoardTaskComment(
+      1,
+      10,
+      100,
+      50,
+      { body: "Nice!" },
+      client,
+    );
+    expect(comment.id).toBe(300);
+
+    await expect(
+      toggleBoardTaskCommentReaction(1, 10, 50, 300, "like", client),
+    ).resolves.toBeUndefined();
+
+    await expect(deleteBoard(1, 10, client)).resolves.toBeUndefined();
   });
 });

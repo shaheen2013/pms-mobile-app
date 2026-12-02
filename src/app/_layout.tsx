@@ -90,6 +90,7 @@ function RootNavigator() {
           <Stack.Screen name="tasks/[taskId]" />
           <Stack.Screen name="boards/index" />
           <Stack.Screen name="boards/[boardId]" />
+          <Stack.Screen name="boards/[boardId]/tasks/[taskId]" />
           <Stack.Screen name="blockers/index" />
           <Stack.Screen name="blockers/[blockerId]" />
         </Stack.Protected>

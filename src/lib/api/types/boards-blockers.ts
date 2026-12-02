@@ -1,6 +1,26 @@
 export type BoardVisibility = "private" | "sbu";
 export type BoardRole = "owner" | "admin" | "editor" | "viewer";
 export type BoardPriority = "urgent" | "high" | "normal" | "low";
+export type BoardScope = "all" | "created" | "shared";
+export type BoardColumnCategory = 0 | 1 | 2 | 3;
+
+export const BOARD_COMMENT_REACTIONS = [
+  "like",
+  "love",
+  "haha",
+  "wow",
+  "sad",
+  "angry",
+  "celebrate",
+] as const;
+
+export type BoardCommentReaction = (typeof BOARD_COMMENT_REACTIONS)[number];
+
+export interface BoardCommentReactionGroup {
+  reaction: BoardCommentReaction;
+  count: number;
+  reacted_by_me: boolean;
+}
 
 export interface BoardPerson {
   id: number;
@@ -9,15 +29,37 @@ export interface BoardPerson {
   image: string | null;
 }
 
+export interface BoardMember {
+  id: number;
+  user: BoardPerson;
+  role: BoardRole;
+}
+
 export interface BoardColumn {
   id: number;
   board: number;
   name: string;
   color: string;
-  category: 0 | 1 | 2 | 3;
+  category: BoardColumnCategory;
   position: number;
   is_default: boolean;
   task_count: number;
+}
+
+export interface BoardColumnInput {
+  name: string;
+  color?: string;
+  category: BoardColumnCategory;
+  position?: number;
+  is_default?: boolean;
+}
+
+export interface BoardsOverviewStats {
+  total_boards?: number;
+  total_tasks?: number;
+  overdue_tasks?: number;
+  completed_tasks?: number;
+  [key: string]: number | undefined;
 }
 
 export interface Board {

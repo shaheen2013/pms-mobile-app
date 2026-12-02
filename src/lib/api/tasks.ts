@@ -66,6 +66,11 @@ export const TASK_OPERATIONS = {
       { name: "data", in: "body", required: true },
     ],
   },
+  deleteTask: {
+    method: "DELETE",
+    path: `${TASK_BASE}/{taskId}/`,
+    parameters: TASK_ITEM_PATH_PARAMS,
+  },
   checklistList: {
     method: "GET",
     path: `${TASK_BASE}/{taskId}/checklist/`,
@@ -282,6 +287,17 @@ export async function updateSprintTaskStatus(
   signal?: AbortSignal,
 ): Promise<SprintTask> {
   return updateSprintTask(scope, { status: statusId }, client, signal);
+}
+
+export async function deleteSprintTask(
+  scope: TaskScope & { taskId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(TASK_OPERATIONS.deleteTask, {
+    path: scope,
+    signal,
+  });
 }
 
 export async function fetchSprintTaskChecklist(

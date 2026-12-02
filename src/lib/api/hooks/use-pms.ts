@@ -16,6 +16,7 @@ import {
   createSprintTask,
   createSprintTaskChecklistItem,
   createSprintTaskComment,
+  deleteSprintTask,
   deleteSprintTaskAttachments,
   deleteSprintTaskComment,
   deleteSprintTaskDependency,
@@ -30,6 +31,7 @@ import {
   fetchSprintTaskTimeEntries,
   fetchSubtaskListView,
   trackSprintTaskTime,
+  updateSprintTask,
   updateSprintTaskChecklistItem,
   updateSprintTaskDependency,
   updateSprintTaskStatus,
@@ -249,6 +251,33 @@ export function useUpdateTaskStatus(scope: TaskScope & { taskId: number }) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (statusId: number) => updateSprintTaskStatus(scope, statusId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.businessUnitDashboard(scope.unitId),
+      });
+    },
+  });
+}
+
+export function useUpdateTask(scope: TaskScope & { taskId: number }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Partial<SprintTaskInput>) =>
+      updateSprintTask(scope, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.businessUnitDashboard(scope.unitId),
+      });
+    },
+  });
+}
+
+export function useDeleteTask(scope: TaskScope & { taskId: number }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteSprintTask(scope),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
       void qc.invalidateQueries({

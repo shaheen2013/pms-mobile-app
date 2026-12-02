@@ -11,6 +11,7 @@ import {
   Link2,
   MessageSquare,
   Paperclip,
+  Pencil,
   Send,
   Trash2,
 } from "lucide-react-native";
@@ -23,6 +24,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +48,7 @@ import {
   useAddTaskComment,
   useCreateTask,
   useDeleteDependency,
+  useDeleteTask,
   useDeleteTaskAttachment,
   useDeleteTaskComment,
   useSprintStatuses,
@@ -55,6 +63,7 @@ import {
   useToggleChecklistItem,
   useTrackTaskTime,
   useUpdateDependencyStatus,
+  useUpdateTask,
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
 import { qk } from "@/lib/api/query-keys";
@@ -98,7 +107,12 @@ export default function TaskDetailScreen() {
   const activityQuery = useTaskActivity(scope);
 
   const updateStatus = useUpdateTaskStatus(scope);
+  const updateTask = useUpdateTask(scope);
+  const deleteTask = useDeleteTask(scope);
   const createSubtask = useCreateTask(scope);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
   const toggleChecklist = useToggleChecklistItem(scope);
   const addChecklist = useAddChecklistItem(scope);
   const addComment = useAddTaskComment(scope);
@@ -221,6 +235,36 @@ export default function TaskDetailScreen() {
               {task?.sprint_name ?? "Sprint Task"}
             </Text>
           </View>
+          {task ? (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full bg-white/15"
+                accessibilityLabel="Edit task"
+                onPress={() => {
+                  setEditTitle(task.title);
+                  setEditDesc(task.description);
+                  setEditOpen(true);
+                }}
+              >
+                <Icon as={Pencil} size={16} className="text-white" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full bg-white/15"
+                accessibilityLabel="Delete task"
+                onPress={() => {
+                  void deleteTask.mutateAsync().then(() => {
+                    router.back();
+                  });
+                }}
+              >
+                <Icon as={Trash2} size={16} className="text-white" />
+              </Button>
+            </>
+          ) : null}
         </SafeAreaView>
 
         <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
@@ -726,6 +770,41 @@ export default function TaskDetailScreen() {
           </ScrollView>
         </View>
       </View>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Task</DialogTitle>
+          </DialogHeader>
+          <View className="gap-3 pt-2">
+            <Input
+              value={editTitle}
+              onChangeText={setEditTitle}
+              placeholder="Task title"
+            />
+            <Input
+              value={editDesc}
+              onChangeText={setEditDesc}
+              placeholder="Description"
+              multiline
+            />
+            <Button
+              variant="navy"
+              disabled={updateTask.isPending}
+              onPress={() => {
+                void updateTask
+                  .mutateAsync({
+                    title: editTitle.trim() || task?.title,
+                    description: editDesc,
+                  })
+                  .then(() => setEditOpen(false));
+              }}
+            >
+              <Text>{updateTask.isPending ? "Saving..." : "Save Changes"}</Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
     </View>
   );
 }

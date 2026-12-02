@@ -1,6 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { AlertCircle, ArrowLeft, CheckCircle2, RotateCcw } from "lucide-react-native";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  RotateCcw,
+  Trash2,
+} from "lucide-react-native";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,6 +21,7 @@ import { resolveBlockerName } from "@/lib/api/blockers";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBlockerDetail,
+  useDeleteBlocker,
   useRunBlockerAction,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -27,6 +34,7 @@ export default function BlockerDetailScreen() {
 
   const detailQuery = useBlockerDetail(unitId, validId);
   const actionMutation = useRunBlockerAction(unitId, validId);
+  const deleteMutation = useDeleteBlocker(unitId);
   const [resolutionNote, setResolutionNote] = useState("");
 
   const blocker = detailQuery.data;
@@ -57,6 +65,19 @@ export default function BlockerDetailScreen() {
               {selectedWorkspace.name}
             </Text>
           </View>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 rounded-full bg-white/15"
+            accessibilityLabel="Delete blocker"
+            onPress={() => {
+              void deleteMutation.mutateAsync(validId).then(() => {
+                router.back();
+              });
+            }}
+          >
+            <Icon as={Trash2} size={18} className="text-white" />
+          </Button>
         </SafeAreaView>
 
         <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">

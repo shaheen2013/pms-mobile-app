@@ -7,6 +7,7 @@ import {
   Kanban,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react-native";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -26,7 +27,12 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { getApiErrorMessage } from "@/lib/api/config";
-import { useBoards, useCreateBoard } from "@/lib/api/hooks/use-boards-blockers";
+import {
+  useBoards,
+  useBoardsOverviewStats,
+  useCreateBoard,
+  useDeleteBoard,
+} from "@/lib/api/hooks/use-boards-blockers";
 import type { BoardVisibility } from "@/lib/api/types";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -37,7 +43,9 @@ export default function BoardsListScreen() {
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
 
   const boardsQuery = useBoards(unitId);
+  const statsQuery = useBoardsOverviewStats(unitId);
   const createBoardMutation = useCreateBoard(unitId ?? 0);
+  const deleteBoardMutation = useDeleteBoard(unitId ?? 0);
 
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"all" | BoardVisibility>("all");
@@ -137,6 +145,41 @@ export default function BoardsListScreen() {
               />
             </View>
 
+            {statsQuery.data ? (
+              <View className="flex-row gap-3">
+                <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_boards ?? boards.length}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Total Boards
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Board Tasks
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-destructive/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold text-destructive">
+                      {statsQuery.data.overdue_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Overdue
+                    </Text>
+                  </CardContent>
+                </Card>
+              </View>
+            ) : null}
+
             <Tabs
               value={visibility}
               onValueChange={(next) =>
@@ -145,14 +188,154 @@ export default function BoardsListScreen() {
                 )
               }
             >
-              <TabsList className="w-full">
-                <TabsTrigger value="all" className="flex-1">
+              {statsQuery.data ? (
+              <View className="flex-row gap-3">
+                <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_boards ?? boards.length}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Total Boards
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Board Tasks
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-destructive/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold text-destructive">
+                      {statsQuery.data.overdue_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Overdue
+                    </Text>
+                  </CardContent>
+                </Card>
+              </View>
+            ) : null}
+
+            <TabsList className="w-full">
+                {statsQuery.data ? (
+              <View className="flex-row gap-3">
+                <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_boards ?? boards.length}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Total Boards
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Board Tasks
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-destructive/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold text-destructive">
+                      {statsQuery.data.overdue_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Overdue
+                    </Text>
+                  </CardContent>
+                </Card>
+              </View>
+            ) : null}
+
+            <TabsTrigger value="all" className="flex-1">
                   <Text>All</Text>
                 </TabsTrigger>
-                <TabsTrigger value="sbu" className="flex-1">
+                {statsQuery.data ? (
+              <View className="flex-row gap-3">
+                <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_boards ?? boards.length}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Total Boards
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Board Tasks
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-destructive/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold text-destructive">
+                      {statsQuery.data.overdue_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Overdue
+                    </Text>
+                  </CardContent>
+                </Card>
+              </View>
+            ) : null}
+
+            <TabsTrigger value="sbu" className="flex-1">
                   <Text>SBU</Text>
                 </TabsTrigger>
-                <TabsTrigger value="private" className="flex-1">
+                {statsQuery.data ? (
+              <View className="flex-row gap-3">
+                <Card className="flex-1 rounded-xl border-0 bg-primary/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_boards ?? boards.length}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Total Boards
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-success/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold">
+                      {statsQuery.data.total_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Board Tasks
+                    </Text>
+                  </CardContent>
+                </Card>
+                <Card className="flex-1 rounded-xl border-0 bg-destructive/8 py-0 shadow-none">
+                  <CardContent className="gap-0.5 p-3">
+                    <Text className="text-lg font-bold text-destructive">
+                      {statsQuery.data.overdue_tasks ?? 0}
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Overdue
+                    </Text>
+                  </CardContent>
+                </Card>
+              </View>
+            ) : null}
+
+            <TabsTrigger value="private" className="flex-1">
                   <Text>Private</Text>
                 </TabsTrigger>
               </TabsList>
@@ -209,6 +392,15 @@ export default function BoardsListScreen() {
                       </Text>
                     </View>
                   </View>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    accessibilityLabel="Delete board"
+                    onPress={() => deleteBoardMutation.mutate(board.id)}
+                  >
+                    <Icon as={Trash2} size={15} className="text-destructive" />
+                  </Button>
                   <Icon
                     as={ChevronRight}
                     size={18}

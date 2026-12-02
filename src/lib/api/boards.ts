@@ -4,10 +4,19 @@ import { collectPages, type ApiRequestClient } from "./pagination";
 import type {
   Board,
   BoardColumn,
+  BoardColumnInput,
+  BoardCommentReaction,
   BoardInput,
+  BoardMember,
+  BoardsOverviewStats,
   BoardTask,
   BoardTaskInput,
   BoardTaskUpdateInput,
+  SprintTaskActivity,
+  SprintTaskActivityPage,
+  SprintTaskComment,
+  SprintTaskCommentInput,
+  SprintTaskCommentPage,
 } from "./types";
 
 export const BOARD_OPERATIONS = {
@@ -73,6 +82,127 @@ export const BOARD_OPERATIONS = {
   deleteTask: {
     method: "DELETE",
     path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/delete/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+    ],
+  },
+  updateBoard: {
+    method: "PATCH",
+    path: "/business-unit/{unitId}/sbu-boards/{boardId}/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  deleteBoard: {
+    method: "DELETE",
+    path: "/business-unit/{unitId}/sbu-boards/{boardId}/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+    ],
+  },
+  overviewStats: {
+    method: "GET",
+    path: "/business-unit/{unitId}/sbu-boards/overview/stats/",
+    parameters: [{ name: "unitId", in: "path", required: true }],
+  },
+  members: {
+    method: "GET",
+    path: "/business-unit/{unitId}/sbu-boards/{boardId}/members/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+    ],
+  },
+  createColumn: {
+    method: "POST",
+    path: "/business-unit/{unitId}/{boardId}/columns/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  updateColumn: {
+    method: "PATCH",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  deleteColumn: {
+    method: "DELETE",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+    ],
+  },
+  taskDetail: {
+    method: "GET",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+    ],
+  },
+  taskComments: {
+    method: "GET",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/comments/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+    ],
+  },
+  createTaskComment: {
+    method: "POST",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/comments/",
+    consumes: ["multipart/form-data"],
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+    ],
+  },
+  deleteTaskComment: {
+    method: "DELETE",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/comments/{commentId}/delete/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "columnId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+      { name: "commentId", in: "path", required: true },
+    ],
+  },
+  toggleCommentReaction: {
+    method: "POST",
+    path: "/pms/{unitId}/boards/{boardId}/tasks/{taskId}/comments/{commentId}/reactions/",
+    parameters: [
+      { name: "unitId", in: "path", required: true },
+      { name: "boardId", in: "path", required: true },
+      { name: "taskId", in: "path", required: true },
+      { name: "commentId", in: "path", required: true },
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  taskActivity: {
+    method: "GET",
+    path: "/business-unit/{unitId}/{boardId}/columns/{columnId}/tasks/{taskId}/activity/",
     parameters: [
       { name: "unitId", in: "path", required: true },
       { name: "boardId", in: "path", required: true },
@@ -207,4 +337,206 @@ export async function deleteBoardTask(
     path: { unitId, boardId, columnId, taskId },
     signal,
   });
+}
+
+export async function updateBoard(
+  unitId: number,
+  boardId: number,
+  input: Partial<BoardInput>,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<Board> {
+  const res = await client.request(BOARD_OPERATIONS.updateBoard, {
+    path: { unitId, boardId },
+    body: input,
+    signal,
+  });
+  return res as Board;
+}
+
+export async function deleteBoard(
+  unitId: number,
+  boardId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(BOARD_OPERATIONS.deleteBoard, {
+    path: { unitId, boardId },
+    signal,
+  });
+}
+
+export async function fetchBoardsOverviewStats(
+  unitId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<BoardsOverviewStats> {
+  const res = await client.request(BOARD_OPERATIONS.overviewStats, {
+    path: { unitId },
+    signal,
+  });
+  return (res ?? {}) as BoardsOverviewStats;
+}
+
+export async function fetchBoardMembers(
+  unitId: number,
+  boardId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<BoardMember[]> {
+  const res = await client.request(BOARD_OPERATIONS.members, {
+    path: { unitId, boardId },
+    signal,
+  });
+  return Array.isArray(res) ? (res as BoardMember[]) : [];
+}
+
+export async function createBoardColumn(
+  unitId: number,
+  boardId: number,
+  input: BoardColumnInput,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<BoardColumn> {
+  const res = await client.request(BOARD_OPERATIONS.createColumn, {
+    path: { unitId, boardId },
+    body: input,
+    signal,
+  });
+  return res as BoardColumn;
+}
+
+export async function updateBoardColumn(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  input: Partial<BoardColumnInput>,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<BoardColumn> {
+  const res = await client.request(BOARD_OPERATIONS.updateColumn, {
+    path: { unitId, boardId, columnId },
+    body: input,
+    signal,
+  });
+  return res as BoardColumn;
+}
+
+export async function deleteBoardColumn(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(BOARD_OPERATIONS.deleteColumn, {
+    path: { unitId, boardId, columnId },
+    signal,
+  });
+}
+
+export async function fetchBoardTask(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<BoardTask> {
+  const res = await client.request(BOARD_OPERATIONS.taskDetail, {
+    path: { unitId, boardId, columnId, taskId },
+    signal,
+  });
+  return res as BoardTask;
+}
+
+export async function fetchBoardTaskComments(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskCommentPage> {
+  const res = await client.request(BOARD_OPERATIONS.taskComments, {
+    path: { unitId, boardId, columnId, taskId },
+    signal,
+  });
+  return Array.isArray(res)
+    ? { next: null, previous: null, results: res as SprintTaskComment[] }
+    : (res as SprintTaskCommentPage);
+}
+
+export async function createBoardTaskComment(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+  input: SprintTaskCommentInput,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskComment> {
+  const formData = new FormData();
+  formData.append("body", input.body);
+  if (input.parent_id != null) {
+    formData.append("parent_id", String(input.parent_id));
+  }
+  (input.mentioned_ids ?? []).forEach((id) => {
+    formData.append("mentioned_ids", String(id));
+  });
+  formData.append("mention_everyone", String(Boolean(input.mention_everyone)));
+  const res = await client.request(BOARD_OPERATIONS.createTaskComment, {
+    path: { unitId, boardId, columnId, taskId },
+    body: formData,
+    signal,
+  });
+  return res as SprintTaskComment;
+}
+
+export async function deleteBoardTaskComment(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+  commentId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(BOARD_OPERATIONS.deleteTaskComment, {
+    path: { unitId, boardId, columnId, taskId, commentId },
+    signal,
+  });
+}
+
+export async function toggleBoardTaskCommentReaction(
+  unitId: number,
+  boardId: number,
+  taskId: number,
+  commentId: number,
+  reaction: BoardCommentReaction,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(BOARD_OPERATIONS.toggleCommentReaction, {
+    path: { unitId, boardId, taskId, commentId },
+    body: { reaction },
+    signal,
+  });
+}
+
+export async function fetchBoardTaskActivity(
+  unitId: number,
+  boardId: number,
+  columnId: number,
+  taskId: number,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskActivityPage> {
+  const res = await client.request(BOARD_OPERATIONS.taskActivity, {
+    path: { unitId, boardId, columnId, taskId },
+    signal,
+  });
+  return Array.isArray(res)
+    ? { next: null, previous: null, results: res as SprintTaskActivity[] }
+    : (res as SprintTaskActivityPage);
 }
