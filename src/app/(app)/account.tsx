@@ -9,7 +9,7 @@ import {
 import { View } from "react-native";
 
 import { Page, PageHeading } from "@/components/layout/page";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
+import { resolveMediaUrl } from "@/lib/api/config";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -56,6 +57,13 @@ export default function AccountScreen() {
         ? "Client access"
         : "Team member";
 
+  const avatarUri =
+    resolveMediaUrl(profile?.image) ??
+    resolveMediaUrl(profile?.avatar) ??
+    resolveMediaUrl(profile?.user?.image) ??
+    resolveMediaUrl(profile?.client_user?.image) ??
+    resolveMediaUrl(profile?.onboard_client?.image);
+
   return (
     <Page nativeID="tab-panel-account">
       <PageHeading
@@ -64,6 +72,7 @@ export default function AccountScreen() {
       />
       <Card className="items-center gap-3 rounded-2xl p-6 shadow-none">
         <Avatar alt={displayName} className="size-16">
+          {avatarUri ? <AvatarImage source={{ uri: avatarUri }} /> : null}
           <AvatarFallback className="bg-primary/10">
             <Text className="text-2xl font-bold text-primary">{initials}</Text>
           </AvatarFallback>
