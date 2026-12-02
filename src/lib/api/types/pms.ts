@@ -220,3 +220,42 @@ export interface SprintTaskActivityPage {
   previous: string | null;
   results: SprintTaskActivity[];
 }
+
+export type SprintDependencyStatus = "active" | "resolved";
+
+export interface SprintTaskDependency {
+  id: number;
+  task: SprintTask;
+  depend_on_task: SprintTask;
+  reason: string;
+  status: SprintDependencyStatus;
+}
+
+export interface SprintTaskDependencyInput {
+  task: number;
+  depend_on_task: number;
+  reason: string;
+  status: SprintDependencyStatus;
+}
+
+export interface AttachmentItem {
+  id: number;
+  index: number;
+  unit_label: number | null;
+  url: string | null;
+  file: string | null;
+  label: string | null;
+  original_name: string | null;
+  file_size: number | null;
+}
+
+export interface SubtaskListTask {
+  id: number;
+  title: string;
+  status: number;
+  status_name: string;
+  status_color: string;
+  priority: TaskPriority;
+  due_date: string | null;
+  assignees: SprintTaskUser[];
+}

@@ -7,6 +7,7 @@ import {
   Clock3,
   Layers,
 } from "lucide-react-native";
+import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
 import { PageHeading } from "@/components/layout/page";
@@ -18,7 +19,15 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
-import type { MyTask } from "@/lib/api/types";
+import type { MyTask, TaskPriority } from "@/lib/api/types";
+
+const PRIORITIES: { value: "all" | TaskPriority; label: string }[] = [
+  { value: "all", label: "All priorities" },
+  { value: "urgent", label: "Urgent" },
+  { value: "high", label: "High" },
+  { value: "normal", label: "Normal" },
+  { value: "low", label: "Low" },
+];
 
 function isCompletedTask(task: MyTask): boolean {
   const status = (task.status_name ?? "").toLowerCase();
@@ -48,12 +57,19 @@ export default function MyWorkScreen() {
       ? params.filter
       : "all";
 
+  const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>(
+    "all",
+  );
+
   const query = useMyTasks();
   const allTasks = query.data?.pages.flatMap((p) => p.results) ?? [];
 
   const filtered = allTasks.filter((task) => {
-    if (filter === "completed") return isCompletedTask(task);
-    if (filter === "active") return !isCompletedTask(task);
+    if (filter === "completed" && !isCompletedTask(task)) return false;
+    if (filter === "active" && isCompletedTask(task)) return false;
+    if (priorityFilter !== "all" && task.priority !== priorityFilter) {
+      return false;
+    }
     return true;
   });
 
@@ -91,6 +107,27 @@ export default function MyWorkScreen() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2"
+        >
+          {PRIORITIES.map((item) => {
+            const active = priorityFilter === item.value;
+            return (
+              <Button
+                key={item.value}
+                variant={active ? "navy" : "outline"}
+                size="sm"
+                className="h-8 rounded-full px-3 sm:h-8"
+                onPress={() => setPriorityFilter(item.value)}
+              >
+                <Text className="text-xs">{item.label}</Text>
+              </Button>
+            );
+          })}
+        </ScrollView>
 
         {query.isError ? (
           <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">

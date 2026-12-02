@@ -10,14 +10,21 @@ import {
   createSprintTask,
   createSprintTaskChecklistItem,
   createSprintTaskComment,
+  deleteSprintTaskAttachments,
+  deleteSprintTaskComment,
+  deleteSprintTaskDependency,
   fetchMyTasksPage,
   fetchSprintTaskActivities,
+  fetchSprintTaskAttachments,
   fetchSprintTaskChecklist,
   fetchSprintTaskComments,
+  fetchSprintTaskDependencies,
   fetchSprintTaskTimeEntries,
+  fetchSubtaskListView,
   trackSprintTaskTime,
   updateSprintTask,
   updateSprintTaskChecklistItem,
+  updateSprintTaskDependency,
 } from "@/lib/api/tasks";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -216,5 +223,66 @@ describe("Phase 2 PMS APIs (My Tasks, Milestones, Sprints, Task Detail)", () => 
       fetchMyTasksPage(0, 20, client, controller.signal),
     ).rejects.toMatchObject({ kind: "cancelled" } satisfies Partial<ApiError>);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  test("handles subtasks, dependencies, attachments, and comment deletion", async () => {
+    const fetcher = jest.fn<ApiFetch>(async (url, init) => {
+      const s = String(url);
+      if (s.endsWith("/subtask-list-view/")) {
+        return jsonResponse([{ id: 77, title: "Sub 1", status_name: "Todo", priority: "normal", assignees: [] }]);
+      }
+      if (s.endsWith("/dependencies/") && init?.method === "GET") {
+        return jsonResponse([{ id: 88, reason: "API wait", status: "active", depend_on_task: { id: 9, title: "Backend" } }]);
+      }
+      if (s.endsWith("/dependencies/88/") && init?.method === "PATCH") {
+        return jsonResponse({ id: 88, reason: "API wait", status: "resolved", depend_on_task: { id: 9, title: "Backend" } });
+      }
+      if (s.endsWith("/dependencies/88/") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (s.endsWith("/attachments/") && init?.method === "GET") {
+        return jsonResponse([{ id: 66, original_name: "spec.pdf", file: "/media/spec.pdf" }]);
+      }
+      if (s.endsWith("/attachments/bulk/") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (s.endsWith("/comments/11/") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected URL: ${s}`);
+    });
+
+    const client = createApiClient({
+      baseUrl: "https://api.example.test",
+      fetch: fetcher,
+    });
+
+    const subs = await fetchSubtaskListView(TASK_SCOPE, client);
+    expect(subs[0].title).toBe("Sub 1");
+
+    const deps = await fetchSprintTaskDependencies(TASK_SCOPE, client);
+    expect(deps[0].status).toBe("active");
+
+    const resolved = await updateSprintTaskDependency(
+      { ...TASK_SCOPE, dependencyId: 88 },
+      { status: "resolved" },
+      client,
+    );
+    expect(resolved.status).toBe("resolved");
+
+    await expect(
+      deleteSprintTaskDependency({ ...TASK_SCOPE, dependencyId: 88 }, client),
+    ).resolves.toBeUndefined();
+
+    const atts = await fetchSprintTaskAttachments(TASK_SCOPE, client);
+    expect(atts[0].original_name).toBe("spec.pdf");
+
+    await expect(
+      deleteSprintTaskAttachments(TASK_SCOPE, [66], client),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      deleteSprintTaskComment({ ...TASK_SCOPE, commentId: 11 }, client),
+    ).resolves.toBeUndefined();
   });
 });

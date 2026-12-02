@@ -2,6 +2,7 @@ import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { HR_PAGE_SIZE, type ApiRequestClient } from "./pagination";
 import type {
+  AttachmentItem,
   MyTaskPage,
   SprintChecklistItem,
   SprintChecklistItemInput,
@@ -11,7 +12,10 @@ import type {
   SprintTaskComment,
   SprintTaskCommentInput,
   SprintTaskCommentPage,
+  SprintTaskDependency,
+  SprintTaskDependencyInput,
   SprintTaskInput,
+  SubtaskListTask,
   TrackTimeEntry,
   TrackTimeInput,
 } from "./types";
@@ -128,6 +132,62 @@ export const TASK_OPERATIONS = {
     method: "GET",
     path: `${TASK_BASE}/{taskId}/activity/`,
     parameters: TASK_ITEM_PATH_PARAMS,
+  },
+  subtaskListView: {
+    method: "GET",
+    path: `${TASK_BASE}/{taskId}/subtask-list-view/`,
+    parameters: TASK_ITEM_PATH_PARAMS,
+  },
+  dependenciesList: {
+    method: "GET",
+    path: `${TASK_BASE}/{taskId}/dependencies/`,
+    parameters: TASK_ITEM_PATH_PARAMS,
+  },
+  dependenciesCreate: {
+    method: "POST",
+    path: `${TASK_BASE}/{taskId}/dependencies/`,
+    parameters: [
+      ...TASK_ITEM_PATH_PARAMS,
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  dependenciesUpdate: {
+    method: "PATCH",
+    path: `${TASK_BASE}/{taskId}/dependencies/{dependencyId}/`,
+    parameters: [
+      ...TASK_ITEM_PATH_PARAMS,
+      { name: "dependencyId", in: "path", required: true },
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  dependenciesDelete: {
+    method: "DELETE",
+    path: `${TASK_BASE}/{taskId}/dependencies/{dependencyId}/`,
+    parameters: [
+      ...TASK_ITEM_PATH_PARAMS,
+      { name: "dependencyId", in: "path", required: true },
+    ],
+  },
+  attachmentsList: {
+    method: "GET",
+    path: `${TASK_BASE}/{taskId}/attachments/`,
+    parameters: TASK_ITEM_PATH_PARAMS,
+  },
+  attachmentsBulkDelete: {
+    method: "DELETE",
+    path: `${TASK_BASE}/{taskId}/attachments/bulk/`,
+    parameters: [
+      ...TASK_ITEM_PATH_PARAMS,
+      { name: "data", in: "body", required: true },
+    ],
+  },
+  commentDelete: {
+    method: "DELETE",
+    path: `${TASK_BASE}/{taskId}/comments/{commentId}/`,
+    parameters: [
+      ...TASK_ITEM_PATH_PARAMS,
+      { name: "commentId", in: "path", required: true },
+    ],
   },
 } as const satisfies Record<string, ApiOperation>;
 
@@ -360,4 +420,103 @@ export async function fetchSprintTaskActivities(
   return Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskActivity[] }
     : (res as SprintTaskActivityPage);
+}
+
+export async function fetchSubtaskListView(
+  scope: TaskScope & { taskId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SubtaskListTask[]> {
+  const res = await client.request(TASK_OPERATIONS.subtaskListView, {
+    path: scope,
+    signal,
+  });
+  return Array.isArray(res) ? (res as SubtaskListTask[]) : [];
+}
+
+export async function fetchSprintTaskDependencies(
+  scope: TaskScope & { taskId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskDependency[]> {
+  const res = await client.request(TASK_OPERATIONS.dependenciesList, {
+    path: scope,
+    signal,
+  });
+  return Array.isArray(res) ? (res as SprintTaskDependency[]) : [];
+}
+
+export async function createSprintTaskDependency(
+  scope: TaskScope & { taskId: number },
+  input: SprintTaskDependencyInput,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskDependency> {
+  const res = await client.request(TASK_OPERATIONS.dependenciesCreate, {
+    path: scope,
+    body: input,
+    signal,
+  });
+  return res as SprintTaskDependency;
+}
+
+export async function updateSprintTaskDependency(
+  scope: TaskScope & { taskId: number; dependencyId: number },
+  input: Partial<SprintTaskDependencyInput>,
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<SprintTaskDependency> {
+  const res = await client.request(TASK_OPERATIONS.dependenciesUpdate, {
+    path: scope,
+    body: input,
+    signal,
+  });
+  return res as SprintTaskDependency;
+}
+
+export async function deleteSprintTaskDependency(
+  scope: TaskScope & { taskId: number; dependencyId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(TASK_OPERATIONS.dependenciesDelete, {
+    path: scope,
+    signal,
+  });
+}
+
+export async function fetchSprintTaskAttachments(
+  scope: TaskScope & { taskId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<AttachmentItem[]> {
+  const res = await client.request(TASK_OPERATIONS.attachmentsList, {
+    path: scope,
+    signal,
+  });
+  return Array.isArray(res) ? (res as AttachmentItem[]) : [];
+}
+
+export async function deleteSprintTaskAttachments(
+  scope: TaskScope & { taskId: number },
+  ids: number[],
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(TASK_OPERATIONS.attachmentsBulkDelete, {
+    path: scope,
+    body: { ids },
+    signal,
+  });
+}
+
+export async function deleteSprintTaskComment(
+  scope: TaskScope & { taskId: number; commentId: number },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(TASK_OPERATIONS.commentDelete, {
+    path: scope,
+    signal,
+  });
 }

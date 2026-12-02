@@ -1,17 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as WebBrowser from "expo-web-browser";
 import {
   AlertCircle,
   ArrowLeft,
   Clock3,
+  ExternalLink,
+  GitBranch,
+  Link2,
   MessageSquare,
+  Paperclip,
   Send,
+  Trash2,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,18 +35,26 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
-import { getApiErrorMessage } from "@/lib/api/config";
+import { getApiErrorMessage, resolveMediaUrl } from "@/lib/api/config";
 import {
   useAddChecklistItem,
   useAddTaskComment,
+  useCreateTask,
+  useDeleteDependency,
+  useDeleteTaskAttachment,
+  useDeleteTaskComment,
   useSprintStatuses,
   useTaskActivity,
+  useTaskAttachments,
   useTaskChecklist,
   useTaskComments,
+  useTaskDependencies,
   useTaskDetail,
+  useTaskSubtasks,
   useTaskTimeEntries,
   useToggleChecklistItem,
   useTrackTaskTime,
+  useUpdateDependencyStatus,
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
 import { qk } from "@/lib/api/query-keys";
@@ -67,22 +82,31 @@ export default function TaskDetailScreen() {
   const [tab, setTab] = useState<"overview" | "checklist" | "comments" | "time">(
     "overview",
   );
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [newCheckTitle, setNewCheckTitle] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [minutesInput, setMinutesInput] = useState("30");
 
   const taskQuery = useTaskDetail(scope);
   const statusesQuery = useSprintStatuses(scope);
+  const subtasksQuery = useTaskSubtasks(scope);
+  const dependenciesQuery = useTaskDependencies(scope);
+  const attachmentsQuery = useTaskAttachments(scope);
   const checklistQuery = useTaskChecklist(scope);
   const commentsQuery = useTaskComments(scope);
   const timeQuery = useTaskTimeEntries(scope);
   const activityQuery = useTaskActivity(scope);
 
   const updateStatus = useUpdateTaskStatus(scope);
+  const createSubtask = useCreateTask(scope);
   const toggleChecklist = useToggleChecklistItem(scope);
   const addChecklist = useAddChecklistItem(scope);
   const addComment = useAddTaskComment(scope);
+  const deleteComment = useDeleteTaskComment(scope);
   const trackTime = useTrackTaskTime(scope);
+  const updateDependency = useUpdateDependencyStatus(scope);
+  const deleteDependency = useDeleteDependency(scope);
+  const deleteAttachment = useDeleteTaskAttachment(scope);
 
   useEffect(() => {
     if (!Number.isFinite(scope.taskId) || scope.taskId <= 0) return;
@@ -91,6 +115,15 @@ export default function TaskDetailScreen() {
       getAccessToken: () => useAuthStore.getState().accessToken,
       onMessage: () => {
         void qc.invalidateQueries({ queryKey: qk.tasks.detail(scope.taskId) });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.subtasks(scope.taskId),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.dependencies(scope.taskId),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.attachments(scope.taskId),
+        });
         void qc.invalidateQueries({ queryKey: qk.tasks.comments(scope.taskId) });
         void qc.invalidateQueries({
           queryKey: qk.tasks.checklist(scope.taskId),
@@ -106,10 +139,33 @@ export default function TaskDetailScreen() {
 
   const task = taskQuery.data;
   const statuses = statusesQuery.data ?? [];
+  const subtasks = subtasksQuery.data ?? [];
+  const dependencies = dependenciesQuery.data ?? [];
+  const attachments = attachmentsQuery.data ?? [];
   const checklist = checklistQuery.data ?? [];
   const comments = commentsQuery.data?.results ?? [];
   const timeEntries = timeQuery.data ?? [];
   const activities = activityQuery.data?.results ?? [];
+
+  async function handleAddSubtask() {
+    const trimmed = newSubtaskTitle.trim();
+    if (!trimmed || !task) return;
+    await createSubtask.mutateAsync({
+      title: trimmed,
+      description: "",
+      status: task.status,
+      original_status: task.original_status || task.status,
+      sprint: scope.sprintId,
+      priority: task.priority,
+      start_date: null,
+      due_date: null,
+      position: subtasks.length + 1,
+      parent: scope.taskId,
+      assignees: [],
+    });
+    setNewSubtaskTitle("");
+    void qc.invalidateQueries({ queryKey: qk.tasks.subtasks(scope.taskId) });
+  }
 
   async function handleAddChecklist() {
     const trimmed = newCheckTitle.trim();
@@ -268,22 +324,243 @@ export default function TaskDetailScreen() {
                   <Text className="text-xs">Comments</Text>
                 </TabsTrigger>
                 <TabsTrigger value="time" className="flex-1">
-                  <Text className="text-xs">Time</Text>
+                  <Text className="text-xs">Time & Log</Text>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
 
             {tab === "overview" && task ? (
-              <Card className="rounded-2xl py-0 shadow-none">
-                <CardContent className="gap-3 p-4">
-                  <Text className="text-xs font-semibold text-muted-foreground">
-                    Description
-                  </Text>
-                  <Text className="text-sm leading-6">
-                    {task.description || "No description provided."}
-                  </Text>
-                </CardContent>
-              </Card>
+              <View className="gap-4">
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-2 p-4">
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      Description
+                    </Text>
+                    <Text className="text-sm leading-6">
+                      {task.description || "No description provided."}
+                    </Text>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-3 p-4">
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      Assignees ({task.assignees.length})
+                    </Text>
+                    {task.assignees.length > 0 ? (
+                      <View className="flex-row flex-wrap gap-2">
+                        {task.assignees.map((person) => {
+                          const uri = resolveMediaUrl(person.image);
+                          return (
+                            <Badge
+                              key={person.id}
+                              variant="secondary"
+                              className="gap-1.5 border-0 bg-muted px-2.5 py-1"
+                            >
+                              <Avatar alt={person.name} className="size-5">
+                                {uri ? <AvatarImage source={{ uri }} /> : null}
+                                <AvatarFallback className="bg-primary/15">
+                                  <Text className="text-[9px] font-bold text-primary">
+                                    {person.name.slice(0, 2).toUpperCase()}
+                                  </Text>
+                                </AvatarFallback>
+                              </Avatar>
+                              <Text className="text-xs font-medium">
+                                {person.name}
+                              </Text>
+                            </Badge>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <Text className="text-xs text-muted-foreground">
+                        Unassigned
+                      </Text>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-3 p-4">
+                    <View className="flex-row items-center gap-2">
+                      <Icon as={GitBranch} size={15} className="text-primary" />
+                      <Text className="text-xs font-semibold text-muted-foreground">
+                        Subtasks ({subtasks.length})
+                      </Text>
+                    </View>
+                    <View className="flex-row gap-2">
+                      <Input
+                        value={newSubtaskTitle}
+                        onChangeText={setNewSubtaskTitle}
+                        placeholder="Add subtask..."
+                        className="flex-1"
+                      />
+                      <Button
+                        variant="navy"
+                        disabled={createSubtask.isPending}
+                        onPress={() => void handleAddSubtask()}
+                      >
+                        <Text>Add</Text>
+                      </Button>
+                    </View>
+                    {subtasks.map((sub) => (
+                      <Button
+                        key={sub.id}
+                        variant="ghost"
+                        className="h-auto justify-between rounded-xl border border-border/60 px-3 py-2.5"
+                        onPress={() =>
+                          router.push({
+                            pathname: "/tasks/[taskId]",
+                            params: {
+                              taskId: String(sub.id),
+                              unitId: String(scope.unitId),
+                              projectId: String(scope.projectId),
+                              milestoneId: String(scope.milestoneId),
+                              sprintId: String(scope.sprintId),
+                            },
+                          })
+                        }
+                      >
+                        <Text className="flex-1 text-xs font-medium" numberOfLines={1}>
+                          {sub.title}
+                        </Text>
+                        <Badge variant="secondary" className="border-0 bg-muted">
+                          <Text className="text-[10px]">{sub.status_name}</Text>
+                        </Badge>
+                      </Button>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-2.5 p-4">
+                    <View className="flex-row items-center gap-2">
+                      <Icon as={Link2} size={15} className="text-warning" />
+                      <Text className="text-xs font-semibold text-muted-foreground">
+                        Blocked By ({dependencies.length})
+                      </Text>
+                    </View>
+                    {dependencies.length > 0 ? (
+                      dependencies.map((dep) => (
+                        <View
+                          key={dep.id}
+                          className="flex-row items-center justify-between gap-2 rounded-xl border border-border/60 p-2.5"
+                        >
+                          <View className="flex-1 gap-0.5">
+                            <Text className="text-xs font-semibold" numberOfLines={1}>
+                              {dep.depend_on_task.title}
+                            </Text>
+                            {dep.reason ? (
+                              <Text className="text-[11px] text-muted-foreground">
+                                {dep.reason}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 sm:h-7"
+                            onPress={() =>
+                              updateDependency.mutate({
+                                dependencyId: dep.id,
+                                status:
+                                  dep.status === "active"
+                                    ? "resolved"
+                                    : "active",
+                              })
+                            }
+                          >
+                            <Text className="text-[10px]">
+                              {dep.status === "active" ? "Resolve" : "Resolved"}
+                            </Text>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            onPress={() => deleteDependency.mutate(dep.id)}
+                          >
+                            <Icon
+                              as={Trash2}
+                              size={14}
+                              className="text-destructive"
+                            />
+                          </Button>
+                        </View>
+                      ))
+                    ) : (
+                      <Text className="text-xs text-muted-foreground">
+                        No blocking dependencies.
+                      </Text>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-2.5 p-4">
+                    <View className="flex-row items-center gap-2">
+                      <Icon
+                        as={Paperclip}
+                        size={15}
+                        className="text-muted-foreground"
+                      />
+                      <Text className="text-xs font-semibold text-muted-foreground">
+                        Attachments ({attachments.length})
+                      </Text>
+                    </View>
+                    {attachments.length > 0 ? (
+                      attachments.map((att) => {
+                        const targetUrl =
+                          resolveMediaUrl(att.file) ?? att.url ?? null;
+                        return (
+                          <View
+                            key={att.id}
+                            className="flex-row items-center justify-between gap-2 rounded-xl border border-border/60 p-2.5"
+                          >
+                            <Button
+                              variant="ghost"
+                              className="h-auto flex-1 justify-start gap-2 px-1 py-0"
+                              onPress={() => {
+                                if (targetUrl) {
+                                  void WebBrowser.openBrowserAsync(targetUrl);
+                                }
+                              }}
+                            >
+                              <Icon
+                                as={ExternalLink}
+                                size={14}
+                                className="text-primary"
+                              />
+                              <Text
+                                className="flex-1 text-xs font-medium"
+                                numberOfLines={1}
+                              >
+                                {att.original_name ?? att.label ?? "Attachment"}
+                              </Text>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7"
+                              onPress={() => deleteAttachment.mutate([att.id])}
+                            >
+                              <Icon
+                                as={Trash2}
+                                size={14}
+                                className="text-destructive"
+                              />
+                            </Button>
+                          </View>
+                        );
+                      })
+                    ) : (
+                      <Text className="text-xs text-muted-foreground">
+                        No attachments.
+                      </Text>
+                    )}
+                  </CardContent>
+                </Card>
+              </View>
             ) : null}
 
             {tab === "checklist" ? (
@@ -354,15 +631,29 @@ export default function TaskDetailScreen() {
                 {comments.map((c) => (
                   <Card key={c.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-1.5 p-3.5">
-                      <View className="flex-row items-center gap-2">
-                        <Icon
-                          as={MessageSquare}
-                          size={14}
-                          className="text-primary"
-                        />
-                        <Text className="text-xs font-semibold">
-                          {c.author_detail?.name ?? "Member"}
-                        </Text>
+                      <View className="flex-row items-center justify-between gap-2">
+                        <View className="flex-row items-center gap-2">
+                          <Icon
+                            as={MessageSquare}
+                            size={14}
+                            className="text-primary"
+                          />
+                          <Text className="text-xs font-semibold">
+                            {c.author_detail?.name ?? "Member"}
+                          </Text>
+                        </View>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          onPress={() => deleteComment.mutate(c.id)}
+                        >
+                          <Icon
+                            as={Trash2}
+                            size={13}
+                            className="text-muted-foreground"
+                          />
+                        </Button>
                       </View>
                       <Text className="text-sm">{c.body ?? "(Attachment)"}</Text>
                     </CardContent>
@@ -411,11 +702,25 @@ export default function TaskDetailScreen() {
                   </Card>
                 ))}
 
-                {activities.length > 0 ? (
-                  <Text className="pt-2 text-xs font-semibold text-muted-foreground">
-                    Recent Activity ({activities.length})
-                  </Text>
-                ) : null}
+                <Text className="pt-2 text-xs font-semibold text-muted-foreground">
+                  Activity Log ({activities.length})
+                </Text>
+                {activities.map((act) => (
+                  <Card key={act.id} className="rounded-xl py-0 shadow-none">
+                    <CardContent className="gap-1 p-3">
+                      <Text className="text-xs font-semibold">
+                        {act.actor?.full_name ??
+                          act.actor?.name ??
+                          act.user?.full_name ??
+                          act.user?.name ??
+                          "Activity"}
+                      </Text>
+                      <Text className="text-xs text-muted-foreground">
+                        {act.description ?? act.message ?? act.action ?? "Updated"}
+                      </Text>
+                    </CardContent>
+                  </Card>
+                ))}
               </View>
             ) : null}
           </ScrollView>
