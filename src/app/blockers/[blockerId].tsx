@@ -17,6 +17,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { ApiFeedback } from "@/components/ui/api-feedback";
+import { BlockerActions } from "@/features/blockers/blocker-actions";
 import { resolveBlockerName } from "@/lib/api/blockers";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
@@ -91,6 +93,10 @@ export default function BlockerDetailScreen() {
               />
             }
           >
+            <ApiFeedback
+              error={actionMutation.error ?? deleteMutation.error}
+              loading={detailQuery.isLoading}
+            />
             {detailQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -113,6 +119,7 @@ export default function BlockerDetailScreen() {
 
             {blocker ? (
               <>
+                <BlockerActions unitId={unitId} blocker={blocker} />
                 <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                   <CardContent className="gap-3 p-4">
                     <View className="flex-row items-center justify-between gap-2">
@@ -152,8 +159,8 @@ export default function BlockerDetailScreen() {
                       {blocker.needed || "Not specified."}
                     </Text>
                     <Text className="pt-2 text-xs text-muted-foreground">
-                      Owner: {resolveBlockerName(blocker.owner) || "Unassigned"} ·
-                      Reporter: {resolveBlockerName(blocker.reporter) || "—"}
+                      Owner: {resolveBlockerName(blocker.owner) || "Unassigned"}{" "}
+                      · Reporter: {resolveBlockerName(blocker.reporter) || "—"}
                     </Text>
                   </CardContent>
                 </Card>
@@ -174,13 +181,18 @@ export default function BlockerDetailScreen() {
                           actionMutation.mutate({
                             kind: "resolve",
                             body: {
-                              resolution_note:
+                              confirm: true,
+                              note:
                                 resolutionNote.trim() || "Resolved via mobile",
                             },
                           })
                         }
                       >
-                        <Icon as={CheckCircle2} size={17} className="text-white" />
+                        <Icon
+                          as={CheckCircle2}
+                          size={17}
+                          className="text-white"
+                        />
                         <Text>
                           {actionMutation.isPending
                             ? "Resolving..."

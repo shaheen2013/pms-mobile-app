@@ -43,12 +43,13 @@ export default function AccountScreen() {
   const displayEmail =
     (typeof profile?.email === "string" && profile.email.trim()) || email;
 
-  const initials = displayName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "PM";
+  const initials =
+    displayName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "PM";
 
   const roleLabel =
     typeof profile?.designation === "string" && profile.designation.trim()
@@ -121,6 +122,13 @@ export default function AccountScreen() {
         <Icon as={Building2} size={19} className="text-primary" />
         <Text className="flex-1 text-sm font-semibold">Switch workspace</Text>
         <Icon as={ChevronRight} size={17} className="text-muted-foreground" />
+      </Button>
+      <Button
+        variant="outline"
+        className="h-12 rounded-xl"
+        onPress={() => router.push("/notification-preferences")}
+      >
+        <Text>Notification preferences</Text>
       </Button>
       <View className="flex-row items-center gap-2 px-1">
         <Icon as={ShieldCheck} size={16} className="text-success" />

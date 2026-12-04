@@ -24,6 +24,8 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Text } from "@/components/ui/text";
+import { ApiFeedback } from "@/components/ui/api-feedback";
+import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useCreateTask,
@@ -46,7 +48,9 @@ export default function MilestoneSprintsScreen() {
 
   const sprintsQuery = useMilestoneSprints(unitId, projectId, milestoneId);
   const sprints = sprintsQuery.data ?? [];
-  const [selectedSprintId, setSelectedSprintId] = useState<number | undefined>();
+  const [selectedSprintId, setSelectedSprintId] = useState<
+    number | undefined
+  >();
 
   const activeSprint =
     sprints.find((s) => s.id === selectedSprintId) ??
@@ -67,6 +71,7 @@ export default function MilestoneSprintsScreen() {
     activeSprint ? scope : { unitId, projectId, milestoneId },
   );
   const createTaskMutation = useCreateTask(scope);
+  const permissions = useTaskPermissions(unitId, projectId);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -131,7 +136,7 @@ export default function MilestoneSprintsScreen() {
               {sprints.length} sprints
             </Text>
           </View>
-          {activeSprint ? (
+          {activeSprint && permissions.canAdd ? (
             <Button
               variant="ghost"
               size="icon"
@@ -150,7 +155,9 @@ export default function MilestoneSprintsScreen() {
             contentContainerClassName="gap-4 px-5 pb-10 pt-5"
             refreshControl={
               <RefreshControl
-                refreshing={sprintsQuery.isRefetching || tasksQuery.isRefetching}
+                refreshing={
+                  sprintsQuery.isRefetching || tasksQuery.isRefetching
+                }
                 onRefresh={() => {
                   void sprintsQuery.refetch();
                   void tasksQuery.refetch();
@@ -158,6 +165,12 @@ export default function MilestoneSprintsScreen() {
               />
             }
           >
+            <ApiFeedback
+              error={
+                tasksQuery.error ?? statusesQuery.error ?? permissions.error
+              }
+              loading={tasksQuery.isLoading}
+            />
             {sprintsQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -220,15 +233,13 @@ export default function MilestoneSprintsScreen() {
                           </Text>
                         </Badge>
                       </View>
-                      <Text
-                        className="text-sm font-semibold"
-                        numberOfLines={1}
-                      >
+                      <Text className="text-sm font-semibold" numberOfLines={1}>
                         {sprint.name}
                       </Text>
                       <Progress value={pct} />
                       <Text className="text-[11px] text-muted-foreground">
-                        {sprint.complete_task_count}/{sprint.total_task_count} tasks
+                        {sprint.complete_task_count}/{sprint.total_task_count}{" "}
+                        tasks
                       </Text>
                     </Button>
                   </Card>

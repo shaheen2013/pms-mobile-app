@@ -8,7 +8,12 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { PortalHost } from "@rn-primitives/portal";
-import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import * as Network from "expo-network";
+import {
+  focusManager,
+  onlineManager,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -19,6 +24,7 @@ import { queryClient } from "@/lib/api/query-client";
 import { applyDefaultAppearance } from "@/lib/appearance";
 import { NAV_THEME } from "@/lib/theme";
 import { useAuthStore } from "@/store/use-auth-store";
+import { useLiveConnections } from "@/lib/ws/live-connections";
 import { useThemeStore } from "@/store/use-theme-store";
 
 applyDefaultAppearance();
@@ -45,6 +51,27 @@ export default function RootLayout() {
     return () => subscription.remove();
   }, []);
 
+  useEffect(() => {
+    onlineManager.setEventListener((setOnline) => {
+      let active = true;
+      const update = (state: Network.NetworkState) => {
+        if (active)
+          setOnline(
+            state.isConnected !== false && state.isInternetReachable !== false,
+          );
+      };
+      void Network.getNetworkStateAsync()
+        .then(update)
+        .catch(() => {});
+      const subscription = Network.addNetworkStateListener(update);
+      return () => {
+        active = false;
+        subscription.remove();
+      };
+    });
+    return () => onlineManager.setEventListener(() => () => {});
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <RootNavigator />
@@ -55,6 +82,7 @@ export default function RootLayout() {
 const SESSION_EXPIRY_CHECK_MS = 60_000;
 
 function RootNavigator() {
+  useLiveConnections();
   const colorScheme = useAppColorScheme();
   const signedIn = useAuthStore((s) => s.signedIn);
   const checkSessionExpiry = useAuthStore((s) => s.checkSessionExpiry);
@@ -84,6 +112,11 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="notification-preferences" />
+          <Stack.Screen name="channels/[channelId]" />
+          <Stack.Screen name="slack/index" />
+          <Stack.Screen name="slack/[conversationId]" />
           <Stack.Screen name="projects/index" />
           <Stack.Screen name="projects/[projectId]" />
           <Stack.Screen name="milestones/[milestoneId]" />

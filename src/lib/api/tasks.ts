@@ -1,6 +1,8 @@
 import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { HR_PAGE_SIZE, type ApiRequestClient } from "./pagination";
+import { pageQuery } from "./pages";
+import { appendUpload, type UploadFile } from "./uploads";
 import type {
   AttachmentItem,
   MyTaskPage,
@@ -355,9 +357,11 @@ export async function fetchSprintTaskComments(
   scope: TaskScope & { taskId: number },
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  next: string | null = null,
 ): Promise<SprintTaskCommentPage> {
   const res = await client.request(TASK_OPERATIONS.commentsList, {
     path: scope,
+    query: pageQuery(next),
     signal,
   });
   return Array.isArray(res)
@@ -380,6 +384,7 @@ export async function createSprintTaskComment(
     formData.append("mentioned_ids", String(id));
   });
   formData.append("mention_everyone", String(Boolean(input.mention_everyone)));
+  input.files?.forEach((file) => appendUpload(formData, "attachments", file));
   const res = await client.request(TASK_OPERATIONS.commentsCreate, {
     path: scope,
     body: formData,
@@ -428,14 +433,64 @@ export async function fetchSprintTaskActivities(
   scope: TaskScope & { taskId: number },
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  next: string | null = null,
 ): Promise<SprintTaskActivityPage> {
   const res = await client.request(TASK_OPERATIONS.activityList, {
     path: scope,
+    query: pageQuery(next),
     signal,
   });
   return Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskActivity[] }
     : (res as SprintTaskActivityPage);
+}
+
+export async function uploadTaskAttachments(
+  scope: TaskScope & { taskId: number },
+  files: UploadFile[],
+  client: ApiRequestClient = apiClient,
+): Promise<AttachmentItem[]> {
+  const body = new FormData();
+  files.forEach((file, index) => {
+    body.append(`items[${index}][index]`, String(index));
+    appendUpload(body, `items[${index}][file]`, file);
+    body.append(`items[${index}][label]`, file.name);
+  });
+  return (await client.request(
+    { method: "POST", path: `${TASK_BASE}/{taskId}/attachments/` },
+    { path: scope, body, timeoutMs: 120_000 },
+  )) as AttachmentItem[];
+}
+
+export async function fetchTaskMentionableUsers(
+  scope: TaskScope & { taskId: number },
+  signal?: AbortSignal,
+  client: ApiRequestClient = apiClient,
+) {
+  return (await client.request(
+    { method: "GET", path: `${TASK_BASE}/{taskId}/mentionable-users/` },
+    { path: scope, signal },
+  )) as import("./types").MentionableUser[];
+}
+
+export async function updateTaskComment(
+  scope: TaskScope & { taskId: number; commentId: number },
+  input: SprintTaskCommentInput,
+  client: ApiRequestClient = apiClient,
+): Promise<SprintTaskComment> {
+  const body = new FormData();
+  body.append("body", input.body);
+  if (input.parent_id != null)
+    body.append("parent_id", String(input.parent_id));
+  (input.mentioned_ids ?? []).forEach((id) =>
+    body.append("mentioned_ids", String(id)),
+  );
+  body.append("mention_everyone", String(Boolean(input.mention_everyone)));
+  input.files?.forEach((file) => appendUpload(body, "attachments", file));
+  return (await client.request(
+    { method: "PATCH", path: `${TASK_BASE}/{taskId}/comments/{commentId}/` },
+    { path: scope, body },
+  )) as SprintTaskComment;
 }
 
 export async function fetchSubtaskListView(

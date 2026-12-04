@@ -1,3 +1,4 @@
+import { requestAll } from "./pages";
 import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import type { ApiRequestClient } from "./pagination";
@@ -56,16 +57,7 @@ export async function fetchBusinessUnits(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BusinessUnit[]> {
-  const res = await client.request(UNIT_OPERATIONS.businessUnits, { signal });
-  if (Array.isArray(res)) return res as BusinessUnit[];
-  if (
-    res &&
-    typeof res === "object" &&
-    Array.isArray((res as { results?: unknown }).results)
-  ) {
-    return (res as { results: BusinessUnit[] }).results;
-  }
-  return [];
+  return requestAll<BusinessUnit>(UNIT_OPERATIONS.businessUnits, { signal }, client);
 }
 
 export async function fetchCurrentEmployee(
@@ -81,19 +73,7 @@ export async function fetchBusinessUnitProjects(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BusinessUnitProject[]> {
-  const res = await client.request(UNIT_OPERATIONS.projects, {
-    path: { unitId },
-    signal,
-  });
-  if (Array.isArray(res)) return res as BusinessUnitProject[];
-  if (
-    res &&
-    typeof res === "object" &&
-    Array.isArray((res as { results?: unknown }).results)
-  ) {
-    return (res as { results: BusinessUnitProject[] }).results;
-  }
-  return [];
+  return requestAll<BusinessUnitProject>(UNIT_OPERATIONS.projects, { path: { unitId }, signal }, client);
 }
 
 export async function fetchBusinessUnitDashboard(

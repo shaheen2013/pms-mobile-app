@@ -23,6 +23,7 @@ export type RequestOptions = {
   query?: Record<string, QueryValue>;
   body?: unknown;
   signal?: AbortSignal;
+  timeoutMs?: number;
 };
 
 function parseFieldErrors(details: unknown): DrfFieldErrors | null {
@@ -153,11 +154,13 @@ export function createApiClient({
         }
       }
       const controller = new AbortController();
+      const requestTimeoutMs = options.timeoutMs ?? timeoutMs;
+      if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) throw new ApiError('configuration');
       let timedOut = false;
       const cancel = () => controller.abort();
       options.signal?.addEventListener('abort', cancel, { once: true });
       if (options.signal?.aborted) controller.abort();
-      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, requestTimeoutMs);
       try {
         const response = await fetcher(`${prefix}${path}${query.size ? `?${query}` : ''}`, {
           method: operation.method, headers, body, signal: controller.signal,
@@ -182,19 +185,23 @@ export function createApiClient({
           !operation.skipAuthRefresh &&
           refreshAccessToken
         ) {
+          clearTimeout(timer);
           let nextToken: string | null | undefined;
           try {
             nextToken = await runSingleFlightRefresh();
           } catch {
+            if (options.signal?.aborted) throw new ApiError('cancelled');
             onUnauthorized?.();
             throw new ApiError('http', response.status, result);
           }
+          if (options.signal?.aborted) throw new ApiError('cancelled');
           if (!nextToken) {
             onUnauthorized?.();
             throw new ApiError('http', response.status, result);
           }
           return executeRequest(operation, options, true);
         }
+        if (response.status === 401 && hasRetried && !operation.skipAuthRefresh) onUnauthorized?.();
         if (!response.ok) throw new ApiError('http', response.status, result);
         return result;
       } catch (error) {

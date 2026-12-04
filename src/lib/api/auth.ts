@@ -1,3 +1,4 @@
+import { requestAll } from "./pages";
 import { createApiClient, type ApiFetch, type ApiOperation } from "./client";
 import { getApiBaseUrl } from "./config";
 
@@ -251,16 +252,7 @@ export function createAuthApi(options: AuthApiClientOptions = {}) {
     },
 
     async listBusinessUnits(signal?: AbortSignal): Promise<BusinessUnitApiItem[]> {
-      const res = await client.request(AUTH_OPERATIONS.businessUnits, { signal });
-      if (Array.isArray(res)) return res as BusinessUnitApiItem[];
-      if (
-        res &&
-        typeof res === "object" &&
-        Array.isArray((res as { results?: unknown }).results)
-      ) {
-        return (res as { results: BusinessUnitApiItem[] }).results;
-      }
-      return [];
+      return requestAll<BusinessUnitApiItem>(AUTH_OPERATIONS.businessUnits, { signal }, client);
     },
   };
 }

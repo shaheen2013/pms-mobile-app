@@ -156,7 +156,7 @@ export default function ProjectDetailScreen() {
                           : 0;
                       return (
                         <Card key={item.id} className="rounded-2xl py-0 shadow-none">
-                          <CardContent className="gap-2.5 p-4">
+                          <Button variant="ghost" className="h-auto flex-col items-stretch gap-2.5 p-4" onPress={() => { if (unitId && validProjectId) router.push({ pathname: "/milestones/[milestoneId]", params: { milestoneId: String(item.id), unitId: String(unitId), projectId: String(validProjectId), title: item.name } }); }}>
                             <View className="flex-row items-center justify-between gap-2">
                               <Text
                                 className="flex-1 text-sm font-semibold"
@@ -178,7 +178,7 @@ export default function ProjectDetailScreen() {
                               {item.tasks_done} / {item.tasks_total} tasks · Due{" "}
                               {item.end_date}
                             </Text>
-                          </CardContent>
+                          </Button>
                         </Card>
                       );
                     })

@@ -4,6 +4,7 @@ import type { ApiRequestClient } from "./pagination";
 import type {
   BlockerAction,
   BlockerCounts,
+  BlockerFilters,
   BlockerCreateInput,
   BlockerDetail,
   BlockerListItem,
@@ -68,10 +69,11 @@ export async function fetchBlockers(
   view: BlockerView = "all",
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  filters: BlockerFilters = {},
 ): Promise<BlockerListItem[]> {
   const res = await client.request(BLOCKER_OPERATIONS.list, {
     path: { unitId },
-    query: view !== "all" ? { view } : undefined,
+    query: { ...filters, ...(view !== "all" ? { view } : {}) },
     signal,
   });
   if (Array.isArray(res)) return res as BlockerListItem[];
@@ -89,9 +91,11 @@ export async function fetchBlockerCounts(
   unitId: number,
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  filters: BlockerFilters = {},
 ): Promise<BlockerCounts> {
   const res = await client.request(BLOCKER_OPERATIONS.counts, {
     path: { unitId },
+    query: { ...filters },
     signal,
   });
   return (res ?? {}) as BlockerCounts;

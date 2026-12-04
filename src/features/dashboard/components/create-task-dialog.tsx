@@ -1,22 +1,35 @@
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
-
-import { FieldError } from "@/components/layout/auth-screen";
+import { useWindowDimensions, View } from "react-native";
+import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { useWork } from "@/features/workspace/provider";
+import { TaskFields } from "@/features/tasks/task-fields";
+import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import {
+  useCreateTask,
+  useMilestoneSprints,
+  useProjectMilestones,
+  useSprintStatuses,
+} from "@/lib/api/hooks/use-pms";
+import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
+import type { SprintTaskInput } from "@/lib/api/types";
+import { useAuthStore } from "@/store/use-auth-store";
 
 export function CreateTaskDialog({
   floating = false,
@@ -25,23 +38,7 @@ export function CreateTaskDialog({
   floating?: boolean;
   onCreated?: () => void;
 }) {
-  const { addTask } = useWork();
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function create() {
-    if (!title.trim()) {
-      setError("Give your task a name.");
-      return;
-    }
-    addTask(title);
-    setTitle("");
-    setError(null);
-    setOpen(false);
-    onCreated?.();
-  }
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -50,7 +47,7 @@ export function CreateTaskDialog({
           accessibilityLabel="Create a task"
           className={
             floating
-              ? "absolute bottom-5 right-5 size-14 rounded-full border border-white/30 shadow-lg shadow-primary/25 sm:size-14"
+              ? "absolute bottom-5 right-5 size-14 rounded-full shadow-lg sm:size-14"
               : "h-11 gap-2 rounded-xl"
           }
         >
@@ -59,41 +56,159 @@ export function CreateTaskDialog({
             size={floating ? 27 : 18}
             className="text-primary-foreground"
           />
-          {!floating && <Text>New task</Text>}
+          {!floating ? <Text>New task</Text> : null}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md rounded-2xl sm:max-w-md">
+      <DialogContent className="max-h-[85%] max-w-md rounded-2xl">
         <DialogHeader>
           <DialogTitle>Create a task</DialogTitle>
-          <DialogDescription>
-            A small step toward your next milestone.
-          </DialogDescription>
         </DialogHeader>
-        <View>
-          <Label htmlFor="task-title" className="mb-2 text-sm">
-            Task name
-          </Label>
-          <Input
-            nativeID="task-title"
-            accessibilityLabel="Task name"
-            value={title}
-            onChangeText={(value) => {
-              setTitle(value);
-              setError(null);
+        {open ? (
+          <CreateTaskForm
+            done={() => {
+              setOpen(false);
+              onCreated?.();
             }}
-            placeholder="What needs to get done?"
-            maxLength={120}
-            autoFocus
-            className="h-12 rounded-xl sm:h-12"
-            onSubmitEditing={create}
-            returnKeyType="done"
           />
-          <FieldError message={error} />
-        </View>
-        <Button className="h-11 rounded-xl" onPress={create}>
-          <Text>Create task</Text>
-        </Button>
+        ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CreateTaskForm({ done }: { done: () => void }) {
+  const { height } = useWindowDimensions();
+  const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
+  const projects = useBusinessUnitProjects(unitId);
+  const [projectId, setProjectId] = useState<number>();
+  const project =
+    projects.data?.find((p) => p.id === projectId) ?? projects.data?.[0];
+  const milestones = useProjectMilestones(unitId, project?.id);
+  const [milestoneId, setMilestoneId] = useState<number>();
+  const milestone =
+    milestones.data?.find((m) => m.id === milestoneId) ?? milestones.data?.[0];
+  const sprints = useMilestoneSprints(unitId, project?.id, milestone?.id);
+  const [sprintId, setSprintId] = useState<number>();
+  const sprint =
+    sprints.data?.find((s) => s.id === sprintId) ??
+    sprints.data?.find((s) => s.is_active) ??
+    sprints.data?.[0];
+  const scope = {
+    unitId,
+    projectId: project?.id ?? 0,
+    milestoneId: milestone?.id ?? 0,
+    sprintId: sprint?.id ?? 0,
+  };
+  const statuses = useSprintStatuses(scope);
+  const permissions = useTaskPermissions(unitId, scope.projectId);
+  const create = useCreateTask(scope);
+  const lists = [
+    {
+      label: "Project",
+      rows: projects.data?.map((p) => ({ id: p.id, name: p.title })) ?? [],
+      selected: project?.id,
+      change: (id: number) => {
+        setProjectId(id);
+        setMilestoneId(undefined);
+        setSprintId(undefined);
+      },
+    },
+    {
+      label: "Milestone",
+      rows: milestones.data ?? [],
+      selected: milestone?.id,
+      change: (id: number) => {
+        setMilestoneId(id);
+        setSprintId(undefined);
+      },
+    },
+    {
+      label: "Sprint",
+      rows: sprints.data ?? [],
+      selected: sprint?.id,
+      change: setSprintId,
+    },
+  ];
+  return (
+    <View style={{ maxHeight: height * 0.65 }} className="gap-3">
+      <ApiFeedback
+        error={
+          projects.error ??
+          milestones.error ??
+          sprints.error ??
+          statuses.error ??
+          permissions.error
+        }
+        loading={
+          projects.isLoading || milestones.isLoading || sprints.isLoading
+        }
+      />
+      {lists.map((list) => (
+        <Select
+          key={list.label}
+          value={
+            list.selected
+              ? {
+                  value: String(list.selected),
+                  label:
+                    list.rows.find((r) => r.id === list.selected)?.name ??
+                    list.label,
+                }
+              : undefined
+          }
+          onValueChange={(option) => {
+            if (option) list.change(Number(option.value));
+          }}
+        >
+          <SelectTrigger accessibilityLabel={list.label}>
+            <SelectValue placeholder={`Select ${list.label.toLowerCase()}`} />
+          </SelectTrigger>
+          <SelectContent>
+            {list.rows.map((row) => (
+              <SelectItem
+                key={row.id}
+                value={String(row.id)}
+                label={row.name}
+              />
+            ))}
+          </SelectContent>
+        </Select>
+      ))}
+      {sprint && statuses.data?.[0] && permissions.canAdd ? (
+        <TaskFields
+          key={scope.projectId}
+          unitId={unitId}
+          projectId={scope.projectId}
+          pending={create.isPending}
+          error={create.error}
+          onSave={(input) =>
+            create.mutate(
+              {
+                title: "",
+                description: "",
+                priority: "normal",
+                start_date: null,
+                due_date: null,
+                assignees: [],
+                ...input,
+                status: statuses.data![0].id,
+                original_status: statuses.data![0].id,
+                sprint: scope.sprintId,
+                position: 1,
+              } as SprintTaskInput,
+              { onSuccess: done },
+            )
+          }
+        />
+      ) : (
+        <Text className="text-sm text-muted-foreground">
+          {permissions.isLoading
+            ? "Loading permissions..."
+            : !permissions.canAdd && project
+              ? "Task creation is unavailable for your role."
+              : "Choose a project with a milestone, sprint and task status."}
+        </Text>
+      )}
+    </View>
   );
 }

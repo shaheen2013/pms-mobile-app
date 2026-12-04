@@ -10,17 +10,23 @@ import {
   fetchProjectMilestoneSprints,
   fetchSprintStatuses,
 } from "../milestones";
-import { getNextPageParam } from "../pagination";
+import { requestPage } from "../pages";
+import { TASK_OPERATIONS } from "../tasks";
+import type { MyTask } from "../types";
 import { qk } from "../query-keys";
 import {
   createSprintTask,
+  createSprintTaskDependency,
+  deleteSprintTaskChecklistItem,
+  uploadTaskAttachments,
+  fetchTaskMentionableUsers,
+  updateTaskComment,
   createSprintTaskChecklistItem,
   createSprintTaskComment,
   deleteSprintTask,
   deleteSprintTaskAttachments,
   deleteSprintTaskComment,
   deleteSprintTaskDependency,
-  fetchMyTasksPage,
   fetchSprintTask,
   fetchSprintTaskActivities,
   fetchSprintTaskAttachments,
@@ -52,10 +58,9 @@ function isPositiveId(val: number | undefined): val is number {
 export function useMyTasks(enabled = true) {
   return useInfiniteQuery({
     queryKey: qk.tasks.myTasks(),
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      fetchMyTasksPage(pageParam, undefined, undefined, signal),
-    getNextPageParam: (lastPage) => getNextPageParam(lastPage),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => requestPage<MyTask>(TASK_OPERATIONS.myTasks, { query: { limit: 20 }, signal }, pageParam),
+    getNextPageParam: (lastPage) => lastPage.next ?? undefined,
     enabled,
   });
 }
@@ -141,9 +146,7 @@ export function useSprintTasks(scope: Partial<TaskScope>) {
   });
 }
 
-export function useTaskDetail(
-  scope: Partial<TaskScope> & { taskId?: number },
-) {
+export function useTaskDetail(scope: Partial<TaskScope> & { taskId?: number }) {
   const ready =
     isPositiveId(scope.unitId) &&
     isPositiveId(scope.projectId) &&
@@ -154,7 +157,11 @@ export function useTaskDetail(
   return useQuery({
     queryKey: qk.tasks.detail(scope.taskId ?? 0),
     queryFn: ({ signal }) =>
-      fetchSprintTask(scope as TaskScope & { taskId: number }, undefined, signal),
+      fetchSprintTask(
+        scope as TaskScope & { taskId: number },
+        undefined,
+        signal,
+      ),
     enabled: ready,
   });
 }
@@ -191,14 +198,17 @@ export function useTaskComments(
     isPositiveId(scope.sprintId) &&
     isPositiveId(scope.taskId);
 
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: null as string | null,
     queryKey: qk.tasks.comments(scope.taskId ?? 0),
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, pageParam }) =>
       fetchSprintTaskComments(
         scope as TaskScope & { taskId: number },
         undefined,
         signal,
+        pageParam,
       ),
+    getNextPageParam: (page) => page.next ?? undefined,
     enabled: ready,
   });
 }
@@ -235,14 +245,17 @@ export function useTaskActivity(
     isPositiveId(scope.sprintId) &&
     isPositiveId(scope.taskId);
 
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: null as string | null,
     queryKey: qk.tasks.activity(scope.taskId ?? 0),
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, pageParam }) =>
       fetchSprintTaskActivities(
         scope as TaskScope & { taskId: number },
         undefined,
         signal,
+        pageParam,
       ),
+    getNextPageParam: (page) => page.next ?? undefined,
     enabled: ready,
   });
 }
@@ -253,6 +266,19 @@ export function useUpdateTaskStatus(scope: TaskScope & { taskId: number }) {
     mutationFn: (statusId: number) => updateSprintTaskStatus(scope, statusId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(
+          scope.unitId,
+          scope.projectId,
+          scope.milestoneId,
+        ),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
+      });
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
@@ -268,6 +294,19 @@ export function useUpdateTask(scope: TaskScope & { taskId: number }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
       void qc.invalidateQueries({
+        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(
+          scope.unitId,
+          scope.projectId,
+          scope.milestoneId,
+        ),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
     },
@@ -280,6 +319,19 @@ export function useDeleteTask(scope: TaskScope & { taskId: number }) {
     mutationFn: () => deleteSprintTask(scope),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(
+          scope.unitId,
+          scope.projectId,
+          scope.milestoneId,
+        ),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
+      });
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
@@ -294,6 +346,19 @@ export function useCreateTask(scope: TaskScope) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
       void qc.invalidateQueries({
+        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(
+          scope.unitId,
+          scope.projectId,
+          scope.milestoneId,
+        ),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
+      });
+      void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
     },
@@ -303,8 +368,13 @@ export function useCreateTask(scope: TaskScope) {
 export function useToggleChecklistItem(scope: TaskScope & { taskId: number }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ itemId, is_checked }: { itemId: number; is_checked: boolean }) =>
-      updateSprintTaskChecklistItem({ ...scope, itemId }, { is_checked }),
+    mutationFn: ({
+      itemId,
+      is_checked,
+    }: {
+      itemId: number;
+      is_checked: boolean;
+    }) => updateSprintTaskChecklistItem({ ...scope, itemId }, { is_checked }),
     onSuccess: () => {
       void qc.invalidateQueries({
         queryKey: qk.tasks.checklist(scope.taskId),
@@ -477,6 +547,69 @@ export function useDeleteTaskComment(scope: TaskScope & { taskId: number }) {
       void qc.invalidateQueries({
         queryKey: qk.tasks.comments(scope.taskId),
       });
+    },
+  });
+}
+
+export function useTaskMentionableUsers(scope: TaskScope & { taskId: number }) {
+  return useQuery({
+    queryKey: ["tasks", "mentionable", scope.taskId],
+    queryFn: ({ signal }) => fetchTaskMentionableUsers(scope, signal),
+    enabled: scope.taskId > 0,
+  });
+}
+export function useExtraTaskAction(scope: TaskScope & { taskId: number }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      action:
+        | { kind: "dependency"; taskId: number; reason: string }
+        | { kind: "upload"; files: import("../uploads").UploadFile[] }
+        | { kind: "delete-checklist"; itemId: number }
+        | { kind: "edit-checklist"; itemId: number; title: string }
+        | {
+            kind: "edit-comment";
+            commentId: number;
+            input: SprintTaskCommentInput;
+          }
+        | { kind: "delete-time"; entryId: number },
+    ) => {
+      switch (action.kind) {
+        case "dependency":
+          return await createSprintTaskDependency(scope, {
+            task: scope.taskId,
+            depend_on_task: action.taskId,
+            reason: action.reason,
+            status: "active",
+          });
+        case "upload":
+          return await uploadTaskAttachments(scope, action.files);
+        case "delete-checklist":
+          return await deleteSprintTaskChecklistItem({
+            ...scope,
+            itemId: action.itemId,
+          });
+        case "edit-checklist":
+          return await updateSprintTaskChecklistItem(
+            { ...scope, itemId: action.itemId },
+            { title: action.title },
+          );
+        case "edit-comment":
+          return await updateTaskComment(
+            { ...scope, commentId: action.commentId },
+            action.input,
+          );
+        case "delete-time":
+          return await import("../tasks").then((api) =>
+            api.deleteSprintTaskTimeEntry({
+              ...scope,
+              entryId: action.entryId,
+            }),
+          );
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.tasks.all });
     },
   });
 }

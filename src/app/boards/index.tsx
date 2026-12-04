@@ -1,3 +1,4 @@
+import { ApiFeedback } from "@/components/ui/api-feedback";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -26,6 +27,10 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import {
+  canManageBoard,
+  DEFAULT_BOARD_COLUMNS,
+} from "@/features/boards/permissions";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBoards,
@@ -40,7 +45,9 @@ export default function BoardsListScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
-    Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
+    Number.isFinite(parsedUnitId) && parsedUnitId > 0
+      ? parsedUnitId
+      : undefined;
 
   const boardsQuery = useBoards(unitId);
   const statsQuery = useBoardsOverviewStats(unitId);
@@ -50,6 +57,7 @@ export default function BoardsListScreen() {
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"all" | BoardVisibility>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [createVisibility, setCreateVisibility] = useState<BoardVisibility>("private");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -76,7 +84,9 @@ export default function BoardsListScreen() {
       await createBoardMutation.mutateAsync({
         name: trimmed,
         description: description.trim(),
-        visibility: "sbu",
+        visibility: createVisibility,
+        members: [],
+        columns: DEFAULT_BOARD_COLUMNS,
       });
       setName("");
       setDescription("");
@@ -201,6 +211,7 @@ export default function BoardsListScreen() {
               </TabsList>
             </Tabs>
 
+            <ApiFeedback error={deleteBoardMutation.error ?? statsQuery.error} />
             {boardsQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -257,6 +268,7 @@ export default function BoardsListScreen() {
                     size="icon"
                     className="size-8"
                     accessibilityLabel="Delete board"
+                    disabled={!canManageBoard(board.my_role)}
                     onPress={() => deleteBoardMutation.mutate(board.id)}
                   >
                     <Icon as={Trash2} size={15} className="text-destructive" />
@@ -270,7 +282,9 @@ export default function BoardsListScreen() {
               </Card>
             ))}
 
-            {!boardsQuery.isLoading && !boardsQuery.isError && boards.length === 0 ? (
+            {!boardsQuery.isLoading &&
+            !boardsQuery.isError &&
+            boards.length === 0 ? (
               <Card className="rounded-2xl py-0 shadow-none">
                 <CardContent className="items-center p-6">
                   <Text className="text-sm text-muted-foreground">
@@ -299,6 +313,7 @@ export default function BoardsListScreen() {
               onChangeText={setDescription}
               placeholder="Description (optional)"
             />
+            <View className="flex-row gap-2">{(["private", "sbu"] as const).map((value) => <Button key={value} variant={createVisibility === value ? "secondary" : "outline"} onPress={() => setCreateVisibility(value)}><Text>{value === "private" ? "Private" : "Public within SBU"}</Text></Button>)}</View>
             {formError ? (
               <Text className="text-xs text-destructive">{formError}</Text>
             ) : null}

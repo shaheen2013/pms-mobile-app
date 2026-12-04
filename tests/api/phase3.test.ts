@@ -45,7 +45,10 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
         });
       }
       if (s.endsWith("/sbu-boards/") && init?.method === "POST") {
-        return jsonResponse({ id: 11, name: "QA Board", visibility: "sbu" }, 201);
+        return jsonResponse(
+          { id: 11, name: "QA Board", visibility: "sbu" },
+          201,
+        );
       }
       if (s.includes("/columns/") && !s.includes("/tasks/")) {
         return jsonResponse({
@@ -104,10 +107,19 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
     );
     expect(newCard.id).toBe(51);
 
-    const moved = await updateBoardTask(1, 10, 100, 50, { column: 101 }, client);
+    const moved = await updateBoardTask(
+      1,
+      10,
+      100,
+      50,
+      { column: 101 },
+      client,
+    );
     expect(moved.column).toBe(101);
 
-    await expect(deleteBoardTask(1, 10, 100, 51, client)).resolves.toBeUndefined();
+    await expect(
+      deleteBoardTask(1, 10, 100, 51, client),
+    ).resolves.toBeUndefined();
   });
 
   test("blockers list, counts, create, detail, and resolve/reopen actions", async () => {
@@ -131,6 +143,7 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
         });
       }
       if (s.endsWith("/blockers/7/resolve/") && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({ confirm: true, note: "Done" });
         return jsonResponse({ id: 7, title: "DB access", status: "resolved" });
       }
       throw new Error(`Unexpected URL: ${s}`);
@@ -164,7 +177,7 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
     const resolved = await runBlockerAction(
       1,
       7,
-      { kind: "resolve", body: { resolution_note: "Done" } },
+      { kind: "resolve", body: { confirm: true, note: "Done" } },
       client,
     );
     expect(resolved.status).toBe("resolved");
@@ -189,10 +202,16 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
     const fetcher = jest.fn<ApiFetch>(async (url, init) => {
       const s = String(url);
       if (s.endsWith("/overview/stats/")) {
-        return jsonResponse({ total_boards: 3, total_tasks: 25, overdue_tasks: 2 });
+        return jsonResponse({
+          total_boards: 3,
+          total_tasks: 25,
+          overdue_tasks: 2,
+        });
       }
       if (s.endsWith("/sbu-boards/10/members/")) {
-        return jsonResponse([{ id: 1, role: "owner", user: { full_name: "Solyman" } }]);
+        return jsonResponse([
+          { id: 1, role: "owner", user: { full_name: "Solyman" } },
+        ]);
       }
       if (s.endsWith("/10/columns/") && init?.method === "POST") {
         return jsonResponse({ id: 200, name: "Review", color: "#0058CC" }, 201);
@@ -232,7 +251,9 @@ describe("Phase 3 SBU Boards & Blockers APIs", () => {
     );
     expect(col.id).toBe(200);
 
-    await expect(deleteBoardColumn(1, 10, 200, client)).resolves.toBeUndefined();
+    await expect(
+      deleteBoardColumn(1, 10, 200, client),
+    ).resolves.toBeUndefined();
 
     const comment = await createBoardTaskComment(
       1,

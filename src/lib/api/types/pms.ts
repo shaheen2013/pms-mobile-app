@@ -1,4 +1,5 @@
 import type { PaginatedResponse } from "./common";
+import type { UploadFile } from "../uploads";
 
 export type TaskPriority = "urgent" | "high" | "normal" | "low";
 
@@ -131,7 +132,7 @@ export interface SprintStatus {
   label: string | null;
   position: number;
   color: string;
-  category: "not_started" | "in_progress" | "done" | "closed";
+  category: 0 | 1 | 2 | 3;
   category_label: string;
   tasks: SprintTask[];
 }
@@ -190,6 +191,7 @@ export interface SprintTaskComment {
   reply_count: number;
   replies?: SprintTaskComment[];
   created_at?: string;
+  comment_attachments?: { id: number; file: string }[];
 }
 
 export interface SprintTaskCommentPage {
@@ -203,6 +205,7 @@ export interface SprintTaskCommentInput {
   parent_id?: number | null;
   mentioned_ids?: number[];
   mention_everyone?: boolean;
+  files?: UploadFile[];
 }
 
 export interface SprintTaskActivity {

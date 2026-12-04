@@ -32,6 +32,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { ApiFeedback } from "@/components/ui/api-feedback";
+import { BoardSettings } from "@/features/boards/board-settings";
+import {
+  canEditBoardTasks,
+  canManageBoard,
+  doneRuleProblem,
+} from "@/features/boards/permissions";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBoardColumns,
@@ -47,9 +54,12 @@ import {
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function BoardKanbanScreen() {
-  const { boardId } = useLocalSearchParams<{ boardId?: string }>();
+  const { boardId, unitId: routeUnitId } = useLocalSearchParams<{
+    boardId?: string;
+    unitId?: string;
+  }>();
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
-  const unitId = Number(selectedWorkspace.id);
+  const unitId = Number(routeUnitId ?? selectedWorkspace.id);
   const validBoardId = Number(boardId);
 
   const boardQuery = useBoardDetail(unitId, validBoardId);
@@ -66,13 +76,18 @@ export default function BoardKanbanScreen() {
   const columns = columnsQuery.data ?? boardQuery.data?.columns ?? [];
   const tasks = tasksQuery.data ?? [];
   const members = membersQuery.data ?? [];
+  const canEdit = canEditBoardTasks(boardQuery.data?.my_role);
+  const canManage = canManageBoard(boardQuery.data?.my_role);
+  const [actionError, setActionError] = useState<unknown>();
 
-  const [selectedColumnId, setSelectedColumnId] = useState<number | undefined>();
+  const [selectedColumnId, setSelectedColumnId] = useState<
+    number | undefined
+  >();
   const activeColumn =
     columns.find((c) => c.id === selectedColumnId) ?? columns[0];
 
   const columnTasks = activeColumn
-    ? tasks.filter((t) => t.column === activeColumn.id)
+    ? tasks.filter((t) => t.column === activeColumn.id && !t.parent)
     : [];
 
   const [addOpen, setAddOpen] = useState(false);
@@ -90,6 +105,7 @@ export default function BoardKanbanScreen() {
       return;
     }
     if (!activeColumn) return;
+    if (activeColumn.category === 2) { setTaskError("Create the task in an active column, then assign someone and log time before moving it to Done."); return; }
     setTaskError(null);
     try {
       await createTaskMutation.mutateAsync({
@@ -164,7 +180,15 @@ export default function BoardKanbanScreen() {
               ) : null}
             </View>
           </View>
+          {boardQuery.data && canManage ? (
+            <BoardSettings
+              unitId={unitId}
+              board={boardQuery.data}
+              columns={columns}
+            />
+          ) : null}
           <Button
+            disabled={!canManage}
             variant="ghost"
             size="icon"
             className="size-10 rounded-full bg-white/15"
@@ -173,7 +197,7 @@ export default function BoardKanbanScreen() {
           >
             <Icon as={Columns3} size={18} className="text-white" />
           </Button>
-          {activeColumn ? (
+          {activeColumn && canEdit ? (
             <Button
               variant="ghost"
               size="icon"
@@ -192,7 +216,9 @@ export default function BoardKanbanScreen() {
             contentContainerClassName="gap-4 px-5 pb-10 pt-5"
             refreshControl={
               <RefreshControl
-                refreshing={columnsQuery.isRefetching || tasksQuery.isRefetching}
+                refreshing={
+                  columnsQuery.isRefetching || tasksQuery.isRefetching
+                }
                 onRefresh={() => {
                   void columnsQuery.refetch();
                   void tasksQuery.refetch();
@@ -200,6 +226,16 @@ export default function BoardKanbanScreen() {
               />
             }
           >
+            <ApiFeedback
+              error={
+                actionError ??
+                columnsQuery.error ??
+                updateTaskMutation.error ??
+                deleteTaskMutation.error ??
+                deleteColumnMutation.error
+              }
+              loading={boardQuery.isLoading || tasksQuery.isLoading}
+            />
             {boardQuery.isError || tasksQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -244,7 +280,7 @@ export default function BoardKanbanScreen() {
               })}
             </ScrollView>
 
-            {activeColumn && !activeColumn.is_default ? (
+            {activeColumn && canManage ? (
               <View className="flex-row items-center justify-between px-1">
                 <Text className="text-xs text-muted-foreground">
                   Column: {activeColumn.name}
@@ -256,7 +292,9 @@ export default function BoardKanbanScreen() {
                   onPress={() => deleteColumnMutation.mutate(activeColumn.id)}
                 >
                   <Icon as={Trash2} size={13} className="text-destructive" />
-                  <Text className="text-xs text-destructive">Delete column</Text>
+                  <Text className="text-xs text-destructive">
+                    Delete column
+                  </Text>
                 </Button>
               </View>
             ) : null}
@@ -276,6 +314,7 @@ export default function BoardKanbanScreen() {
                           pathname: "/boards/[boardId]/tasks/[taskId]",
                           params: {
                             boardId: String(validBoardId),
+                            unitId: String(unitId),
                             taskId: String(task.id),
                             columnId: String(task.column),
                           },
@@ -295,6 +334,7 @@ export default function BoardKanbanScreen() {
                       variant="ghost"
                       size="icon"
                       className="size-7"
+                      disabled={!canEdit}
                       onPress={() =>
                         deleteTaskMutation.mutate({
                           columnId: task.column,
@@ -325,12 +365,22 @@ export default function BoardKanbanScreen() {
                     )}
 
                     <Select
+                      disabled={!canEdit}
                       value={{
                         value: String(task.column),
                         label: activeColumn?.name ?? "Move",
                       }}
                       onValueChange={(opt) => {
                         if (opt && Number(opt.value) !== task.column) {
+                          const problem = doneRuleProblem(
+                            columns.find((c) => c.id === Number(opt.value)),
+                            task,
+                          );
+                          if (problem) {
+                            setActionError(new Error(problem));
+                            return;
+                          }
+                          setActionError(undefined);
                           updateTaskMutation.mutate({
                             columnId: task.column,
                             taskId: task.id,
@@ -357,7 +407,9 @@ export default function BoardKanbanScreen() {
               </Card>
             ))}
 
-            {!tasksQuery.isLoading && columnTasks.length === 0 && activeColumn ? (
+            {!tasksQuery.isLoading &&
+            columnTasks.length === 0 &&
+            activeColumn ? (
               <Card className="rounded-2xl py-0 shadow-none">
                 <CardContent className="items-center p-6">
                   <Text className="text-sm text-muted-foreground">

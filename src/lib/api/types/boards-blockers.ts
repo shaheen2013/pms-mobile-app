@@ -63,6 +63,7 @@ export interface BoardsOverviewStats {
 }
 
 export interface Board {
+  members: BoardMember[];
   id: number;
   is_favorite?: boolean;
   name: string;
@@ -77,12 +78,21 @@ export interface Board {
 }
 
 export interface BoardInput {
+  members?: { user_id: number; role: Exclude<BoardRole, "owner"> }[];
+  columns?: {
+    id?: number;
+    name: string;
+    color: string;
+    category: BoardColumnCategory;
+  }[];
   name: string;
   description?: string;
   visibility: BoardVisibility;
 }
 
 export interface BoardTask {
+  tracked_time?: number | string | null;
+  parent?: number | null;
   id: number;
   is_favorite?: boolean;
   column: number;
@@ -106,6 +116,9 @@ export interface BoardTaskInput {
 }
 
 export interface BoardTaskUpdateInput {
+  assignees?: number[];
+  start_date?: string | null;
+  due_date?: string | null;
   column?: number;
   title?: string;
   description?: string;
@@ -113,16 +126,26 @@ export interface BoardTaskUpdateInput {
   position?: number;
 }
 
+/**
+ * Blockers & escalations: what is stuck, who follows up, and the decisions
+ * escalated to someone. `/pms/{unit_id}/blockers/`.
+ *
+ * The schema types `owner`, `reporter`, `project`, `milestone` and the other
+ * people and names as strings; `BlockerName` also takes an object in case
+ * one comes back nested.
+ */
+
 export type BlockerScope = "product" | "sbu";
 export type BlockerStatus = "open" | "resolved";
-export type BlockerView =
-  | "all"
-  | "open"
-  | "resolved"
-  | "my_products"
-  | "awaiting_my_decision"
-  | "mine";
 
+/** `view` on the list: the quick views above the table. */
+export type BlockerView =
+  "all" | "open" | "resolved" | "my_products" | "awaiting_my_decision" | "mine";
+
+export type BlockerDecisionOutcome =
+  "approved" | "approved_with_conditions" | "rejected";
+
+/** A name the API sends as text, or as an object carrying one. */
 export type BlockerName =
   | string
   | {
@@ -130,10 +153,12 @@ export type BlockerName =
       full_name?: string;
       name?: string;
       title?: string;
+      /** A person's photo URL. */
       image?: string | null;
     }
   | null;
 
+/** One row of GET /pms/{unit_id}/blockers/. */
 export interface BlockerListItem {
   id: number;
   title: string;
@@ -145,6 +170,7 @@ export interface BlockerListItem {
   status: BlockerStatus;
   status_label: string;
   owner: BlockerName;
+  /** Who the reporter suggested to follow up: the Assignee column. */
   suggested_owner: BlockerName;
   reporter: BlockerName;
   linked_task_count: number;
@@ -155,32 +181,127 @@ export interface BlockerListItem {
   updated_at: string;
 }
 
+export interface BlockerDecision {
+  id: number;
+  decision_needed: string;
+  decision_owner: BlockerName;
+  due_at: string | null;
+  requested_by: BlockerName;
+  outcome: BlockerDecisionOutcome | null;
+  outcome_label: string | null;
+  decision_note: string;
+  decided_by: BlockerName;
+  decided_at: string | null;
+  is_overdue: boolean;
+  created_at: string;
+}
+
+export interface BlockerEvent {
+  id: number;
+  event_type: string;
+  event_label: string;
+  actor: BlockerName;
+  data: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** An id the API may send bare or as `{ id }`. */
+type BlockerRef = number | { id: number } | null;
+
+/**
+ * A task linked to a blocker. Undocumented in the schema; the route ids are
+ * read under either name, `project_id` or `project`.
+ */
+export interface BlockerLinkedTask {
+  id: number;
+  title?: string;
+  name?: string;
+  project_id?: number | null;
+  milestone_id?: number | null;
+  sprint_id?: number | null;
+  project?: BlockerRef;
+  milestone?: BlockerRef;
+  sprint?: BlockerRef;
+}
+
+/** GET /pms/{unit_id}/blockers/{id}/, and every action's response. */
 export interface BlockerDetail extends BlockerListItem {
   description: string;
+  /** What is needed to unblock it. */
   needed: string;
+  linked_tasks: BlockerLinkedTask[] | string | null;
+  decisions: BlockerDecision[];
+  events: BlockerEvent[];
   resolved_by: BlockerName;
   resolved_at: string | null;
   resolution_note: string;
 }
 
-export interface BlockerCounts {
-  all?: number;
-  open?: number;
-  resolved?: number;
-  awaiting_my_decision?: number;
-  [key: string]: number | undefined;
+/** Filters of the list and of the counts. */
+export interface BlockerFilters {
+  status?: BlockerStatus;
+  scope?: BlockerScope;
+  project?: number;
+  milestone?: number;
+  task?: number;
+  /** Employee id, `me` or `unassigned`. */
+  owner?: string;
+  search?: string;
 }
 
+export interface BlockerListQuery extends BlockerFilters {
+  view?: BlockerView;
+}
+
+/** GET /pms/{unit_id}/blockers/counts/ */
+export interface BlockerCounts {
+  total: number;
+  open: number;
+  resolved: number;
+  unassigned: number;
+  mine: number;
+  awaiting_my_decision: number;
+  decision_overdue: number;
+}
+
+/** Body of POST /pms/{unit_id}/blockers/. */
 export interface BlockerCreateInput {
   title: string;
-  description: string;
-  needed: string;
-  scope: BlockerScope;
+  description?: string;
+  needed?: string;
   impact?: string;
+  scope: BlockerScope;
   project?: number | null;
+  milestone?: number | null;
+  task?: number | null;
+  suggested_owner?: number | null;
+  /** Makes a retried create land once. */
+  client_request_id?: string;
+}
+
+/** Body of POST .../escalate/. */
+export interface BlockerEscalateInput {
+  decision_needed: string;
+  decision_owner: number;
+  due_at: string;
+}
+
+/** Body of POST .../decision/. */
+export interface BlockerDecisionInput {
+  outcome: BlockerDecisionOutcome;
+  note?: string;
+}
+
+/** Body of POST .../resolve/. */
+export interface BlockerResolveInput {
+  confirm: boolean;
+  note?: string;
 }
 
 export type BlockerAction =
-  | { kind: "resolve"; body: { resolution_note: string } }
+  | { kind: "resolve"; body: BlockerResolveInput }
   | { kind: "reopen"; body?: undefined }
-  | { kind: "assign-owner"; body: { owner: number | null } };
+  | { kind: "assign-owner"; body: { owner: number | null } }
+  | { kind: "escalate"; body: BlockerEscalateInput }
+  | { kind: "decision"; body: BlockerDecisionInput }
+  | { kind: "link-task" | "unlink-task"; body: { task: number } };

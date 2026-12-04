@@ -1,3 +1,4 @@
+import { pageQuery } from "./pages";
 import type { ApiOperation, RequestOptions } from "./client";
 import type { PaginatedResponse } from "./types";
 
@@ -45,40 +46,15 @@ export async function collectPages<T>(
   maxPages = DEFAULT_MAX_PAGES,
 ): Promise<T[]> {
   const items: T[] = [];
-  let offset = typeof options.query?.offset === "number" ? options.query.offset : 0;
-  const limit =
-    typeof options.query?.limit === "number" ? options.query.limit : HR_PAGE_SIZE;
-
+  let query = { limit: HR_PAGE_SIZE, offset: 0, ...options.query };
   for (let page = 0; page < maxPages; page++) {
-    const res = await client.request(operation, {
-      ...options,
-      query: { ...options.query, limit, offset },
-    });
-
-    if (Array.isArray(res)) {
-      items.push(...(res as T[]));
-      return items;
-    }
-
+    const res = await client.request(operation, { ...options, query });
+    if (Array.isArray(res)) return [...items, ...(res as T[])];
     const body = res as PaginatedResponse<T>;
-    if (!body || !Array.isArray(body.results)) {
-      return items;
-    }
-
+    if (!body || !Array.isArray(body.results)) throw new Error("Invalid paginated response.");
     items.push(...body.results);
-    if (!body.next) {
-      return items;
-    }
-
-    const nextOffset = getNextPageParam(body);
-    if (nextOffset === undefined || nextOffset === offset) {
-      offset += body.results.length;
-    } else {
-      offset = nextOffset;
-    }
+    if (!body.next) return items;
+    query = { ...options.query, ...pageQuery(body.next) } as typeof query;
   }
-
-  throw new Error(
-    `${operation.path} still had pages after ${maxPages}; refusing to return a partial list.`,
-  );
+  throw new Error(`${operation.path} still had pages after ${maxPages}; refusing to return a partial list.`);
 }

@@ -9,14 +9,12 @@ import {
   ExternalLink,
   GitBranch,
   Link2,
-  MessageSquare,
   Paperclip,
   Pencil,
-  Send,
   Trash2,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,20 +40,19 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { messageText } from "@/lib/api/communication";
 import { getApiErrorMessage, resolveMediaUrl } from "@/lib/api/config";
 import {
   useAddChecklistItem,
-  useAddTaskComment,
   useCreateTask,
   useDeleteDependency,
   useDeleteTask,
   useDeleteTaskAttachment,
-  useDeleteTaskComment,
   useSprintStatuses,
   useTaskActivity,
+  useExtraTaskAction,
   useTaskAttachments,
   useTaskChecklist,
-  useTaskComments,
   useTaskDependencies,
   useTaskDetail,
   useTaskSubtasks,
@@ -66,6 +63,12 @@ import {
   useUpdateTask,
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
+import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { TaskFields } from "@/features/tasks/task-fields";
+import { TaskTools } from "@/features/tasks/task-tools";
+import { TaskComments } from "@/features/tasks/task-comments";
+import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -88,12 +91,11 @@ export default function TaskDetailScreen() {
   };
 
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"overview" | "checklist" | "comments" | "time">(
-    "overview",
-  );
+  const [tab, setTab] = useState<
+    "overview" | "checklist" | "comments" | "time"
+  >("overview");
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [newCheckTitle, setNewCheckTitle] = useState("");
-  const [commentBody, setCommentBody] = useState("");
   const [minutesInput, setMinutesInput] = useState("30");
 
   const taskQuery = useTaskDetail(scope);
@@ -102,7 +104,6 @@ export default function TaskDetailScreen() {
   const dependenciesQuery = useTaskDependencies(scope);
   const attachmentsQuery = useTaskAttachments(scope);
   const checklistQuery = useTaskChecklist(scope);
-  const commentsQuery = useTaskComments(scope);
   const timeQuery = useTaskTimeEntries(scope);
   const activityQuery = useTaskActivity(scope);
 
@@ -111,16 +112,20 @@ export default function TaskDetailScreen() {
   const deleteTask = useDeleteTask(scope);
   const createSubtask = useCreateTask(scope);
   const [editOpen, setEditOpen] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editDesc, setEditDesc] = useState("");
   const toggleChecklist = useToggleChecklistItem(scope);
   const addChecklist = useAddChecklistItem(scope);
-  const addComment = useAddTaskComment(scope);
-  const deleteComment = useDeleteTaskComment(scope);
   const trackTime = useTrackTaskTime(scope);
   const updateDependency = useUpdateDependencyStatus(scope);
   const deleteDependency = useDeleteDependency(scope);
   const deleteAttachment = useDeleteTaskAttachment(scope);
+  const extra = useExtraTaskAction(scope);
+  const permissions = useTaskPermissions(scope.unitId, scope.projectId);
+  const [actionError, setActionError] = useState<unknown>();
+  const [editingChecklist, setEditingChecklist] = useState<{ id: number; title: string } | null>(null);
+  function run(action: Promise<unknown>) {
+    setActionError(undefined);
+    void action.catch(setActionError);
+  }
 
   useEffect(() => {
     if (!Number.isFinite(scope.taskId) || scope.taskId <= 0) return;
@@ -138,14 +143,18 @@ export default function TaskDetailScreen() {
         void qc.invalidateQueries({
           queryKey: qk.tasks.attachments(scope.taskId),
         });
-        void qc.invalidateQueries({ queryKey: qk.tasks.comments(scope.taskId) });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.comments(scope.taskId),
+        });
         void qc.invalidateQueries({
           queryKey: qk.tasks.checklist(scope.taskId),
         });
         void qc.invalidateQueries({
           queryKey: qk.tasks.timeEntries(scope.taskId),
         });
-        void qc.invalidateQueries({ queryKey: qk.tasks.activity(scope.taskId) });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.activity(scope.taskId),
+        });
       },
     });
     return () => handle.stop();
@@ -157,9 +166,8 @@ export default function TaskDetailScreen() {
   const dependencies = dependenciesQuery.data ?? [];
   const attachments = attachmentsQuery.data ?? [];
   const checklist = checklistQuery.data ?? [];
-  const comments = commentsQuery.data?.results ?? [];
   const timeEntries = timeQuery.data ?? [];
-  const activities = activityQuery.data?.results ?? [];
+  const activities = activityQuery.data?.pages.flatMap((p) => p.results) ?? [];
 
   async function handleAddSubtask() {
     const trimmed = newSubtaskTitle.trim();
@@ -194,16 +202,9 @@ export default function TaskDetailScreen() {
     setNewCheckTitle("");
   }
 
-  async function handleAddComment() {
-    const trimmed = commentBody.trim();
-    if (!trimmed) return;
-    await addComment.mutateAsync({ body: trimmed });
-    setCommentBody("");
-  }
-
   async function handleLogTime() {
     const mins = Number(minutesInput);
-    if (!Number.isFinite(mins) || mins <= 0) return;
+    if (!Number.isFinite(mins) || mins <= 0) { setActionError(new Error("Enter a positive number of minutes.")); return; }
     await trackTime.mutateAsync({
       end_date_time: new Date().toISOString(),
       working_time: Math.round(mins),
@@ -241,33 +242,30 @@ export default function TaskDetailScreen() {
                 variant="ghost"
                 size="icon"
                 className="size-9 rounded-full bg-white/15"
+                disabled={!permissions.canChange}
                 accessibilityLabel="Edit task"
                 onPress={() => {
-                  setEditTitle(task.title);
-                  setEditDesc(task.description);
                   setEditOpen(true);
                 }}
               >
                 <Icon as={Pencil} size={16} className="text-white" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9 rounded-full bg-white/15"
-                accessibilityLabel="Delete task"
-                onPress={() => {
-                  void deleteTask.mutateAsync().then(() => {
+              {permissions.canDelete ? (
+                <ConfirmAction
+                  title="Delete task?"
+                  onConfirm={async () => {
+                    await deleteTask.mutateAsync();
                     router.back();
-                  });
-                }}
-              >
-                <Icon as={Trash2} size={16} className="text-white" />
-              </Button>
+                  }}
+                >
+                  Delete
+                </ConfirmAction>
+              ) : null}
             </>
           ) : null}
         </SafeAreaView>
 
-        <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1 overflow-hidden rounded-t-2xl bg-background">
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-12 pt-5"
@@ -278,6 +276,23 @@ export default function TaskDetailScreen() {
               />
             }
           >
+            <ApiFeedback
+              error={
+                actionError ??
+                permissions.error ??
+                updateStatus.error ??
+                updateTask.error ??
+                deleteTask.error ??
+                createSubtask.error ??
+                toggleChecklist.error ??
+                addChecklist.error ??
+                trackTime.error ??
+                updateDependency.error ??
+                deleteDependency.error ??
+                deleteAttachment.error ??
+                extra.error
+              }
+            />
             {taskQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -325,19 +340,20 @@ export default function TaskDetailScreen() {
 
                   {statuses.length > 0 ? (
                     <Select
+                      disabled={!permissions.canChange}
                       value={{
                         value: String(task.status),
                         label: task.status_name,
                       }}
                       onValueChange={(opt) => {
-                        if (opt) updateStatus.mutate(Number(opt.value));
+                        if (opt) { const status = statuses.find((s) => s.id === Number(opt.value)); if (status && permissions.canMoveToStatus(status.category)) updateStatus.mutate(status.id); else setActionError(new Error("Your role cannot move tasks into this status.")); }
                       }}
                     >
                       <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background px-3 shadow-none sm:h-11">
                         <SelectValue placeholder="Status" className="text-sm" />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        {statuses.map((s) => (
+                        {statuses.filter((s) => s.id === task.status || permissions.canMoveToStatus(s.category)).map((s) => (
                           <SelectItem
                             key={s.id}
                             value={String(s.id)}
@@ -362,7 +378,9 @@ export default function TaskDetailScreen() {
                   <Text className="text-xs">Overview</Text>
                 </TabsTrigger>
                 <TabsTrigger value="checklist" className="flex-1">
-                  <Text className="text-xs">Checklist ({checklist.length})</Text>
+                  <Text className="text-xs">
+                    Checklist ({checklist.length})
+                  </Text>
                 </TabsTrigger>
                 <TabsTrigger value="comments" className="flex-1">
                   <Text className="text-xs">Comments</Text>
@@ -375,13 +393,14 @@ export default function TaskDetailScreen() {
 
             {tab === "overview" && task ? (
               <View className="gap-4">
+                <TaskTools scope={scope} canChange={permissions.canChange} />
                 <Card className="rounded-2xl py-0 shadow-none">
                   <CardContent className="gap-2 p-4">
                     <Text className="text-xs font-semibold text-muted-foreground">
                       Description
                     </Text>
                     <Text className="text-sm leading-6">
-                      {task.description || "No description provided."}
+                      {messageText(task.description) || "No description provided."}
                     </Text>
                   </CardContent>
                 </Card>
@@ -441,8 +460,10 @@ export default function TaskDetailScreen() {
                       />
                       <Button
                         variant="navy"
-                        disabled={createSubtask.isPending}
-                        onPress={() => void handleAddSubtask()}
+                        disabled={
+                          createSubtask.isPending || !permissions.canAdd
+                        }
+                        onPress={() => run(handleAddSubtask())}
                       >
                         <Text>Add</Text>
                       </Button>
@@ -465,10 +486,16 @@ export default function TaskDetailScreen() {
                           })
                         }
                       >
-                        <Text className="flex-1 text-xs font-medium" numberOfLines={1}>
+                        <Text
+                          className="flex-1 text-xs font-medium"
+                          numberOfLines={1}
+                        >
                           {sub.title}
                         </Text>
-                        <Badge variant="secondary" className="border-0 bg-muted">
+                        <Badge
+                          variant="secondary"
+                          className="border-0 bg-muted"
+                        >
                           <Text className="text-[10px]">{sub.status_name}</Text>
                         </Badge>
                       </Button>
@@ -491,7 +518,10 @@ export default function TaskDetailScreen() {
                           className="flex-row items-center justify-between gap-2 rounded-xl border border-border/60 p-2.5"
                         >
                           <View className="flex-1 gap-0.5">
-                            <Text className="text-xs font-semibold" numberOfLines={1}>
+                            <Text
+                              className="text-xs font-semibold"
+                              numberOfLines={1}
+                            >
                               {dep.depend_on_task.title}
                             </Text>
                             {dep.reason ? (
@@ -505,6 +535,7 @@ export default function TaskDetailScreen() {
                             size="sm"
                             className="h-7 px-2 sm:h-7"
                             onPress={() =>
+                              permissions.can("pms.change_taskdependency") &&
                               updateDependency.mutate({
                                 dependencyId: dep.id,
                                 status:
@@ -522,6 +553,9 @@ export default function TaskDetailScreen() {
                             variant="ghost"
                             size="icon"
                             className="size-7"
+                            disabled={
+                              !permissions.can("pms.delete_taskdependency")
+                            }
                             onPress={() => deleteDependency.mutate(dep.id)}
                           >
                             <Icon
@@ -586,6 +620,7 @@ export default function TaskDetailScreen() {
                               variant="ghost"
                               size="icon"
                               className="size-7"
+                              disabled={!permissions.canChange}
                               onPress={() => deleteAttachment.mutate([att.id])}
                             >
                               <Icon
@@ -618,8 +653,8 @@ export default function TaskDetailScreen() {
                   />
                   <Button
                     variant="navy"
-                    disabled={addChecklist.isPending}
-                    onPress={() => void handleAddChecklist()}
+                    disabled={addChecklist.isPending || !permissions.canChange}
+                    onPress={() => run(handleAddChecklist())}
                   >
                     <Text>Add</Text>
                   </Button>
@@ -631,6 +666,8 @@ export default function TaskDetailScreen() {
                     className="flex-row items-center gap-3 rounded-xl p-3.5 shadow-none"
                   >
                     <Checkbox
+                      disabled={!permissions.canChange || toggleChecklist.isPending}
+                      accessibilityLabel={item.title}
                       checked={item.is_checked}
                       onCheckedChange={(checked) =>
                         toggleChecklist.mutate({
@@ -648,62 +685,32 @@ export default function TaskDetailScreen() {
                     >
                       {item.title}
                     </Label>
+                    {permissions.canChange ? <Button variant="ghost" size="icon" accessibilityLabel="Edit checklist item" onPress={() => setEditingChecklist({ id: item.id, title: item.title })}><Icon as={Pencil} size={14} /></Button> : null}
+                    {permissions.canChange ? (
+                      <ConfirmAction
+                        title="Delete checklist item?"
+                        onConfirm={() =>
+                          extra.mutateAsync({
+                            kind: "delete-checklist",
+                            itemId: item.id,
+                          })
+                        }
+                      >
+                        Delete
+                      </ConfirmAction>
+                    ) : null}
                   </Card>
                 ))}
               </View>
             ) : null}
 
             {tab === "comments" ? (
-              <View className="gap-3">
-                <View className="flex-row gap-2">
-                  <Input
-                    value={commentBody}
-                    onChangeText={setCommentBody}
-                    placeholder="Write a comment..."
-                    className="flex-1"
-                  />
-                  <Button
-                    variant="navy"
-                    size="icon"
-                    disabled={addComment.isPending}
-                    onPress={() => void handleAddComment()}
-                  >
-                    <Icon as={Send} size={16} className="text-white" />
-                  </Button>
-                </View>
-
-                {comments.map((c) => (
-                  <Card key={c.id} className="rounded-xl py-0 shadow-none">
-                    <CardContent className="gap-1.5 p-3.5">
-                      <View className="flex-row items-center justify-between gap-2">
-                        <View className="flex-row items-center gap-2">
-                          <Icon
-                            as={MessageSquare}
-                            size={14}
-                            className="text-primary"
-                          />
-                          <Text className="text-xs font-semibold">
-                            {c.author_detail?.name ?? "Member"}
-                          </Text>
-                        </View>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-7"
-                          onPress={() => deleteComment.mutate(c.id)}
-                        >
-                          <Icon
-                            as={Trash2}
-                            size={13}
-                            className="text-muted-foreground"
-                          />
-                        </Button>
-                      </View>
-                      <Text className="text-sm">{c.body ?? "(Attachment)"}</Text>
-                    </CardContent>
-                  </Card>
-                ))}
-              </View>
+              <TaskComments
+                scope={scope}
+                canAdd={permissions.can("pms.add_taskcomment")}
+                canChange={permissions.can("pms.change_taskcomment")}
+                canDelete={permissions.can("pms.delete_taskcomment")}
+              />
             ) : null}
 
             {tab === "time" ? (
@@ -720,7 +727,7 @@ export default function TaskDetailScreen() {
                     variant="navy"
                     className="flex-1"
                     disabled={trackTime.isPending}
-                    onPress={() => void handleLogTime()}
+                    onPress={() => run(handleLogTime())}
                   >
                     <Text>
                       {trackTime.isPending ? "Logging..." : "Log Minutes"}
@@ -728,6 +735,10 @@ export default function TaskDetailScreen() {
                   </Button>
                 </View>
 
+                <ApiFeedback
+                  error={timeQuery.error ?? activityQuery.error}
+                  loading={timeQuery.isLoading}
+                />
                 {timeEntries.map((entry) => (
                   <Card key={entry.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="flex-row items-center justify-between p-3.5">
@@ -742,6 +753,17 @@ export default function TaskDetailScreen() {
                           {entry.working_time}m
                         </Text>
                       </Badge>
+                      <ConfirmAction
+                        title="Delete time entry?"
+                        onConfirm={() =>
+                          extra.mutateAsync({
+                            kind: "delete-time",
+                            entryId: entry.id,
+                          })
+                        }
+                      >
+                        Delete
+                      </ConfirmAction>
                     </CardContent>
                   </Card>
                 ))}
@@ -749,6 +771,7 @@ export default function TaskDetailScreen() {
                 <Text className="pt-2 text-xs font-semibold text-muted-foreground">
                   Activity Log ({activities.length})
                 </Text>
+                <LoadMore {...activityQuery} />
                 {activities.map((act) => (
                   <Card key={act.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-1 p-3">
@@ -760,7 +783,10 @@ export default function TaskDetailScreen() {
                           "Activity"}
                       </Text>
                       <Text className="text-xs text-muted-foreground">
-                        {act.description ?? act.message ?? act.action ?? "Updated"}
+                        {act.description ??
+                          act.message ??
+                          act.action ??
+                          "Updated"}
                       </Text>
                     </CardContent>
                   </Card>
@@ -768,41 +794,30 @@ export default function TaskDetailScreen() {
               </View>
             ) : null}
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </View>
 
+      <Dialog open={!!editingChecklist} onOpenChange={(open) => { if (!open) setEditingChecklist(null); }}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle>Edit checklist item</DialogTitle></DialogHeader><Input accessibilityLabel="Checklist item title" value={editingChecklist?.title ?? ""} onChangeText={(title) => setEditingChecklist((item) => item && { ...item, title })} /><ApiFeedback error={extra.error} /><Button disabled={extra.isPending || !editingChecklist?.title.trim()} onPress={() => extra.mutate({ kind: "edit-checklist", itemId: editingChecklist!.id, title: editingChecklist!.title.trim() }, { onSuccess: () => setEditingChecklist(null) })}><Text>Save item</Text></Button></DialogContent></Dialog>
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="rounded-2xl">
           <DialogHeader>
             <DialogTitle>Edit Task</DialogTitle>
           </DialogHeader>
-          <View className="gap-3 pt-2">
-            <Input
-              value={editTitle}
-              onChangeText={setEditTitle}
-              placeholder="Task title"
+          {task ? (
+            <TaskFields
+              key={String(editOpen)}
+              task={task}
+              unitId={scope.unitId}
+              projectId={scope.projectId}
+              pending={updateTask.isPending}
+              error={updateTask.error}
+              onSave={(input) =>
+                updateTask.mutate(input, {
+                  onSuccess: () => setEditOpen(false),
+                })
+              }
             />
-            <Input
-              value={editDesc}
-              onChangeText={setEditDesc}
-              placeholder="Description"
-              multiline
-            />
-            <Button
-              variant="navy"
-              disabled={updateTask.isPending}
-              onPress={() => {
-                void updateTask
-                  .mutateAsync({
-                    title: editTitle.trim() || task?.title,
-                    description: editDesc,
-                  })
-                  .then(() => setEditOpen(false));
-              }}
-            >
-              <Text>{updateTask.isPending ? "Saving..." : "Save Changes"}</Text>
-            </Button>
-          </View>
+          ) : null}
         </DialogContent>
       </Dialog>
     </View>

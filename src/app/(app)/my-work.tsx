@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { CreateTaskDialog } from "@/features/dashboard/components/create-task-dialog";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask, TaskPriority } from "@/lib/api/types";
@@ -31,7 +32,11 @@ const PRIORITIES: { value: "all" | TaskPriority; label: string }[] = [
 
 function isCompletedTask(task: MyTask): boolean {
   const status = (task.status_name ?? "").toLowerCase();
-  return status.includes("done") || status.includes("complete") || status.includes("closed");
+  return (
+    status.includes("done") ||
+    status.includes("complete") ||
+    status.includes("closed")
+  );
 }
 
 function priorityBadgeClass(priority: MyTask["priority"]): {
@@ -91,6 +96,8 @@ export default function MyWorkScreen() {
           description="Your assigned tasks across all sprints."
         />
 
+        <CreateTaskDialog />
+
         <Tabs
           value={filter}
           onValueChange={(value) => router.setParams({ filter: value })}
@@ -135,7 +142,10 @@ export default function MyWorkScreen() {
               <View className="flex-row items-center gap-2">
                 <Icon as={AlertCircle} size={18} className="text-destructive" />
                 <Text className="flex-1 text-sm text-destructive">
-                  {getApiErrorMessage(query.error, "Unable to load your tasks.")}
+                  {getApiErrorMessage(
+                    query.error,
+                    "Unable to load your tasks.",
+                  )}
                 </Text>
               </View>
               <Button
@@ -264,7 +274,9 @@ export default function MyWorkScreen() {
               onPress={() => void query.fetchNextPage()}
             >
               <Text>
-                {query.isFetchingNextPage ? "Loading more..." : "Load more tasks"}
+                {query.isFetchingNextPage
+                  ? "Loading more..."
+                  : "Load more tasks"}
               </Text>
             </Button>
           ) : null}

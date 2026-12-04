@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createBlocker,
@@ -35,6 +35,7 @@ import { qk } from "../query-keys";
 import type {
   BlockerAction,
   BlockerCreateInput,
+  BlockerFilters,
   BlockerView,
   BoardColumnInput,
   BoardCommentReaction,
@@ -146,18 +147,27 @@ export function useDeleteBoardTask(unitId: number, boardId: number) {
   });
 }
 
-export function useBlockers(unitId: number | undefined, view: BlockerView = "all") {
+export function useBlockers(
+  unitId: number | undefined,
+  view: BlockerView = "all",
+  filters: BlockerFilters = {},
+) {
   return useQuery({
-    queryKey: [...qk.blockers.all(unitId ?? 0), view],
-    queryFn: ({ signal }) => fetchBlockers(unitId!, view, undefined, signal),
+    queryKey: [...qk.blockers.all(unitId ?? 0), view, filters],
+    queryFn: ({ signal }) =>
+      fetchBlockers(unitId!, view, undefined, signal, filters),
     enabled: validId(unitId),
   });
 }
 
-export function useBlockerCounts(unitId: number | undefined) {
+export function useBlockerCounts(
+  unitId: number | undefined,
+  filters: BlockerFilters = {},
+) {
   return useQuery({
-    queryKey: qk.blockers.counts(unitId ?? 0),
-    queryFn: ({ signal }) => fetchBlockerCounts(unitId!, undefined, signal),
+    queryKey: [...qk.blockers.counts(unitId ?? 0), filters],
+    queryFn: ({ signal }) =>
+      fetchBlockerCounts(unitId!, undefined, signal, filters),
     enabled: validId(unitId),
   });
 }
@@ -313,11 +323,16 @@ export function useBoardTaskDetail(
     queryKey: [
       ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
       "detail",
+      columnId ?? 0,
       taskId ?? 0,
     ],
     queryFn: ({ signal }) =>
       fetchBoardTask(unitId!, boardId!, columnId!, taskId!, undefined, signal),
-    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
+    enabled:
+      validId(unitId) &&
+      validId(boardId) &&
+      validId(columnId) &&
+      validId(taskId),
   });
 }
 
@@ -327,13 +342,15 @@ export function useBoardTaskComments(
   columnId: number | undefined,
   taskId: number | undefined,
 ) {
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: null as string | null,
     queryKey: [
       ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
       "comments",
+      columnId ?? 0,
       taskId ?? 0,
     ],
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, pageParam }) =>
       fetchBoardTaskComments(
         unitId!,
         boardId!,
@@ -341,8 +358,14 @@ export function useBoardTaskComments(
         taskId!,
         undefined,
         signal,
+        pageParam,
       ),
-    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
+    getNextPageParam: (page) => page.next ?? undefined,
+    enabled:
+      validId(unitId) &&
+      validId(boardId) &&
+      validId(columnId) &&
+      validId(taskId),
   });
 }
 
@@ -358,7 +381,7 @@ export function useCreateBoardTaskComment(
       createBoardTaskComment(unitId, boardId, columnId, taskId, input),
     onSuccess: () => {
       void qc.invalidateQueries({
-        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments"],
       });
     },
   });
@@ -376,7 +399,7 @@ export function useDeleteBoardTaskComment(
       deleteBoardTaskComment(unitId, boardId, columnId, taskId, commentId),
     onSuccess: () => {
       void qc.invalidateQueries({
-        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments"],
       });
     },
   });
@@ -405,7 +428,7 @@ export function useToggleBoardTaskCommentReaction(
       ),
     onSuccess: () => {
       void qc.invalidateQueries({
-        queryKey: [...qk.boards.tasks(unitId, boardId), "comments", taskId],
+        queryKey: [...qk.boards.tasks(unitId, boardId), "comments"],
       });
     },
   });
@@ -417,13 +440,15 @@ export function useBoardTaskActivity(
   columnId: number | undefined,
   taskId: number | undefined,
 ) {
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: null as string | null,
     queryKey: [
       ...qk.boards.tasks(unitId ?? 0, boardId ?? 0),
       "activity",
+      columnId ?? 0,
       taskId ?? 0,
     ],
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, pageParam }) =>
       fetchBoardTaskActivity(
         unitId!,
         boardId!,
@@ -431,7 +456,13 @@ export function useBoardTaskActivity(
         taskId!,
         undefined,
         signal,
+        pageParam,
       ),
-    enabled: validId(unitId) && validId(boardId) && validId(columnId) && validId(taskId),
+    getNextPageParam: (page) => page.next ?? undefined,
+    enabled:
+      validId(unitId) &&
+      validId(boardId) &&
+      validId(columnId) &&
+      validId(taskId),
   });
 }

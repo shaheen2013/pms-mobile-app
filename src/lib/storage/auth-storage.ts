@@ -16,6 +16,7 @@ export type PersistedAuthState = {
 };
 
 const memoryFallback = new Map<string, string>();
+let pendingWrite: Promise<void> = Promise.resolve();
 
 async function readRaw(key: string): Promise<string | null> {
   if (Platform.OS === "web") {
@@ -81,6 +82,7 @@ async function deleteRaw(key: string): Promise<void> {
 }
 
 export async function loadPersistedAuth(): Promise<PersistedAuthState | null> {
+  await pendingWrite;
   const raw = await readRaw(STORAGE_KEY);
   if (!raw) return null;
   try {
@@ -108,9 +110,12 @@ export async function loadPersistedAuth(): Promise<PersistedAuthState | null> {
 }
 
 export async function savePersistedAuth(state: PersistedAuthState): Promise<void> {
-  await writeRaw(STORAGE_KEY, JSON.stringify(state));
+  const serialized = JSON.stringify(state);
+  pendingWrite = pendingWrite.catch(() => {}).then(() => writeRaw(STORAGE_KEY, serialized));
+  await pendingWrite;
 }
 
 export async function clearPersistedAuth(): Promise<void> {
-  await deleteRaw(STORAGE_KEY);
+  pendingWrite = pendingWrite.catch(() => {}).then(() => deleteRaw(STORAGE_KEY));
+  await pendingWrite;
 }

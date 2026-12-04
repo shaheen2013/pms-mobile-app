@@ -1,3 +1,5 @@
+import { pageQuery, requestAll } from "./pages";
+import { appendUpload } from "./uploads";
 import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { collectPages, type ApiRequestClient } from "./pagination";
@@ -270,11 +272,7 @@ export async function fetchColumnTasks(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BoardTask[]> {
-  const res = await client.request(BOARD_OPERATIONS.columnTasks, {
-    path: { unitId, boardId, columnId },
-    signal,
-  });
-  return Array.isArray(res) ? (res as BoardTask[]) : [];
+  return requestAll<BoardTask>(BOARD_OPERATIONS.columnTasks, { path: { unitId, boardId, columnId }, signal }, client);
 }
 
 export async function fetchBoardTasks(
@@ -457,9 +455,11 @@ export async function fetchBoardTaskComments(
   taskId: number,
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  next: string | null = null,
 ): Promise<SprintTaskCommentPage> {
   const res = await client.request(BOARD_OPERATIONS.taskComments, {
     path: { unitId, boardId, columnId, taskId },
+    query: pageQuery(next),
     signal,
   });
   return Array.isArray(res)
@@ -485,6 +485,7 @@ export async function createBoardTaskComment(
     formData.append("mentioned_ids", String(id));
   });
   formData.append("mention_everyone", String(Boolean(input.mention_everyone)));
+  input.files?.forEach((file) => appendUpload(formData, "attachments", file));
   const res = await client.request(BOARD_OPERATIONS.createTaskComment, {
     path: { unitId, boardId, columnId, taskId },
     body: formData,
@@ -531,9 +532,11 @@ export async function fetchBoardTaskActivity(
   taskId: number,
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
+  next: string | null = null,
 ): Promise<SprintTaskActivityPage> {
   const res = await client.request(BOARD_OPERATIONS.taskActivity, {
     path: { unitId, boardId, columnId, taskId },
+    query: pageQuery(next),
     signal,
   });
   return Array.isArray(res)

@@ -1,0 +1,306 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { FlatList, View } from "react-native";
+import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Text } from "@/components/ui/text";
+import {
+  useSlackAction,
+  useSlackMessages,
+  useSlackSend,
+} from "@/lib/api/hooks/use-slack";
+import { slackApi } from "@/lib/api/slack";
+import type { SlackMessage } from "@/lib/api/types/slack";
+import { pickFiles, type UploadFile } from "@/lib/api/uploads";
+import { shareDownloadedFile } from "@/lib/files";
+import { watchSlackConversation } from "@/lib/ws/slack-live";
+import { newDraftId } from "@/store/use-chat-store";
+
+export function SlackChat({
+  conversationId,
+  threadOf,
+  canSend,
+  openThread,
+}: {
+  conversationId: number;
+  threadOf?: number;
+  canSend: boolean;
+  openThread: (id: number) => void;
+}) {
+  const query = useSlackMessages(conversationId, threadOf);
+  const send = useSlackSend();
+  const action = useSlackAction();
+  const [body, setBody] = useState("");
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [mentions, setMentions] = useState<{ text: string; handle: string }[]>(
+    [],
+  );
+  const [error, setError] = useState<unknown>();
+  const [edit, setEdit] = useState<SlackMessage>();
+  const [editText, setEditText] = useState("");
+  const [remove, setRemove] = useState<SlackMessage>();
+  const id = useRef(newDraftId());
+  const [attempted, setAttempted] = useState(false);
+  const search = body.match(/@([^@\n]*)$/)?.[1];
+  const options = useQuery({
+    queryKey: ["slack", "mentions", conversationId, search],
+    queryFn: ({ signal }) =>
+      slackApi.mentions(conversationId, search ?? "", signal),
+    enabled: search !== undefined && !attempted,
+  });
+  const rows = [
+    ...new Map(
+      (query.data?.pages.flatMap((p) => p.results) ?? [])
+        .filter((m) => !m.deleted_at)
+        .map((m) => [m.id, m] as const),
+    ).values(),
+  ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  useEffect(() => {
+    watchSlackConversation(conversationId);
+    return () => watchSlackConversation(null);
+  }, [conversationId]);
+  async function submit() {
+    if (send.isPending || (!body.trim() && !files.length)) return;
+    setError(undefined);
+    setAttempted(true);
+    try {
+      await send.mutateAsync({
+        conversationId,
+        replyTo: threadOf,
+        text: body.trim(),
+        files,
+        mentions,
+        clientKey: id.current,
+      });
+      setBody("");
+      setFiles([]);
+      setMentions([]);
+      id.current = newDraftId();
+      setAttempted(false);
+    } catch (err) {
+      setError(err);
+    }
+  }
+  return (
+    <View className="flex-1">
+      <FlatList<SlackMessage>
+        data={rows}
+        keyExtractor={(m) => String(m.id)}
+        contentContainerClassName="gap-3 p-4"
+        ListHeaderComponent={
+          <View className="gap-2">
+            <LoadMore {...query} />
+            <ApiFeedback
+              error={query.error ?? action.error}
+              loading={query.isLoading}
+              onRetry={() => void query.refetch()}
+            />
+          </View>
+        }
+        renderItem={({ item }) => (
+          <Card className="gap-2 rounded-xl p-3 shadow-none">
+            <Text className="text-xs font-semibold text-primary">
+              {item.author?.name ||
+                item.sender?.display_name ||
+                item.sender_name ||
+                "Member"}
+            </Text>
+            <Text className="text-sm leading-6">{item.text}</Text>
+            <Text className="text-[10px] text-muted-foreground">
+              {item.status}
+              {item.error_detail ? ` · ${item.error_detail}` : ""}
+            </Text>
+            {item.attachments.map((attachment) => (
+              <Button
+                key={attachment.id}
+                variant="link"
+                disabled={attachment.status !== "stored" || action.isPending}
+                onPress={() =>
+                  action.mutate(() =>
+                    slackApi
+                      .attachment(item.id, attachment.id)
+                      .then((blob) =>
+                        shareDownloadedFile(blob, attachment.filename),
+                      ),
+                  )
+                }
+              >
+                <Text className="text-xs">
+                  {attachment.filename} · {attachment.status}
+                </Text>
+              </Button>
+            ))}
+            <View className="flex-row flex-wrap gap-2">
+              {!threadOf ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => openThread(item.id)}
+                >
+                  <Text>
+                    Reply{item.reply_count ? ` (${item.reply_count})` : ""}
+                  </Text>
+                </Button>
+              ) : null}
+              {item.direction === "out" &&
+              item.status !== "failed" &&
+              item.status !== "dead" ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => {
+                      setEdit(item);
+                      setEditText(item.text);
+                    }}
+                  >
+                    <Text>Edit</Text>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => setRemove(item)}
+                  >
+                    <Text>Delete</Text>
+                  </Button>
+                </>
+              ) : null}
+            </View>
+          </Card>
+        )}
+      />
+      <View className="gap-2 border-t border-border bg-card p-3 pb-5">
+        <ApiFeedback error={error ?? options.error} />
+        {!canSend ? (
+          <Text className="text-sm text-muted-foreground">
+            Link your Slack account from the workspace screen to send messages.
+          </Text>
+        ) : null}
+        {files.map((file, i) => (
+          <Button
+            key={`${file.uri}-${i}`}
+            variant="outline"
+            size="sm"
+            disabled={attempted}
+            onPress={() =>
+              setFiles((old) => old.filter((_, index) => index !== i))
+            }
+          >
+            <Text numberOfLines={1}>Remove {file.name}</Text>
+          </Button>
+        ))}
+        {search !== undefined && !attempted
+          ? options.data?.slice(0, 5).map((person) => (
+              <Button
+                key={person.handle}
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  const text = `@${person.name}`;
+                  setBody((old) => old.replace(/@([^@\n]*)$/, text + " "));
+                  setMentions((old) => [
+                    ...old,
+                    { text, handle: person.handle },
+                  ]);
+                }}
+              >
+                <Text>{person.name}</Text>
+              </Button>
+            ))
+          : null}
+        <Input
+          accessibilityLabel="Slack message"
+          value={body}
+          editable={canSend && !attempted}
+          onChangeText={setBody}
+          placeholder={threadOf ? "Reply in thread..." : "Write a message..."}
+          multiline
+        />
+        <View className="flex-row gap-2">
+          <Button
+            variant="outline"
+            disabled={!canSend || attempted}
+            onPress={() => {
+              void pickFiles()
+                .then((selected) => setFiles((old) => [...old, ...selected]))
+                .catch(setError);
+            }}
+          >
+            <Text>Attach</Text>
+          </Button>
+          <Button
+            className="flex-1"
+            disabled={
+              !canSend || send.isPending || (!body.trim() && !files.length)
+            }
+            onPress={() => void submit()}
+          >
+            <Text>
+              {send.isPending
+                ? "Sending..."
+                : attempted
+                  ? "Retry send"
+                  : "Send"}
+            </Text>
+          </Button>
+        </View>
+      </View>
+      <Dialog
+        open={!!edit}
+        onOpenChange={(open) => {
+          if (!open) setEdit(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit message</DialogTitle>
+          </DialogHeader>
+          <Input value={editText} onChangeText={setEditText} multiline />
+          <ApiFeedback error={action.error} />
+          <Button
+            disabled={action.isPending || !editText.trim()}
+            onPress={() =>
+              action.mutate(() => slackApi.edit(edit!.id, editText.trim()), {
+                onSuccess: () => setEdit(undefined),
+              })
+            }
+          >
+            <Text>Save</Text>
+          </Button>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!remove}
+        onOpenChange={(open) => {
+          if (!open) setRemove(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete message?</DialogTitle>
+          </DialogHeader>
+          <ApiFeedback error={action.error} />
+          <Button
+            variant="destructive"
+            disabled={action.isPending}
+            onPress={() =>
+              action.mutate(() => slackApi.deleteMessage(remove!.id), {
+                onSuccess: () => setRemove(undefined),
+              })
+            }
+          >
+            <Text>Delete message</Text>
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </View>
+  );
+}

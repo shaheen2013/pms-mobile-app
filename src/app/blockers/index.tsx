@@ -1,3 +1,5 @@
+import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -38,14 +40,27 @@ export default function BlockersListScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
-    Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
+    Number.isFinite(parsedUnitId) && parsedUnitId > 0
+      ? parsedUnitId
+      : undefined;
 
   const [view, setView] = useState<BlockerView>("open");
-  const blockersQuery = useBlockers(unitId, view);
-  const countsQuery = useBlockerCounts(unitId);
+  const [search, setSearch] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "sbu" | "product">(
+    "all",
+  );
+  const filters = {
+    search: search || undefined,
+    scope: scopeFilter === "all" ? undefined : scopeFilter,
+  };
+  const blockersQuery = useBlockers(unitId, view, filters);
+  const countsQuery = useBlockerCounts(unitId, filters);
   const createBlockerMutation = useCreateBlocker(unitId ?? 0);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [reportScope, setReportScope] = useState<"sbu" | "product">("sbu");
+  const [projectId, setProjectId] = useState<number>();
+  const projects = useBusinessUnitProjects(unitId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [needed, setNeeded] = useState("");
@@ -60,13 +75,15 @@ export default function BlockersListScreen() {
       return;
     }
     if (!unitId) return;
+    if (reportScope === "product" && !projectId) { setFormError("Choose a project for a product blocker."); return; }
     setFormError(null);
     try {
       await createBlockerMutation.mutateAsync({
         title: title.trim(),
         description: description.trim(),
         needed: needed.trim(),
-        scope: "sbu",
+        scope: reportScope,
+        project: reportScope === "product" ? projectId : null,
       });
       setTitle("");
       setDescription("");
@@ -125,6 +142,30 @@ export default function BlockersListScreen() {
               />
             }
           >
+            <Input
+              accessibilityLabel="Search blockers"
+              placeholder="Search blockers"
+              value={search}
+              onChangeText={setSearch}
+            />
+            <View className="flex-row gap-2">
+              {(["all", "sbu", "product"] as const).map((scope) => (
+                <Button
+                  key={scope}
+                  size="sm"
+                  variant={scopeFilter === scope ? "secondary" : "outline"}
+                  onPress={() => setScopeFilter(scope)}
+                >
+                  <Text>
+                    {scope === "all"
+                      ? "All scopes"
+                      : scope === "sbu"
+                        ? "SBU"
+                        : "Product"}
+                  </Text>
+                </Button>
+              ))}
+            </View>
             <Tabs
               value={view}
               onValueChange={(next) => setView(next as BlockerView)}
@@ -264,6 +305,8 @@ export default function BlockersListScreen() {
               onChangeText={setDescription}
               placeholder="Details (optional)"
             />
+            <View className="flex-row gap-2">{(["sbu", "product"] as const).map((value) => <Button key={value} variant={reportScope === value ? "secondary" : "outline"} onPress={() => setReportScope(value)}><Text>{value === "sbu" ? "SBU" : "Product"}</Text></Button>)}</View>
+            {reportScope === "product" ? <Select value={projectId ? { value: String(projectId), label: projects.data?.find((p) => p.id === projectId)?.title ?? "Project" } : undefined} onValueChange={(option) => { if (option) setProjectId(Number(option.value)); }}><SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger><SelectContent>{projects.data?.map((p) => <SelectItem key={p.id} value={String(p.id)} label={p.title} />)}</SelectContent></Select> : null}
             {formError ? (
               <Text className="text-xs text-destructive">{formError}</Text>
             ) : null}

@@ -1,3 +1,4 @@
+import { BoardSubtasks } from "@/features/boards/subtasks";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -26,9 +27,17 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import {
+  canEditBoardTasks,
+  doneRuleProblem,
+} from "@/features/boards/permissions";
+import { BoardTaskProperties } from "@/features/boards/task-properties";
+import { messageText } from "@/lib/api/communication";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBoardColumns,
+  useBoardDetail,
   useBoardTaskActivity,
   useBoardTaskComments,
   useBoardTaskDetail,
@@ -44,20 +53,29 @@ export default function BoardTaskDetailScreen() {
     boardId?: string;
     taskId?: string;
     columnId?: string;
+    unitId?: string;
   }>();
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
-  const unitId = Number(selectedWorkspace.id);
+  const unitId = Number(params.unitId ?? selectedWorkspace.id);
   const boardId = Number(params.boardId);
   const columnId = Number(params.columnId);
   const taskId = Number(params.taskId);
 
+  const boardQuery = useBoardDetail(unitId, boardId);
+  const canEdit = canEditBoardTasks(boardQuery.data?.my_role);
+  const [actionError, setActionError] = useState<unknown>();
   const taskQuery = useBoardTaskDetail(unitId, boardId, columnId, taskId);
   const columnsQuery = useBoardColumns(unitId, boardId);
   const commentsQuery = useBoardTaskComments(unitId, boardId, columnId, taskId);
   const activityQuery = useBoardTaskActivity(unitId, boardId, columnId, taskId);
 
   const updateTask = useUpdateBoardTask(unitId, boardId);
-  const addComment = useCreateBoardTaskComment(unitId, boardId, columnId, taskId);
+  const addComment = useCreateBoardTaskComment(
+    unitId,
+    boardId,
+    columnId,
+    taskId,
+  );
   const deleteComment = useDeleteBoardTaskComment(
     unitId,
     boardId,
@@ -70,15 +88,17 @@ export default function BoardTaskDetailScreen() {
     taskId,
   );
 
-  const [tab, setTab] = useState<"details" | "comments" | "activity">("details");
+  const [tab, setTab] = useState<"details" | "comments" | "activity">(
+    "details",
+  );
   const [commentBody, setCommentBody] = useState("");
-  const [editTitle, setEditTitle] = useState("");
-  const [editDescription, setEditDescription] = useState("");
+  const [editTitle, setEditTitle] = useState<string | null>(null);
+  const [editDescription, setEditDescription] = useState<string | null>(null);
 
   const task = taskQuery.data;
   const columns = columnsQuery.data ?? [];
-  const comments = commentsQuery.data?.results ?? [];
-  const activities = activityQuery.data?.results ?? [];
+  const comments = commentsQuery.data?.pages.flatMap((page) => page.results) ?? [];
+  const activities = activityQuery.data?.pages.flatMap((page) => page.results) ?? [];
 
   async function handleSaveDetails() {
     if (!task) return;
@@ -86,8 +106,8 @@ export default function BoardTaskDetailScreen() {
       columnId: task.column,
       taskId: task.id,
       input: {
-        title: editTitle.trim() || task.title,
-        description: editDescription.trim() || task.description,
+        title: editTitle?.trim() ?? task.title,
+        description: editDescription ?? task.description,
       },
     });
   }
@@ -137,6 +157,19 @@ export default function BoardTaskDetailScreen() {
               />
             }
           >
+            <ApiFeedback
+              error={
+                actionError ??
+                boardQuery.error ??
+                updateTask.error ??
+                addComment.error ??
+                deleteComment.error ??
+                toggleReaction.error ??
+                commentsQuery.error ??
+                activityQuery.error
+              }
+              loading={taskQuery.isLoading}
+            />
             {taskQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -163,6 +196,7 @@ export default function BoardTaskDetailScreen() {
                   <Text className="text-base font-bold">{task.title}</Text>
                   {columns.length > 0 ? (
                     <Select
+                      disabled={!canEdit}
                       value={{
                         value: String(task.column),
                         label:
@@ -170,16 +204,32 @@ export default function BoardTaskDetailScreen() {
                           "Column",
                       }}
                       onValueChange={(opt) => {
-                        if (opt) {
-                          updateTask.mutate({
-                            columnId: task.column,
-                            taskId: task.id,
-                            input: { column: Number(opt.value) },
-                          });
+                        if (opt && Number(opt.value) !== task.column) {
+                          const target = Number(opt.value);
+                          const problem = doneRuleProblem(
+                            columns.find((c) => c.id === target),
+                            task,
+                          );
+                          if (problem) {
+                            setActionError(new Error(problem));
+                            return;
+                          }
+                          setActionError(undefined);
+                          updateTask.mutate(
+                            {
+                              columnId: task.column,
+                              taskId: task.id,
+                              input: { column: target },
+                            },
+                            {
+                              onSuccess: () =>
+                                router.setParams({ columnId: String(target) }),
+                            },
+                          );
                         }
                       }}
                     >
-                      <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background px-3 shadow-none sm:h-11">
+                      <SelectTrigger accessibilityLabel="Move card to column" className="h-11 rounded-xl border-border/80 bg-background px-3 shadow-none sm:h-11">
                         <SelectValue placeholder="Column" className="text-sm" />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
@@ -217,33 +267,50 @@ export default function BoardTaskDetailScreen() {
             </Tabs>
 
             {tab === "details" && task ? (
-              <Card className="rounded-2xl py-0 shadow-none">
-                <CardContent className="gap-3 p-4">
-                  <Text className="text-xs font-semibold text-muted-foreground">
-                    Edit Card
-                  </Text>
-                  <Input
-                    value={editTitle || task.title}
-                    onChangeText={setEditTitle}
-                    placeholder="Title"
-                  />
-                  <Input
-                    value={editDescription || task.description}
-                    onChangeText={setEditDescription}
-                    placeholder="Description"
-                    multiline
-                  />
-                  <Button
-                    variant="navy"
-                    disabled={updateTask.isPending}
-                    onPress={() => void handleSaveDetails()}
-                  >
-                    <Text>
-                      {updateTask.isPending ? "Saving..." : "Save Changes"}
+              <View className="gap-4">
+                <BoardSubtasks unitId={unitId} boardId={boardId} task={task} canEdit={canEdit} />
+                <BoardTaskProperties
+                  key={`${task.id}:${task.column}`}
+                  unitId={unitId}
+                  boardId={boardId}
+                  task={task}
+                  members={boardQuery.data?.members ?? []}
+                  canEdit={canEdit}
+                />
+                <Card className="rounded-2xl py-0 shadow-none">
+                  <CardContent className="gap-3 p-4">
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      Edit Card
                     </Text>
-                  </Button>
-                </CardContent>
-              </Card>
+                    <Input
+                      value={editTitle ?? task.title}
+                      onChangeText={setEditTitle}
+                      placeholder="Title"
+                    />
+                    <Input
+                      value={editDescription ?? messageText(task.description)}
+                      onChangeText={setEditDescription}
+                      placeholder="Description"
+                      multiline
+                    />
+                    <Button
+                      variant="navy"
+                      disabled={
+                        updateTask.isPending ||
+                        !canEdit ||
+                        (editTitle !== null && !editTitle.trim())
+                      }
+                      onPress={() => {
+                        void handleSaveDetails().catch(setActionError);
+                      }}
+                    >
+                      <Text>
+                        {updateTask.isPending ? "Saving..." : "Save Changes"}
+                      </Text>
+                    </Button>
+                  </CardContent>
+                </Card>
+              </View>
             ) : null}
 
             {tab === "comments" ? (
@@ -258,13 +325,16 @@ export default function BoardTaskDetailScreen() {
                   <Button
                     variant="navy"
                     size="icon"
-                    disabled={addComment.isPending}
-                    onPress={() => void handlePostComment()}
+                    disabled={addComment.isPending || !canEdit}
+                    onPress={() => {
+                      void handlePostComment().catch(setActionError);
+                    }}
                   >
                     <Icon as={Send} size={16} className="text-white" />
                   </Button>
                 </View>
 
+                <LoadMore {...commentsQuery} />
                 {comments.map((c) => (
                   <Card key={c.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-2 p-3.5">
@@ -311,7 +381,9 @@ export default function BoardTaskDetailScreen() {
                           </Button>
                         </View>
                       </View>
-                      <Text className="text-sm">{c.body ?? "(Attachment)"}</Text>
+                      <Text className="text-sm">
+                        {c.body ?? "(Attachment)"}
+                      </Text>
                     </CardContent>
                   </Card>
                 ))}
@@ -320,16 +392,23 @@ export default function BoardTaskDetailScreen() {
 
             {tab === "activity" ? (
               <View className="gap-2.5">
+                <LoadMore {...activityQuery} />
                 {activities.map((act) => (
                   <Card key={act.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-1 p-3">
-                      <Badge variant="secondary" className="self-start border-0 bg-muted">
+                      <Badge
+                        variant="secondary"
+                        className="self-start border-0 bg-muted"
+                      >
                         <Text className="text-[10px]">
                           {act.actor?.full_name ?? act.actor?.name ?? "Update"}
                         </Text>
                       </Badge>
                       <Text className="text-xs text-muted-foreground">
-                        {act.description ?? act.message ?? act.action ?? "Updated"}
+                        {act.description ??
+                          act.message ??
+                          act.action ??
+                          "Updated"}
                       </Text>
                     </CardContent>
                   </Card>
