@@ -29,7 +29,10 @@ export function IconInput({
       <Icon
         as={icon}
         size={20}
-        className="text-muted-foreground mr-3 shrink-0"
+        className={cn(
+          "text-muted-foreground mr-3 shrink-0",
+          error && "text-destructive",
+        )}
       />
       <Input
         aria-invalid={error}

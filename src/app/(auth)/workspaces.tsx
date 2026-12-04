@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
+import { ApiFeedback } from "@/components/ui/api-feedback";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { AuthScreen } from "@/components/layout/auth-screen";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,9 @@ export default function WorkspacesScreen() {
   const signedIn = useAuthStore((s) => s.signedIn);
   const fetchWorkspaces = useAuthStore((s) => s.fetchWorkspaces);
   const selectWorkspace = useAuthStore((s) => s.selectWorkspace);
-  const signIn = useAuthStore((s) => s.signIn);
+  const error = useAuthStore((s) => s.error);
+  const [loading, setLoading] = useState(true);
+  const clearError = useAuthStore((s) => s.clearError);
 
   const [selected, setSelected] = useState<string>(selectedWorkspace.id);
   const activeSelected = workspaces.some((w) => w.id === selected)
@@ -24,12 +27,22 @@ export default function WorkspacesScreen() {
     : (workspaces[0]?.id ?? selected);
 
   useEffect(() => {
-    void fetchWorkspaces();
-  }, [fetchWorkspaces]);
+    if (!signedIn) {
+      router.replace("/sign-in");
+      return;
+    }
+    let mounted = true;
+    void fetchWorkspaces().finally(() => {
+      if (mounted) setLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [fetchWorkspaces, signedIn]);
 
   function enter() {
+    if (!signedIn || !workspaces.some((w) => w.id === activeSelected)) return;
     selectWorkspace(activeSelected);
-    if (!signedIn) signIn();
     router.replace("/home");
   }
 
@@ -37,7 +50,12 @@ export default function WorkspacesScreen() {
     <AuthScreen
       className="pt-12"
       footer={
-        <Button variant="navy" size="lg" onPress={enter}>
+        <Button
+          variant="navy"
+          size="lg"
+          disabled={loading || !signedIn || !workspaces.length}
+          onPress={enter}
+        >
           <Text>Continue</Text>
         </Button>
       }
@@ -52,6 +70,20 @@ export default function WorkspacesScreen() {
         </Text>
       </View>
 
+      <ApiFeedback
+        error={error ? new Error(error) : undefined}
+        loading={loading}
+        empty={
+          !loading && !error && !workspaces.length
+            ? "No business units are assigned to your account."
+            : undefined
+        }
+        onRetry={() => {
+          clearError();
+          setLoading(true);
+          void fetchWorkspaces().finally(() => setLoading(false));
+        }}
+      />
       <RadioGroup
         value={activeSelected}
         onValueChange={setSelected}

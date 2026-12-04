@@ -1,3 +1,4 @@
+import { requestAll } from "./pages";
 import { createApiClient, type ApiFetch, type ApiOperation } from "./client";
 import { getApiBaseUrl } from "./config";
 
@@ -8,6 +9,7 @@ export const AUTH_OPERATIONS = {
     method: "POST",
     path: "/authentication/users/login/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   verifyOtp: {
     method: "POST",
@@ -16,36 +18,43 @@ export const AUTH_OPERATIONS = {
       { name: "id", in: "path", required: true },
       { name: "data", in: "body", required: true },
     ],
+    skipAuthRefresh: true,
   },
   resendOtp: {
     method: "POST",
     path: "/authentication/users/resend-otp/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   onboardClientLogin: {
     method: "POST",
     path: "/authentication/onboard-client/login/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   forgotPassword: {
     method: "POST",
     path: "/authentication/users/forgot-password/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   verifyPasswordResetOtp: {
     method: "POST",
     path: "/authentication/users/verify-password-reset-otp/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   resetPassword: {
     method: "POST",
     path: "/authentication/users/reset-password/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   refreshToken: {
     method: "POST",
     path: "/authentication/token/refresh/",
     parameters: [{ name: "data", in: "body", required: true }],
+    skipAuthRefresh: true,
   },
   me: {
     method: "GET",
@@ -64,15 +73,24 @@ export type LoginRequest = {
 };
 
 export type LoginResponse = {
-  message: string;
+  message?: string;
   user_id: number;
+  user_type?: UserType;
+  access?: string;
+  refresh?: string;
+  access_token?: string;
+  refresh_token?: string;
+  expires_at?: number | string;
+  is_client?: boolean;
 };
 
 export type VerifyOtpResponse = {
-  message: string;
-  refresh: string;
-  access: string;
-  expires_at?: number;
+  message?: string;
+  refresh?: string;
+  access?: string;
+  access_token?: string;
+  refresh_token?: string;
+  expires_at?: number | string;
   token?: string;
   is_client?: boolean;
 };
@@ -80,6 +98,7 @@ export type VerifyOtpResponse = {
 export type OnboardClientLoginResponse = {
   access_token: string;
   refresh_token: string;
+  expires_at?: number | string;
   user_id?: number;
   client_id?: number;
   project_id?: number | null;
@@ -112,6 +131,8 @@ export type BusinessUnitApiItem = {
 export type AuthApiClientOptions = {
   baseUrl?: string;
   getAccessToken?: () => string | undefined;
+  refreshAccessToken?: () => Promise<string | null | undefined>;
+  onUnauthorized?: () => void;
   fetch?: ApiFetch;
 };
 
@@ -119,6 +140,8 @@ export function createAuthApi(options: AuthApiClientOptions = {}) {
   const client = createApiClient({
     baseUrl: options.baseUrl ?? getApiBaseUrl(),
     getAccessToken: options.getAccessToken,
+    refreshAccessToken: options.refreshAccessToken,
+    onUnauthorized: options.onUnauthorized,
     fetch: options.fetch,
   });
 
@@ -159,8 +182,11 @@ export function createAuthApi(options: AuthApiClientOptions = {}) {
       userToken: string,
       signal?: AbortSignal,
     ): Promise<OnboardClientLoginResponse> {
+      const trimmed = userToken.trim();
+      const normalizedToken =
+        trimmed.length <= 6 ? trimmed.toUpperCase() : trimmed;
       const res = await client.request(AUTH_OPERATIONS.onboardClientLogin, {
-        body: { user_token: userToken.trim().toUpperCase() },
+        body: { user_token: normalizedToken },
         signal,
       });
       return res as OnboardClientLoginResponse;
@@ -192,10 +218,18 @@ export function createAuthApi(options: AuthApiClientOptions = {}) {
     async resetPassword(
       email: string,
       newPassword: string,
-      signal?: AbortSignal,
+      otpOrSignal?: string | AbortSignal,
+      maybeSignal?: AbortSignal,
     ): Promise<{ message: string }> {
+      const otp = typeof otpOrSignal === "string" ? otpOrSignal : undefined;
+      const signal = typeof otpOrSignal === "string" ? maybeSignal : otpOrSignal;
+      const body: Record<string, string> = {
+        email: email.trim().toLowerCase(),
+        new_password: newPassword,
+      };
+      if (otp) body.otp = otp;
       const res = await client.request(AUTH_OPERATIONS.resetPassword, {
-        body: { email: email.trim().toLowerCase(), new_password: newPassword },
+        body,
         signal,
       });
       return res as { message: string };
@@ -218,16 +252,7 @@ export function createAuthApi(options: AuthApiClientOptions = {}) {
     },
 
     async listBusinessUnits(signal?: AbortSignal): Promise<BusinessUnitApiItem[]> {
-      const res = await client.request(AUTH_OPERATIONS.businessUnits, { signal });
-      if (Array.isArray(res)) return res as BusinessUnitApiItem[];
-      if (
-        res &&
-        typeof res === "object" &&
-        Array.isArray((res as { results?: unknown }).results)
-      ) {
-        return (res as { results: BusinessUnitApiItem[] }).results;
-      }
-      return [];
+      return requestAll<BusinessUnitApiItem>(AUTH_OPERATIONS.businessUnits, { signal }, client);
     },
   };
 }

@@ -1,0 +1,120 @@
+/** `Notification.notification_type` — the full enum HR now publishes. */
+export const NOTIFICATION_TYPES = [
+  "task_created",
+  "task_status_changed",
+  "task_sprint_moved",
+  "task_position_changed",
+  "assignee_added",
+  "assignee_removed",
+  "watcher_added",
+  "watcher_removed",
+  "comment_added",
+  "comment_edited",
+  "comment_deleted",
+  "attachment_added",
+  "attachment_deleted",
+  "task_deleted",
+  "task_restored",
+  "milestone_created",
+  "milestone_updated",
+  "sprint_created",
+  "sprint_updated",
+  "meeting_scheduled",
+  "playbook_published",
+  "playbook_updated",
+  "guidance_published",
+  "guidance_updated",
+  "custom",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** `Notification.status` — delivery status, not read status; see `is_unread`/`read_at` for that. */
+export const NOTIFICATION_STATUSES = [
+  "pending",
+  "sent",
+  "failed",
+  "read",
+] as const;
+export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
+
+/** A person as `recipient_detail`/`assignee_detail` describe them. */
+export interface NotificationPersonSummary {
+  id: number;
+  name: string;
+  email: string;
+  image: string | null;
+}
+
+/**
+ * `content_object_summary` — what the notification is about. Only the "task"
+ * shape is confirmed so far (the fields below), so everything past `id`/`type`
+ * is optional: a future type (e.g. "milestone", "sprint", "comment") may not
+ * carry sprint/milestone/project ids the same way.
+ *
+ * `id` mirrors `content_type`'s id, not the referenced object's - use the
+ * notification's own `object_id` for the actual task/milestone/etc. id.
+ */
+export interface NotificationObjectSummary {
+  id: number;
+  type: string;
+  title: string;
+  sprint_id?: number;
+  milestone_id?: number;
+  business_unit_id?: number;
+  project_id?: number;
+  /** Set when `type` is "task": its milestone, sprint and project names. */
+  milestone_name?: string;
+  sprint_name?: string;
+  project_name?: string;
+  /** Set when `type` is "boardtask". */
+  board_id?: number;
+  board_name?: string;
+  column_name?: string;
+}
+
+/** GET /pms/notifications/ — one row of the bell dropdown. */
+export interface Notification {
+  id: number;
+  recipient: number;
+  recipient_detail: NotificationPersonSummary;
+  notification_type: NotificationType;
+  title: string;
+  message: string;
+  display_message: string;
+  channels: string[];
+  status: NotificationStatus;
+  read_at: string | null;
+  content_type: number;
+  object_id: number;
+  content_object_summary: NotificationObjectSummary | null;
+  payload: Record<string, unknown>;
+  /** Present when `notification_type` is one of the assignee_* events; null otherwise. */
+  assignee_detail: NotificationPersonSummary[] | null;
+  is_unread: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationPage {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: Notification[];
+}
+
+/**
+ * One row of GET /pms/notification-preferences/preferences/: whether the
+ * signed-in user receives `event`. `event` is a string rather than
+ * `NotificationType` because HR lists more events than that enum holds.
+ */
+export interface NotificationPreference {
+  id: number;
+  /** Display name, e.g. "Feature Updated". */
+  event_label: string;
+  event: string;
+  /** The section it is listed under, e.g. "tasks". */
+  group: string;
+  /** The section's display name, e.g. "Tasks". */
+  group_label: string;
+  is_enabled: boolean;
+}

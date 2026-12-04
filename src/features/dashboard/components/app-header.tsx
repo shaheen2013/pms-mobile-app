@@ -1,12 +1,11 @@
 import { router } from "expo-router";
-import { Bell, CheckCheck, ChevronRight, Search } from "lucide-react-native";
+import { Bell, ChevronRight, Search } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BrandMark } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -17,42 +16,56 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import { CHANNELS, MILESTONES } from "@/features/workspace/data";
-import { useWork } from "@/features/workspace/provider";
+import { useUnseenCount } from "@/lib/api/hooks/use-notifications";
+import { useMyTasks } from "@/lib/api/hooks/use-pms";
+import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import { useAuthStore } from "@/store/use-auth-store";
+import { ApiFeedback } from "@/components/ui/api-feedback";
 
 export function AppHeader() {
-  const { tasks } = useWork();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [hasUnread, setHasUnread] = useState(true);
   const [query, setQuery] = useState("");
-  const results = useMemo(() => {
-    const items = [
-      ...MILESTONES.map((item) => ({
-        id: item.id,
-        title: `${item.code} · ${item.title}`,
-        type: "Milestone",
-        href: "/milestones" as const,
-      })),
-      ...CHANNELS.map((item) => ({
-        id: item.id,
-        title: `# ${item.name}`,
-        type: "Channel",
-        href: "/inbox" as const,
-      })),
-      ...tasks.map((item) => ({
-        id: item.id,
-        title: item.title,
-        type: "Task",
-        href: "/my-work" as const,
-      })),
-    ];
-    return items
-      .filter((item) =>
-        item.title.toLowerCase().includes(query.trim().toLowerCase()),
-      )
-      .slice(0, 8);
-  }, [query, tasks]);
+  const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
+  const unseen = useUnseenCount();
+  const unread = unseen.data ?? 0;
+  const tasks = useMyTasks(searchOpen);
+  const projects = useBusinessUnitProjects(unitId);
+  const results = useMemo(
+    () =>
+      [
+        ...(projects.data ?? []).map((project) => ({
+          id: `project-${project.id}`,
+          title: project.title,
+          type: "Project",
+          href: {
+            pathname: "/projects/[projectId]" as const,
+            params: { projectId: String(project.id) },
+          },
+        })),
+        ...(tasks.data?.pages.flatMap((page) => page.results) ?? [])
+          .filter((task) => task.unit_id === unitId)
+          .map((task) => ({
+            id: `task-${task.id}`,
+            title: task.title,
+            type: "Assigned task",
+            href: {
+              pathname: "/tasks/[taskId]" as const,
+              params: {
+                taskId: String(task.id),
+                unitId: String(task.unit_id),
+                projectId: String(task.project_id),
+                milestoneId: String(task.milestone_id),
+                sprintId: String(task.sprint),
+              },
+            },
+          })),
+      ]
+        .filter((item) =>
+          item.title.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .slice(0, 20),
+    [projects.data, tasks.data, unitId, query],
+  );
 
   return (
     <SafeAreaView edges={["top"]} className="bg-brand-navy">
@@ -75,12 +88,12 @@ export function AppHeader() {
           size="icon"
           className="relative size-11 rounded-full active:bg-white/10 sm:size-11"
           accessibilityLabel={
-            hasUnread ? "Notifications, 2 unread" : "Notifications"
+            unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
           }
-          onPress={() => setNotificationsOpen(true)}
+          onPress={() => router.push("/notifications")}
         >
           <Icon as={Bell} size={21} className="text-white" />
-          {hasUnread && (
+          {unread > 0 && (
             <View
               pointerEvents="none"
               className="absolute right-3 top-2 size-2 rounded-full border border-brand-navy bg-orange-500"
@@ -93,16 +106,20 @@ export function AppHeader() {
           <DialogHeader>
             <DialogTitle>Search your workspace</DialogTitle>
             <DialogDescription>
-              Find a task, milestone, or conversation.
+              Find a project or an assigned task in this workspace.
             </DialogDescription>
           </DialogHeader>
           <Input
-            accessibilityLabel="Search tasks, milestones, and channels"
+            accessibilityLabel="Search projects and assigned tasks"
             placeholder="What are you looking for?"
             value={query}
             onChangeText={setQuery}
             className="h-12 rounded-xl sm:h-12"
             autoFocus
+          />
+          <ApiFeedback
+            error={tasks.error ?? projects.error}
+            loading={tasks.isLoading}
           />
           <ScrollView className="max-h-80" keyboardShouldPersistTaps="handled">
             {results.map((result) => (
@@ -134,44 +151,6 @@ export function AppHeader() {
               </Text>
             )}
           </ScrollView>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen}>
-        <DialogContent className="max-w-md rounded-2xl sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Notifications</DialogTitle>
-            <DialogDescription>
-              {hasUnread
-                ? "You have 2 new workspace updates."
-                : "You’re all caught up."}
-            </DialogDescription>
-          </DialogHeader>
-          <Card className="gap-3 rounded-xl p-4 shadow-none">
-            <Text className="text-sm font-semibold">
-              Your workspace is ready
-            </Text>
-            <Text className="text-xs leading-5 text-muted-foreground">
-              Your team’s projects, tasks, and conversations are all in one
-              place.
-            </Text>
-          </Card>
-          <Card className="gap-3 rounded-xl p-4 shadow-none">
-            <Text className="text-sm font-semibold">
-              The launch is getting closer
-            </Text>
-            <Text className="text-xs leading-5 text-muted-foreground">
-              31 of 64 tasks are complete in the Final Launch Milestone.
-            </Text>
-          </Card>
-          <Button
-            variant="outline"
-            disabled={!hasUnread}
-            className="h-11 rounded-xl"
-            onPress={() => setHasUnread(false)}
-          >
-            <Icon as={CheckCheck} size={17} />
-            <Text>Mark all as read</Text>
-          </Button>
         </DialogContent>
       </Dialog>
     </SafeAreaView>

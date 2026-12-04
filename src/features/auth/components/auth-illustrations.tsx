@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { Info } from "lucide-react-native";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
@@ -42,17 +43,61 @@ const HERO_ASSETS: Record<
   },
 };
 
+function HeroDropShadow({ width }: { width: number }) {
+  const shadowWidth = Math.round(width * 0.78);
+  const shadowHeight = 16;
+
+  return (
+    <View
+      pointerEvents="none"
+      className="-mt-1.5 items-center justify-center"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg width={shadowWidth} height={shadowHeight}>
+        <Defs>
+          <RadialGradient id="heroShadowGrad" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#082B49" stopOpacity={0.22} />
+            <Stop offset="55%" stopColor="#0058CC" stopOpacity={0.1} />
+            <Stop offset="100%" stopColor="#0058CC" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse
+          cx={shadowWidth / 2}
+          cy={shadowHeight / 2}
+          rx={shadowWidth / 2}
+          ry={shadowHeight / 2}
+          fill="url(#heroShadowGrad)"
+        />
+      </Svg>
+    </View>
+  );
+}
+
+const IOS_HERO_SHADOW =
+  Platform.OS === "ios"
+    ? {
+        shadowColor: "#0058CC",
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.16,
+        shadowRadius: 14,
+      }
+    : undefined;
+
 export function AuthHeroIcon({ variant }: { variant: AuthHeroVariant }) {
   const asset = HERO_ASSETS[variant];
 
   return (
     <View className="items-center justify-center">
-      <Image
-        source={asset.source}
-        accessibilityLabel={asset.label}
-        contentFit="contain"
-        style={{ width: asset.width, height: asset.height }}
-      />
+      <View style={IOS_HERO_SHADOW}>
+        <Image
+          source={asset.source}
+          accessibilityLabel={asset.label}
+          contentFit="contain"
+          style={{ width: asset.width, height: asset.height }}
+        />
+      </View>
+      <HeroDropShadow width={asset.width} />
     </View>
   );
 }
@@ -86,12 +131,15 @@ export function OnboardingClipboardIllustration({
   const asset = ONBOARDING_ASSETS[slideIndex] ?? ONBOARDING_ASSETS[0];
   return (
     <View className="h-44 items-center justify-center py-1">
-      <Image
-        source={asset.source}
-        accessibilityLabel={asset.label}
-        contentFit="contain"
-        style={{ width: asset.width, height: asset.height }}
-      />
+      <View style={IOS_HERO_SHADOW}>
+        <Image
+          source={asset.source}
+          accessibilityLabel={asset.label}
+          contentFit="contain"
+          style={{ width: asset.width, height: asset.height }}
+        />
+      </View>
+      <HeroDropShadow width={Math.min(asset.width, 180)} />
     </View>
   );
 }

@@ -34,3 +34,25 @@ test('client code uses text keyboard, uppercase and a six-character paste', asyn
   await fireEvent.changeText(first, 'c7-f2 k9');
   expect(Array.from({ length: 6 }, (_, i) => view.getByLabelText(`Access code character ${i + 1}`).props.value).join('')).toBe('C7F2K9');
 });
+
+test('backspace deletes filled digit and moves back to delete previous digit', async () => {
+  const view = await render(<Form />);
+  const box1 = view.getByLabelText('Code digit 1');
+  await fireEvent.changeText(box1, '888263');
+
+  const box6 = view.getByLabelText('Code digit 6');
+  await fireEvent(box6, 'keyPress', { nativeEvent: { key: 'Backspace' } });
+  expect(box6.props.value).toBe('');
+
+  // Pressing backspace on an already-empty box clears the previous box.
+  await fireEvent(box6, 'keyPress', { nativeEvent: { key: 'Backspace' } });
+  expect(view.getByLabelText('Code digit 5').props.value).toBe('');
+});
+
+test('pasting formatted 6-digit OTP with spaces or into a filled box fills all 6 digits', async () => {
+  const view = await render(<Form />);
+  const box1 = view.getByLabelText('Code digit 1');
+  await fireEvent.changeText(box1, '8');
+  await fireEvent.changeText(box1, '812 34-56');
+  expect(Array.from({ length: 6 }, (_, i) => view.getByLabelText(`Code digit ${i + 1}`).props.value).join('')).toBe('123456');
+});

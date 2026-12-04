@@ -9,6 +9,10 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { AuthHeroIcon } from "@/features/auth/components/auth-illustrations";
 import { IconInput } from "@/features/auth/components/icon-input";
+import {
+  validateConfirmPassword,
+  validatePassword,
+} from "@/features/auth/validation";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function SetNewPasswordScreen() {
@@ -22,18 +26,22 @@ export default function SetNewPasswordScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+
+  const passwordError = passwordTouched ? validatePassword(password, 8) : null;
+  const confirmError = confirmTouched
+    ? validateConfirmPassword(password, confirmPassword)
+    : null;
+  const displayConfirmError = confirmError ?? apiError;
 
   async function submit() {
-    if (password.length < 8) {
-      setError("Enter a password with at least 8 characters.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-    setError(null);
+    setPasswordTouched(true);
+    setConfirmTouched(true);
+    const pErr = validatePassword(password, 8);
+    const cErr = validateConfirmPassword(password, confirmPassword);
+    if (pErr || cErr) return;
+
     const ok = await confirmPasswordReset(email, password);
     if (ok) {
       router.replace({
@@ -59,61 +67,71 @@ export default function SetNewPasswordScreen() {
       </View>
 
       <View className="mt-8 gap-4">
-        <IconInput
-          icon={LockKeyhole}
-          nativeID="new-password"
-          accessibilityLabel="New password"
-          value={password}
-          onChangeText={(value) => {
-            setPassword(value);
-            if (error) setError(null);
-            if (apiError) clearError();
-          }}
-          secureTextEntry={!showPassword}
-          autoCapitalize="none"
-          autoComplete="new-password"
-          textContentType="newPassword"
-          placeholder="New password"
-          returnKeyType="next"
-          error={!!(error || apiError)}
-          rightElement={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              accessibilityLabel={
-                showPassword ? "Hide password" : "Show password"
+        <View>
+          <IconInput
+            icon={LockKeyhole}
+            nativeID="new-password"
+            accessibilityLabel="New password"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              if (!passwordTouched && value.length > 0) {
+                setPasswordTouched(true);
               }
-              onPress={() => setShowPassword((prev) => !prev)}
-            >
-              <Icon
-                as={showPassword ? EyeOff : Eye}
-                size={20}
-                className="text-muted-foreground"
-              />
-            </Button>
-          }
-        />
+              if (apiError) clearError();
+            }}
+            onBlur={() => setPasswordTouched(true)}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="new-password"
+            textContentType="newPassword"
+            placeholder="New password"
+            returnKeyType="next"
+            error={!!passwordError}
+            rightElement={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                accessibilityLabel={
+                  showPassword ? "Hide password" : "Show password"
+                }
+                onPress={() => setShowPassword((prev) => !prev)}
+              >
+                <Icon
+                  as={showPassword ? EyeOff : Eye}
+                  size={20}
+                  className="text-muted-foreground"
+                />
+              </Button>
+            }
+          />
+          <FieldError message={passwordError} />
+        </View>
 
-        <IconInput
-          icon={LockKeyhole}
-          nativeID="confirm-password"
-          accessibilityLabel="Confirm new password"
-          value={confirmPassword}
-          onChangeText={(value) => {
-            setConfirmPassword(value);
-            if (error) setError(null);
-            if (apiError) clearError();
-          }}
-          secureTextEntry={!showConfirm}
-          autoCapitalize="none"
-          autoComplete="new-password"
-          textContentType="newPassword"
-          placeholder="Confirm new password"
-          returnKeyType="go"
-          onSubmitEditing={submit}
-          error={!!(error || apiError)}
-          rightElement={
+        <View>
+          <IconInput
+            icon={LockKeyhole}
+            nativeID="confirm-password"
+            accessibilityLabel="Confirm new password"
+            value={confirmPassword}
+            onChangeText={(value) => {
+              setConfirmPassword(value);
+              if (!confirmTouched && value.length > 0) {
+                setConfirmTouched(true);
+              }
+              if (apiError) clearError();
+            }}
+            onBlur={() => setConfirmTouched(true)}
+            secureTextEntry={!showConfirm}
+            autoCapitalize="none"
+            autoComplete="new-password"
+            textContentType="newPassword"
+            placeholder="Confirm new password"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            error={!!displayConfirmError}
+            rightElement={
             <Button
               variant="ghost"
               size="icon"
@@ -131,8 +149,8 @@ export default function SetNewPasswordScreen() {
             </Button>
           }
         />
-
-        <FieldError message={error ?? apiError} />
+          <FieldError message={displayConfirmError} />
+        </View>
 
         <Button
           variant="navy"

@@ -8,14 +8,23 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { PortalHost } from "@rn-primitives/portal";
+import * as Network from "expo-network";
+import {
+  focusManager,
+  onlineManager,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { AppState, Platform } from "react-native";
 
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
+import { queryClient } from "@/lib/api/query-client";
 import { applyDefaultAppearance } from "@/lib/appearance";
 import { NAV_THEME } from "@/lib/theme";
 import { useAuthStore } from "@/store/use-auth-store";
+import { useLiveConnections } from "@/lib/ws/live-connections";
 import { useThemeStore } from "@/store/use-theme-store";
 
 applyDefaultAppearance();
@@ -34,12 +43,58 @@ export default function RootLayout() {
     void hydrateTheme();
   }, [hydrateTheme]);
 
-  return <RootNavigator />;
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = AppState.addEventListener("change", (status) => {
+      focusManager.setFocused(status === "active");
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    onlineManager.setEventListener((setOnline) => {
+      let active = true;
+      const update = (state: Network.NetworkState) => {
+        if (active)
+          setOnline(
+            state.isConnected !== false && state.isInternetReachable !== false,
+          );
+      };
+      void Network.getNetworkStateAsync()
+        .then(update)
+        .catch(() => {});
+      const subscription = Network.addNetworkStateListener(update);
+      return () => {
+        active = false;
+        subscription.remove();
+      };
+    });
+    return () => onlineManager.setEventListener(() => () => {});
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RootNavigator />
+    </QueryClientProvider>
+  );
 }
 
+const SESSION_EXPIRY_CHECK_MS = 60_000;
+
 function RootNavigator() {
+  useLiveConnections();
   const colorScheme = useAppColorScheme();
   const signedIn = useAuthStore((s) => s.signedIn);
+  const checkSessionExpiry = useAuthStore((s) => s.checkSessionExpiry);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    void checkSessionExpiry();
+    const timer = setInterval(() => {
+      void checkSessionExpiry();
+    }, SESSION_EXPIRY_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, checkSessionExpiry]);
 
   return (
     <ThemeProvider value={NAV_THEME[colorScheme]}>
@@ -53,9 +108,24 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="index" />
+        <Stack.Screen name="login/[token]" />
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="notification-preferences" />
+          <Stack.Screen name="channels/[channelId]" />
+          <Stack.Screen name="slack/index" />
+          <Stack.Screen name="slack/[conversationId]" />
+          <Stack.Screen name="projects/index" />
+          <Stack.Screen name="projects/[projectId]" />
+          <Stack.Screen name="milestones/[milestoneId]" />
+          <Stack.Screen name="tasks/[taskId]" />
+          <Stack.Screen name="boards/index" />
+          <Stack.Screen name="boards/[boardId]" />
+          <Stack.Screen name="boards/[boardId]/tasks/[taskId]" />
+          <Stack.Screen name="blockers/index" />
+          <Stack.Screen name="blockers/[blockerId]" />
         </Stack.Protected>
       </Stack>
       <PortalHost />

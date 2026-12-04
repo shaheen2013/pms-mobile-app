@@ -12,7 +12,7 @@ import {
   InfoCallout,
 } from "@/features/auth/components/auth-illustrations";
 import { IconInput } from "@/features/auth/components/icon-input";
-import { validateClientCode } from "@/features/auth/validation";
+import { validateClientAccessInput } from "@/features/auth/validation";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function ClientAccessScreen() {
@@ -22,15 +22,18 @@ export default function ClientAccessScreen() {
   const loginWithClientCode = useAuthStore((s) => s.loginWithClientCode);
 
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+
+  const localError = touched ? validateClientAccessInput(code) : null;
+  const displayError = localError ?? apiError;
 
   async function submit() {
-    const normalized = code.trim().toUpperCase();
-    const message = validateClientCode(normalized);
-    setError(message);
+    setTouched(true);
+    const trimmed = code.trim();
+    const message = validateClientAccessInput(trimmed);
     if (message) return;
 
-    const ok = await loginWithClientCode(normalized);
+    const ok = await loginWithClientCode(trimmed);
     if (ok) {
       router.replace("/workspaces");
     }
@@ -56,19 +59,19 @@ export default function ClientAccessScreen() {
             accessibilityLabel="Client access code"
             value={code}
             onChangeText={(value) => {
-              setCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
-              if (error) setError(null);
+              setCode(value.replace(/\s+/g, ""));
+              if (!touched && value.length > 0) setTouched(true);
               if (apiError) clearError();
             }}
-            autoCapitalize="characters"
+            onBlur={() => setTouched(true)}
+            autoCapitalize="none"
             autoCorrect={false}
-            maxLength={6}
-            placeholder="Client access code"
+            placeholder="Client access code or token"
             returnKeyType="go"
             onSubmitEditing={submit}
-            error={!!(error || apiError)}
+            error={!!displayError}
           />
-          <FieldError message={error ?? apiError} />
+          <FieldError message={displayError} />
         </View>
 
         <Button

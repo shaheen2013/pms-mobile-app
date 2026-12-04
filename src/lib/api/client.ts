@@ -10,9 +10,11 @@ export type ApiOperation = {
   path: string;
   parameters?: readonly ApiParameter[];
   consumes?: readonly string[];
+  skipAuthRefresh?: boolean;
 };
 
 export type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
+export type DrfFieldErrors = Record<string, string[]>;
 
 type Scalar = string | number | boolean;
 type QueryValue = Scalar | readonly Scalar[] | null | undefined;
@@ -21,10 +23,30 @@ export type RequestOptions = {
   query?: Record<string, QueryValue>;
   body?: unknown;
   signal?: AbortSignal;
+  timeoutMs?: number;
 };
+
+function parseFieldErrors(details: unknown): DrfFieldErrors | null {
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const target = Array.isArray(details)
+    ? details.find((item) => isRecord(item) && Object.keys(item).length > 0)
+    : details;
+  if (!isRecord(target)) return null;
+
+  const out: DrfFieldErrors = {};
+  for (const [key, val] of Object.entries(target)) {
+    if (Array.isArray(val) && val.length > 0) {
+      out[key] = val.map(String);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 type ErrorKind = 'configuration' | 'http' | 'network' | 'timeout' | 'cancelled' | 'response';
 export class ApiError extends Error {
+  public readonly fieldErrors: DrfFieldErrors | null;
+
   constructor(
     public readonly kind: ErrorKind,
     public readonly status?: number,
@@ -33,6 +55,7 @@ export class ApiError extends Error {
     // Never put request URLs, credentials or server text in loggable messages.
     super(status ? `API request failed (${status}).` : `API request failed: ${kind}.`);
     this.name = 'ApiError';
+    this.fieldErrors = parseFieldErrors(details);
   }
 }
 
@@ -45,11 +68,15 @@ function scalar(value: Scalar) {
 export function createApiClient({
   baseUrl,
   getAccessToken = () => undefined,
+  refreshAccessToken,
+  onUnauthorized,
   fetch: fetcher = globalThis.fetch,
   timeoutMs = 15000,
 }: {
   baseUrl: string;
   getAccessToken?: () => string | undefined;
+  refreshAccessToken?: () => Promise<string | null | undefined>;
+  onUnauthorized?: () => void;
   fetch?: ApiFetch;
   timeoutMs?: number;
 }) {
@@ -58,9 +85,23 @@ export function createApiClient({
     throw new ApiError('configuration');
   }
   const prefix = base.toString().replace(/\/$/, '');
+  let inFlightRefresh: Promise<string | null | undefined> | null = null;
 
-  return {
-    async request(operation: ApiOperation, options: RequestOptions = {}): Promise<unknown> {
+  async function runSingleFlightRefresh(): Promise<string | null | undefined> {
+    if (!refreshAccessToken) return null;
+    if (!inFlightRefresh) {
+      inFlightRefresh = refreshAccessToken().finally(() => {
+        inFlightRefresh = null;
+      });
+    }
+    return inFlightRefresh;
+  }
+
+  async function executeRequest(
+    operation: ApiOperation,
+    options: RequestOptions,
+    hasRetried: boolean,
+  ): Promise<unknown> {
       if (options.signal?.aborted) throw new ApiError('cancelled');
       if (!/^\/(?!\/)/.test(operation.path) || /[?#\\]/.test(operation.path) || !/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(operation.method)) {
         throw new ApiError('configuration');
@@ -113,11 +154,13 @@ export function createApiClient({
         }
       }
       const controller = new AbortController();
+      const requestTimeoutMs = options.timeoutMs ?? timeoutMs;
+      if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) throw new ApiError('configuration');
       let timedOut = false;
       const cancel = () => controller.abort();
       options.signal?.addEventListener('abort', cancel, { once: true });
       if (options.signal?.aborted) controller.abort();
-      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, requestTimeoutMs);
       try {
         const response = await fetcher(`${prefix}${path}${query.size ? `?${query}` : ''}`, {
           method: operation.method, headers, body, signal: controller.signal,
@@ -136,6 +179,29 @@ export function createApiClient({
         }
         if (timedOut) throw new ApiError('timeout');
         if (options.signal?.aborted) throw new ApiError('cancelled');
+        if (
+          response.status === 401 &&
+          !hasRetried &&
+          !operation.skipAuthRefresh &&
+          refreshAccessToken
+        ) {
+          clearTimeout(timer);
+          let nextToken: string | null | undefined;
+          try {
+            nextToken = await runSingleFlightRefresh();
+          } catch {
+            if (options.signal?.aborted) throw new ApiError('cancelled');
+            onUnauthorized?.();
+            throw new ApiError('http', response.status, result);
+          }
+          if (options.signal?.aborted) throw new ApiError('cancelled');
+          if (!nextToken) {
+            onUnauthorized?.();
+            throw new ApiError('http', response.status, result);
+          }
+          return executeRequest(operation, options, true);
+        }
+        if (response.status === 401 && hasRetried && !operation.skipAuthRefresh) onUnauthorized?.();
         if (!response.ok) throw new ApiError('http', response.status, result);
         return result;
       } catch (error) {
@@ -147,6 +213,11 @@ export function createApiClient({
         clearTimeout(timer);
         options.signal?.removeEventListener('abort', cancel);
       }
+  }
+
+  return {
+    async request(operation: ApiOperation, options: RequestOptions = {}): Promise<unknown> {
+      return executeRequest(operation, options, false);
     },
   };
 }

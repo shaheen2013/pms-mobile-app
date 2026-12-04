@@ -20,11 +20,14 @@ export default function ResetPasswordScreen() {
   const requestPasswordReset = useAuthStore((s) => s.requestPasswordReset);
 
   const [email, setEmail] = useState(storedEmail);
-  const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+
+  const localError = touched ? validateEmail(email) : null;
+  const displayError = localError ?? apiError;
 
   async function submit() {
+    setTouched(true);
     const message = validateEmail(email);
-    setError(message);
     if (message) return;
 
     const ok = await requestPasswordReset(email);
@@ -55,9 +58,10 @@ export default function ResetPasswordScreen() {
             value={email}
             onChangeText={(value) => {
               setEmail(value);
-              if (error) setError(null);
+              if (!touched && value.length > 0) setTouched(true);
               if (apiError) clearError();
             }}
+            onBlur={() => setTouched(true)}
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
@@ -66,9 +70,9 @@ export default function ResetPasswordScreen() {
             placeholder="Email address"
             returnKeyType="go"
             onSubmitEditing={submit}
-            error={!!(error || apiError)}
+            error={!!displayError}
           />
-          <FieldError message={error ?? apiError} />
+          <FieldError message={displayError} />
         </View>
 
         <Button

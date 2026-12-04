@@ -31,10 +31,10 @@ export function AppTabBar({
   return (
     <SafeAreaView
       edges={["bottom"]}
-      className="border-t border-border/70 bg-card"
+      className="border-t border-border/60 bg-card/95 shadow-lg shadow-black/5"
     >
       <Tabs
-        className="gap-0 px-2 pb-1 pt-2"
+        className="gap-0 px-3 pb-1.5 pt-2"
         value={state.routes[state.index].key}
         onValueChange={(routeKey) => {
           const event = emitter.emit({
@@ -60,30 +60,33 @@ export function AppTabBar({
                 value={route.key}
                 aria-controls={`tab-panel-${route.name}`}
                 accessibilityLabel={options.title ?? route.name}
-                className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl border-0 bg-transparent px-0 py-0 shadow-none dark:bg-transparent"
+                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:bg-transparent"
                 onLongPress={() =>
                   emitter.emit({ type: "tabLongPress", target: route.key })
                 }
               >
                 <View
                   className={cn(
-                    "h-7 w-12 items-center justify-center rounded-lg",
+                    "h-8 w-14 items-center justify-center rounded-full",
                     focused && "bg-primary/12",
                   )}
                 >
                   <Icon
                     as={TAB_ICONS[name] ?? Home}
                     size={20}
+                    strokeWidth={focused ? 2.3 : 1.8}
                     className={
                       focused ? "text-primary" : "text-muted-foreground"
                     }
-                    fill={focused && name === "home" ? "currentColor" : "none"}
                   />
                 </View>
                 <Text
+                  numberOfLines={1}
                   className={cn(
-                    "text-[10px] font-medium",
-                    focused ? "text-primary" : "text-muted-foreground",
+                    "text-[11px]",
+                    focused
+                      ? "font-semibold text-primary"
+                      : "font-medium text-muted-foreground",
                   )}
                 >
                   {options.title ?? route.name}
