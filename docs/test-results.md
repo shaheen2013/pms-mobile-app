@@ -1,5 +1,25 @@
 # Local verification results
 
+## Phase 0–4 verification: 2026-12-04 (Asia/Dhaka)
+
+Node 24.22.2; Expo SDK 58. Local checks only, with injected mock API responses.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| `npm run verify` | PASS | API reference drift, lint, TypeScript, Expo dependency check, both Jest projects |
+| Android/iOS Jest projects | PASS: 32 suites, 14,488 tests; 0 failures | 16 suites / 7,244 tests per platform; includes Phase 4 contracts, UI flows and session/socket races |
+| Lint / TypeScript | PASS | Removed duplicate type imports; no lint warnings in the final verify log |
+| Dependency compatibility | PASS using the installed SDK map | Network disabled; online compatibility was not checked |
+| Android and iOS JavaScript export | PASS | `npx expo export --platform android --platform ios --output-dir /tmp/pms-phase4-native-export --no-bytecode --max-workers 2`; JS bundle compilation, not signed native builds |
+
+The four prior UI assertions now pass. The pagination test subscribes to returned data during render; the select test retains real controls while replacing the portal's native geometry requirement. No production condition or assertion was disabled. Existing controls, server calls and movement/navigation assertions remain exercised. The regression matrix is in [testing.md](./testing.md).
+
+Live API behavior, actual Android/iPhone acceptance, Slack OAuth, physical pickers and uploads, accessibility and signed builds were not run. Local suite success does not establish those results. Phase 5–7 remains separate work.
+
+Temporary logs: `/tmp/pms-phase4-final-verify.log`, `/tmp/pms-phase4-bundle.log`.
+
+## Historical baseline: 2026-11-30
+
 Recorded on 2026-11-30 (Asia/Dhaka). Node 24, Expo SDK 58, React Native 0.88.1, React 19.3.0. The user requested **local tests only**.
 
 | Check | Result | Scope |

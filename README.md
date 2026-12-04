@@ -21,7 +21,9 @@ npx expo start --clear
 - Dashboard with workspace switching, milestone progress, search, notifications, and task creation.
 - Home, Milestones, Inbox, My Work, and Account tabs. Tasks can be completed; channel messages can be added locally.
 
-This is an interactive UI demo. There is no authentication or messaging backend connected: no email or reset link is sent, and no credential is verified by a server. In the demo, a valid email and any six-digit code work; client codes accept any six letters/numbers. Password sign-in accepts eight or more characters. Session, tasks, and messages live in memory and reset on reload or sign-out. Connect a real backend before using these flows for authentication or shared work.
+The authentication, workspace/dashboard, projects, daily task work, boards/blockers and Phase 4 collaboration screens are wired to the PMS APIs. Configure `EXPO_PUBLIC_API_URL` for the intended environment. Notifications and preferences use REST; project-channel history uses REST and message sends use acknowledged WebSocket frames. Slack uses the group-messaging REST API and live socket. Native authentication persists through SecureStore. Local tests inject mock API responses and do not send emails, Slack messages or backend mutations.
+
+Phase 4 has local regression and Android/iOS JavaScript bundle checks. Live backend acceptance, physical-device UI/accessibility, native file pickers, Slack authorization and signed native builds remain separate acceptance work. Phase 5–7 management/knowledge modules and release are not completed by these local checks.
 
 ## Structure
 
@@ -29,7 +31,8 @@ This is an interactive UI demo. There is no authentication or messaging backend 
 - `src/components/ui/` — official Reusables components, adapted for NativeWind v5 and React Native 0.88 refs.
 - `src/components/brand/`, `layout/`, `navigation/` — shared branding and screen composition.
 - `src/features/auth/` — form components, validation, and verification countdown.
-- `src/features/workspace/` — demo data and separate session/work contexts.
+- `src/features/workspace/` — legacy demo fixtures/provider retained for regression tests; integrated screens use API hooks.
+- `src/features/tasks/`, `boards/`, `blockers/`, `notifications/`, `communication/`, `slack/` — integrated mobile feature controls.
 - `src/features/dashboard/` — dashboard cards, workspace selector, and dialogs.
 - `assets/brand/` — vector logo sources and rendered app/splash assets.
 - `global.css` and `src/lib/theme.ts` — matching light/dark design tokens.
@@ -61,7 +64,7 @@ Native branding changes are applied when creating a new native build.
 
 All 1,217 supplied API operations are indexed in [docs/api/endpoints.md](./docs/api/endpoints.md), with [per-operation test cases](./docs/api/test-cases.md). Future API work follows [skills/pms-api/SKILL.md](./skills/pms-api/SKILL.md). The imported reference stays out of the app bundle; JWT examples are redacted.
 
-The shared client in `src/lib/api/client.ts` provides request encoding, current-token injection, multipart support, timeout/cancellation and structured errors for future feature integration. Screens currently use demo data.
+The shared client in `src/lib/api/client.ts` provides request encoding, current-token injection, single-flight refresh, multipart uploads, timeout/cancellation and structured errors. Workspace changes cancel authenticated requests and clear private caches/drafts.
 
 Run `npm run verify` for reference drift checks, lint, typecheck, Expo dependency validation, and all local Android/iOS Jest tests. See [docs/testing.md](./docs/testing.md) for device acceptance cases and [docs/test-results.md](./docs/test-results.md) for recorded results. Mocked tests do not validate the live backend or replace native iPhone testing.
 

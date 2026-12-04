@@ -4,6 +4,10 @@
 
 ---
 
+## Current implementation checkpoint (2026-12-04)
+
+The comparison below was the original planning baseline. Current source includes Phase 0–4 infrastructure, auth/workspace/project integration, daily task controls, boards/blockers, notifications/preferences, project channels and Slack. See `docs/testing.md` for the regression matrix and `docs/test-results.md` for measured results. Phase 4 is locally verified; staging/backend and native-device acceptance remain open. Later phase and release work is not implied by passing mocked endpoint tests.
+
 ## 1. Executive Summary: Frontend vs Mobile App Today
 
 | Layer | `pms-frontend` (Next.js 16) | `pms-mobile-app` (Expo 58 / RN 0.88) | Gap / Action Required |

@@ -1,6 +1,24 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "@jest/globals";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react-native";
+import {
+  QueryClient,
+  QueryClientProvider,
+  notifyManager,
+} from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
 import { router } from "expo-router";
 import { PortalHost } from "@rn-primitives/portal";
@@ -10,88 +28,298 @@ import { TaskFields } from "@/features/tasks/task-fields";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { ApiError } from "@/lib/api/client";
 import { useTaskComments } from "@/lib/api/hooks/use-pms";
-import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/api/hooks/use-notifications";
+import {
+  useNotificationPreferences,
+  useUpdateNotificationPreferences,
+} from "@/lib/api/hooks/use-notifications";
 import { useAuthStore } from "@/store/use-auth-store";
 
-jest.mock("@/lib/api/authenticated-client", () => ({ apiClient: { request: jest.fn() }, bindApiClientAuth: jest.fn(), cancelAuthenticatedRequests: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn() }, useLocalSearchParams: () => mockParams }));
+jest.mock("@/lib/api/authenticated-client", () => ({
+  apiClient: { request: jest.fn() },
+  bindApiClientAuth: jest.fn(),
+  cancelAuthenticatedRequests: jest.fn(),
+}));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: () => mockParams,
+}));
+// Jest has no native layout measurements. Preserve the real select controls
+// while rendering its portal in place; native positioning is a device check.
+jest.mock("@rn-primitives/select", () => {
+  const actual = jest.requireActual<typeof import("@rn-primitives/select")>(
+    "@rn-primitives/select",
+  );
+  return {
+    ...actual,
+    Portal: ({ children }: PropsWithChildren) =>
+      actual.useRootContext().open ? children : null,
+  };
+});
 let mockParams: Record<string, string> = {};
 const request = jest.mocked(apiClient.request);
 let client: QueryClient;
-function Wrapper({ children }: PropsWithChildren) { return <QueryClientProvider client={client}>{children}<PortalHost /></QueryClientProvider>; }
-beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } }); jest.clearAllMocks(); });
-afterEach(async () => { await cleanup(); client.clear(); });
+function Wrapper({ children }: PropsWithChildren) {
+  return (
+    <QueryClientProvider client={client}>
+      {children}
+      <PortalHost />
+    </QueryClientProvider>
+  );
+}
+beforeEach(() => {
+  client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  jest.clearAllMocks();
+  notifyManager.setScheduler(queueMicrotask);
+});
+afterEach(async () => {
+  await cleanup();
+  client.clear();
+});
 
 describe("Phase 4 user flows with real Reusables controls and mocked API", () => {
   test("opening a real notification marks it read and opens the scoped task", async () => {
     let unread = true;
-    const row = { id: 6, title: "Review task", display_message: "Ada assigned a task", is_unread: true, created_at: "2026-12-04T10:00:00Z", object_id: 99, content_object_summary: { id: 2, type: "task", business_unit_id: 1, project_id: 3, milestone_id: 4, sprint_id: 5 } };
+    const row = {
+      id: 6,
+      title: "Review task",
+      display_message: "Ada assigned a task",
+      is_unread: true,
+      created_at: "2026-12-04T10:00:00Z",
+      object_id: 99,
+      content_object_summary: {
+        id: 2,
+        type: "task",
+        business_unit_id: 1,
+        project_id: 3,
+        milestone_id: 4,
+        sprint_id: 5,
+      },
+    };
     request.mockImplementation(async (op) => {
-      if (op.path === "/pms/notifications/") return { results: [{ ...row, is_unread: unread }], next: null };
-      if (op.path.includes("mark_read")) { unread = false; return { ...row, is_unread: false }; }
+      if (op.path === "/pms/notifications/")
+        return { results: [{ ...row, is_unread: unread }], next: null };
+      if (op.path.includes("mark_read")) {
+        unread = false;
+        return { ...row, is_unread: false };
+      }
       throw new Error(`Unexpected test operation ${op.path}`);
     });
     const screen = await render(<NotificationList />, { wrapper: Wrapper });
     await screen.findByText("Review task");
     await fireEvent.press(screen.getByLabelText("Unread: Review task"));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: "/tasks/[taskId]", params: { taskId: "99", unitId: "1", projectId: "3", milestoneId: "4", sprintId: "5" } }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: "POST", path: "/pms/notifications/{id}/mark_read/" }), expect.objectContaining({ path: { id: 6 }, body: {} })));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/tasks/[taskId]",
+        params: {
+          taskId: "99",
+          unitId: "1",
+          projectId: "3",
+          milestoneId: "4",
+          sprintId: "5",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/pms/notifications/{id}/mark_read/",
+        }),
+        expect.objectContaining({ path: { id: 6 }, body: {} }),
+      ),
+    );
   });
   test("failed mark-all-read shows the API error and keeps unread rows", async () => {
     request.mockImplementation(async (op) => {
-      if (op.path === "/pms/notifications/") return { results: [{ id: 6, title: "Still unread", message: "Check this", is_unread: true, created_at: "2026-12-04T10:00:00Z" }], next: null };
+      if (op.path === "/pms/notifications/")
+        return {
+          results: [
+            {
+              id: 6,
+              title: "Still unread",
+              message: "Check this",
+              is_unread: true,
+              created_at: "2026-12-04T10:00:00Z",
+            },
+          ],
+          next: null,
+        };
       throw new ApiError("http", 403, { detail: "Permission denied" });
     });
     const screen = await render(<NotificationList />, { wrapper: Wrapper });
-    await screen.findByText("Still unread"); await fireEvent.press(screen.getByText("Mark all read"));
-    await screen.findByText("Permission denied"); expect(screen.getByLabelText("Unread: Still unread")).toBeTruthy();
+    await screen.findByText("Still unread");
+    await fireEvent.press(screen.getByText("Mark all read"));
+    await screen.findByText("Permission denied");
+    expect(screen.getByLabelText("Unread: Still unread")).toBeTruthy();
   });
   test("notification preferences write for the current client user type", async () => {
     useAuthStore.setState({ userType: "client_user" });
-    request.mockImplementation(async (op) => op.method === "GET" ? [{ id: 7, event: "task_created", is_enabled: true, group: "tasks" }] : {});
-    const { result } = await renderHook(() => ({ query: useNotificationPreferences(), update: useUpdateNotificationPreferences() }), { wrapper: Wrapper });
+    request.mockImplementation(async (op) =>
+      op.method === "GET"
+        ? [{ id: 7, event: "task_created", is_enabled: true, group: "tasks" }]
+        : {},
+    );
+    const { result } = await renderHook(
+      () => ({
+        query: useNotificationPreferences(),
+        update: useUpdateNotificationPreferences(),
+      }),
+      { wrapper: Wrapper },
+    );
     await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
-    await act(() => result.current.update.mutateAsync({ ids: [7], enabled: false }));
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: "PATCH" }), expect.objectContaining({ query: { user_type: "client_user" }, body: { is_enabled: false } }));
+    await act(() =>
+      result.current.update.mutateAsync({ ids: [7], enabled: false }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "PATCH" }),
+      expect.objectContaining({
+        query: { user_type: "client_user" },
+        body: { is_enabled: false },
+      }),
+    );
   });
   test("task form blocks invalid input and preserves project membership ids", async () => {
-    request.mockResolvedValue([{ id: 77, unit_member: { member: { id: 5, full_name: "Ada", image: null } } }]);
+    request.mockResolvedValue([
+      {
+        id: 77,
+        unit_member: { member: { id: 5, full_name: "Ada", image: null } },
+      },
+    ]);
     const save = jest.fn();
-    const screen = await render(<TaskFields unitId={1} projectId={2} pending={false} onSave={save} />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByText("Create task")); await screen.findByText("Enter a task title."); expect(save).not.toHaveBeenCalled();
-    await fireEvent.changeText(screen.getByLabelText("Task title"), "Mobile task");
-    await screen.findByText("Ada"); await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    const screen = await render(
+      <TaskFields unitId={1} projectId={2} pending={false} onSave={save} />,
+      { wrapper: Wrapper },
+    );
     await fireEvent.press(screen.getByText("Create task"));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ title: "Mobile task", assignees: [77], priority: "normal", start_date: null, due_date: null }));
+    await screen.findByText("Enter a task title.");
+    expect(save).not.toHaveBeenCalled();
+    await fireEvent.changeText(
+      screen.getByLabelText("Task title"),
+      "Mobile task",
+    );
+    await screen.findByText("Ada");
+    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByText("Create task"));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Mobile task",
+        assignees: [77],
+        priority: "normal",
+        start_date: null,
+        due_date: null,
+      }),
+    );
   });
   test("task comment hook loads another cursor page without losing the first page", async () => {
-    request.mockImplementation(async (_op, options) => options?.query?.cursor === "second" ? { results: [{ id: 2, body: "Older" }], next: null } : { results: [{ id: 1, body: "Newest" }], next: "/comments/?cursor=second" });
-    const { result } = await renderHook(() => useTaskComments({ unitId: 1, projectId: 2, milestoneId: 3, sprintId: 4, taskId: 5 }), { wrapper: Wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true)); await act(() => result.current.fetchNextPage());
-    await waitFor(() => expect(result.current.data?.pages.flatMap((page) => page.results).map((row) => row.id)).toEqual([1, 2]));
+    request.mockImplementation(async (_op, options) =>
+      options?.query?.cursor === "second"
+        ? { results: [{ id: 2, body: "Older" }], next: null }
+        : {
+            results: [{ id: 1, body: "Newest" }],
+            next: "/comments/?cursor=second",
+          },
+    );
+    const { result } = await renderHook(
+      () => ({
+        ...useTaskComments({
+          unitId: 1,
+          projectId: 2,
+          milestoneId: 3,
+          sprintId: 4,
+          taskId: 5,
+        }),
+      }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() =>
+      expect(
+        result.current.data?.pages
+          .flatMap((page) => page.results)
+          .map((row) => row.id),
+      ).toEqual([1, 2]),
+    );
   });
   test("moving a board card updates its route before subsequent column-scoped requests", async () => {
     mockParams = { boardId: "4", taskId: "8", columnId: "1", unitId: "1" };
-    useAuthStore.setState({ selectedWorkspace: { id: "1", name: "Test unit", initials: "T" } });
+    useAuthStore.setState({
+      selectedWorkspace: { id: "1", name: "Test unit", initials: "T" },
+    });
     let column = 1;
-    const columns = [{ id: 1, name: "Todo", category: 0 }, { id: 2, name: "Done", category: 2 }];
-    const card = () => ({ id: 8, column, title: "Ship card", description: "", priority: "normal", assignee_ids: [55], tracked_time: "30", created_at: "2026-12-04T10:00:00Z" });
+    const columns = [
+      { id: 1, name: "Todo", category: 0 },
+      { id: 2, name: "Done", category: 2 },
+    ];
+    const card = () => ({
+      id: 8,
+      column,
+      title: "Ship card",
+      description: "",
+      priority: "normal",
+      assignee_ids: [55],
+      tracked_time: "30",
+      created_at: "2026-12-04T10:00:00Z",
+    });
     request.mockImplementation(async (op, options) => {
-      if (op.path.includes("update_task")) { column = Number((options?.body as { column: number }).column); return card(); }
-      if (op.path.includes("sbu-boards")) return { id: 4, name: "Team", my_role: "editor", columns, members: [{ id: 55, user: { id: 7, full_name: "Ada" }, role: "editor" }] };
+      if (op.path.includes("update_task")) {
+        column = Number((options?.body as { column: number }).column);
+        return card();
+      }
+      if (op.path.includes("sbu-boards"))
+        return {
+          id: 4,
+          name: "Team",
+          my_role: "editor",
+          columns,
+          members: [
+            { id: 55, user: { id: 7, full_name: "Ada" }, role: "editor" },
+          ],
+        };
       if (op.path.endsWith("/columns/")) return columns;
-      if (op.path.includes("comments") || op.path.includes("activity") || op.path.includes("time-entries") || op.path.includes("subtasks")) return [];
+      if (
+        op.path.includes("comments") ||
+        op.path.includes("activity") ||
+        op.path.includes("time-entries") ||
+        op.path.includes("subtasks")
+      )
+        return [];
       if (op.path.endsWith("/tasks/{taskId}/")) return card();
       throw new Error(`Unexpected board operation ${op.path}`);
     });
-    jest.mocked(router.setParams).mockImplementation((params) => { mockParams = { ...mockParams, ...params } as Record<string, string>; });
-    const screen = await render(<BoardTaskDetailScreen />, { wrapper: Wrapper });
+    jest.mocked(router.setParams).mockImplementation((params) => {
+      mockParams = { ...mockParams, ...params } as Record<string, string>;
+    });
+    const screen = await render(<BoardTaskDetailScreen />, {
+      wrapper: Wrapper,
+    });
     await screen.findByLabelText("Move card to column");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Move card to column")).toBeEnabled(),
+    );
     await fireEvent.press(screen.getByLabelText("Move card to column"));
-    await fireEvent.press(await screen.findByText("Done"));
-    await waitFor(() => expect(router.setParams).toHaveBeenCalledWith({ columnId: "2" }));
-    await screen.rerender(<BoardTaskDetailScreen />);
-    await waitFor(() => expect(request.mock.calls.some(([op, options]) => op.method === "GET" && op.path.endsWith("/tasks/{taskId}/") && options?.path?.columnId === 2)).toBe(true));
-  });
 
+    await fireEvent.press(await screen.findByText("Done"));
+    await waitFor(() =>
+      expect(router.setParams).toHaveBeenCalledWith({ columnId: "2" }),
+    );
+    await screen.rerender(<BoardTaskDetailScreen />);
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, options]) =>
+            op.method === "GET" &&
+            op.path.endsWith("/tasks/{taskId}/") &&
+            options?.path?.columnId === 2,
+        ),
+      ).toBe(true),
+    );
+  });
 });
