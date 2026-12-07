@@ -616,4 +616,73 @@ describe("Mobile Board matches the web workflow", () => {
       actor: { full_name: "Ada" },
     });
   });
+
+  test("board hub filter sheet uses 1-tap chips, tracks active count, and resets cleanly", async () => {
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByLabelText("Board filters"));
+    expect(await screen.findByText("Filter boards")).toBeTruthy();
+    expect(screen.getByLabelText("Filter by board")).toBeTruthy();
+    expect(screen.getByLabelText("Filter Assignee")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Priority: High"));
+    await fireEvent.press(screen.getByLabelText("Due date: Overdue"));
+    expect(await screen.findByText("2 active")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Apply filters" }));
+
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, options]) =>
+            op.path.includes("overview/tasks") &&
+            options?.query?.priority === "high" &&
+            options?.query?.due === "overdue",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      screen.getByLabelText("Board filters (2 active)"),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Board filters (2 active)"));
+    await fireEvent.press(await screen.findByText("Reset filters"));
+    await fireEvent.press(screen.getByRole("button", { name: "Apply filters" }));
+    expect(await screen.findByLabelText("Board filters")).toBeTruthy();
+  });
+
+  test("board task filter sheet filters tasks by priority chip and clears cleanly", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.endsWith("/tasks/")) {
+        return options?.path?.columnId === 1
+          ? [
+              task(8, "Low task", 55),
+              { ...task(9, "Urgent task", 55), priority: "urgent" as const },
+            ]
+          : [];
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(<BoardScreen />, { wrapper: Wrapper });
+    await screen.findByLabelText("Open task Low task");
+    await screen.findByLabelText("Open task Urgent task");
+
+    await fireEvent.press(screen.getByLabelText("Task filters"));
+    expect(await screen.findByText("Filter tasks")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Priority: Urgent"));
+    await fireEvent.press(screen.getByText("Apply filters"));
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Open task Low task")).toBeNull(),
+    );
+    expect(screen.getByLabelText("Open task Urgent task")).toBeTruthy();
+    expect(screen.getByLabelText("Task filters (1 active)")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Task filters (1 active)"));
+    await fireEvent.press(await screen.findByText("Clear filters"));
+    await fireEvent.press(screen.getByText("Apply filters"));
+
+    await screen.findByLabelText("Open task Low task");
+    expect(screen.getByLabelText("Task filters")).toBeTruthy();
+  });
 });

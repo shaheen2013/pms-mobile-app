@@ -7,7 +7,6 @@ import {
   LockKeyhole,
   Plus,
   Search,
-  SlidersHorizontal,
   Star,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -16,21 +15,14 @@ import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FilterChipGroup,
+  FilterSelect,
+  FilterSheet,
+  FilterTriggerButton,
+} from "@/components/ui/filter-sheet";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import {
@@ -140,6 +132,15 @@ function BoardsWorkspace({
       (a, b) => (newest ? -1 : 1) * a.created_at.localeCompare(b.created_at),
     );
   const overview = view === "overview";
+  const activeFilterCount = overview
+    ? [
+        boardFilter !== undefined,
+        overviewFilters.assignee !== undefined,
+        overviewFilters.category !== undefined,
+        overviewFilters.priority !== undefined,
+        overviewFilters.due !== undefined,
+      ].filter(Boolean).length
+    : [scope !== "all", visibility !== "all"].filter(Boolean).length;
   const loading = overview ? tasks.isLoading : boards.isLoading;
   const error = overview ? tasks.error : boards.error;
   const rows: (Board | BoardsOverviewTask)[] = overview ? taskRows : boardRows;
@@ -265,15 +266,12 @@ function BoardsWorkspace({
                   className="h-full flex-1 border-0 bg-transparent px-0 shadow-none"
                 />
               </View>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-12 rounded-xl"
+              <FilterTriggerButton
+                activeCount={activeFilterCount}
                 accessibilityLabel="Board filters"
+                className="size-12 rounded-xl"
                 onPress={() => setFiltersOpen(true)}
-              >
-                <Icon as={SlidersHorizontal} size={18} />
-              </Button>
+              />
               {!overview ? (
                 <Button
                   variant="outline"
@@ -441,176 +439,143 @@ function BoardsWorkspace({
         }
         ListFooterComponent={overview ? <LoadMore {...tasks} /> : undefined}
       />
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <DialogContent className="rounded-3xl">
-          <DialogHeader>
-            <DialogTitle>Filter boards</DialogTitle>
-          </DialogHeader>
-          {overview ? (
-            <>
-              <Select
-                value={{
-                  value: String(boardFilter ?? "all"),
-                  label:
-                    boards.data?.find((board) => board.id === boardFilter)
-                      ?.name ?? "All boards",
-                }}
-                onValueChange={(option) =>
-                  setBoardFilter(
-                    option?.value === "all" ? undefined : Number(option?.value),
-                  )
-                }
-              >
-                <SelectTrigger accessibilityLabel="Filter by board">
-                  <SelectValue placeholder="All boards" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all" label="All boards" />
-                  {boards.data?.map((board) => (
-                    <SelectItem
-                      key={board.id}
-                      value={String(board.id)}
-                      label={board.name}
-                    />
-                  ))}
-                </SelectContent>
-              </Select>
-              {(
-                [
-                  {
-                    key: "assignee",
-                    label: "Assignee",
-                    options: [
-                      { value: "me", label: "Me" },
-                      { value: "unassigned", label: "Unassigned" },
-                      ...(people.data ?? []).map((person) => ({
-                        value: String(person.id),
-                        label: person.full_name,
-                      })),
-                    ],
-                  },
-                  {
-                    key: "category",
-                    label: "Status",
-                    options: BOARD_CATEGORIES.map((label, index) => ({
-                      value: String(index),
-                      label,
-                    })),
-                  },
-                  {
-                    key: "priority",
-                    label: "Priority",
-                    options: ["urgent", "high", "low"].map((value) => ({
-                      value,
-                      label: value,
-                    })),
-                  },
-                  {
-                    key: "due",
-                    label: "Due date",
-                    options: [
-                      { value: "overdue", label: "Overdue" },
-                      { value: "today", label: "Today" },
-                      { value: "this_week", label: "This week" },
-                      { value: "next_7_days", label: "Next 7 days" },
-                      { value: "no_due_date", label: "No due date" },
-                    ],
-                  },
-                ] as const
-              ).map((filter) => (
-                <Select
-                  key={filter.key}
-                  value={{
-                    value: String(overviewFilters[filter.key] ?? "all"),
-                    label:
-                      filter.options.find(
-                        (option) =>
-                          option.value === String(overviewFilters[filter.key]),
-                      )?.label ?? `All: ${filter.label}`,
-                  }}
-                  onValueChange={(option) =>
-                    setOverviewFilters((old) => ({
-                      ...old,
-                      [filter.key]:
-                        option?.value === "all"
-                          ? undefined
-                          : filter.key === "category"
-                            ? Number(option?.value)
-                            : option?.value,
-                    }))
-                  }
-                >
-                  <SelectTrigger accessibilityLabel={`Filter ${filter.label}`}>
-                    <SelectValue placeholder={filter.label} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all" label={`All: ${filter.label}`} />
-                    {filter.options.map((option) => (
-                      <SelectItem key={option.value} {...option} />
-                    ))}
-                  </SelectContent>
-                </Select>
-              ))}
-              <ApiFeedback error={people.error} />
-            </>
-          ) : (
-            <>
-              <Text className="text-sm font-semibold">Access</Text>
-              <View className="flex-row gap-2">
-                {(["all", "created", "shared"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    variant={scope === value ? "secondary" : "outline"}
-                    className="flex-1"
-                    onPress={() => setScope(value)}
-                  >
-                    <Text className="text-xs">
-                      {value === "created"
-                        ? "Created by me"
-                        : value === "shared"
-                          ? "Shared"
-                          : "All"}
-                    </Text>
-                  </Button>
-                ))}
-              </View>
-              <Text className="text-sm font-semibold">Visibility</Text>
-              <View className="flex-row gap-2">
-                {(["all", "private", "sbu"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    variant={visibility === value ? "secondary" : "outline"}
-                    className="flex-1"
-                    onPress={() => setVisibility(value)}
-                  >
-                    <Text className="text-xs">
-                      {value === "all"
-                        ? "All"
-                        : value === "sbu"
-                          ? "SBU"
-                          : "Private"}
-                    </Text>
-                  </Button>
-                ))}
-              </View>
-            </>
-          )}
-          <Button
-            variant="outline"
-            onPress={() => {
-              setScope("all");
-              setVisibility("all");
-              setBoardFilter(undefined);
-              setOverviewFilters({});
-            }}
-          >
-            <Text>Reset filters</Text>
-          </Button>
-          <Button variant="navy" onPress={() => setFiltersOpen(false)}>
-            <Text>Done</Text>
-          </Button>
-        </DialogContent>
-      </Dialog>
+      <FilterSheet
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        title="Filter boards"
+        activeCount={activeFilterCount}
+        onReset={() => {
+          setScope("all");
+          setVisibility("all");
+          setBoardFilter(undefined);
+          setOverviewFilters({});
+        }}
+        resetLabel="Reset filters"
+        applyLabel="Apply filters"
+      >
+        {overview ? (
+          <>
+            <FilterSelect
+              label="Board"
+              accessibilityLabel="Filter by board"
+              value={String(boardFilter ?? "all")}
+              allLabel="All boards"
+              options={(boards.data ?? []).map((board) => ({
+                value: String(board.id),
+                label: board.name,
+              }))}
+              onChange={(value) =>
+                setBoardFilter(value === "all" ? undefined : Number(value))
+              }
+            />
+            <FilterSelect
+              label="Assignee"
+              accessibilityLabel="Filter Assignee"
+              value={String(overviewFilters.assignee ?? "all")}
+              allLabel="All: Assignee"
+              options={[
+                { value: "me", label: "Me" },
+                { value: "unassigned", label: "Unassigned" },
+                ...(people.data ?? []).map((person) => ({
+                  value: String(person.id),
+                  label: person.full_name,
+                })),
+              ]}
+              onChange={(value) =>
+                setOverviewFilters((old) => ({
+                  ...old,
+                  assignee: value === "all" ? undefined : value,
+                }))
+              }
+            />
+            <FilterChipGroup
+              label="Status"
+              value={String(overviewFilters.category ?? "all")}
+              options={BOARD_CATEGORIES.map((label, index) => ({
+                value: String(index),
+                label,
+              }))}
+              onChange={(value) =>
+                setOverviewFilters((old) => ({
+                  ...old,
+                  category:
+                    value === "all"
+                      ? undefined
+                      : (Number(value) as BoardsOverviewQuery["category"]),
+                }))
+              }
+            />
+            <FilterChipGroup
+              label="Priority"
+              value={String(overviewFilters.priority ?? "all")}
+              options={[
+                { value: "urgent", label: "Urgent" },
+                { value: "high", label: "High" },
+                { value: "low", label: "Low" },
+              ]}
+              onChange={(value) =>
+                setOverviewFilters((old) => ({
+                  ...old,
+                  priority:
+                    value === "all"
+                      ? undefined
+                      : (value as BoardsOverviewQuery["priority"]),
+                }))
+              }
+            />
+            <FilterChipGroup
+              label="Due date"
+              value={String(overviewFilters.due ?? "all")}
+              options={[
+                { value: "overdue", label: "Overdue" },
+                { value: "today", label: "Today" },
+                { value: "this_week", label: "This week" },
+                { value: "next_7_days", label: "Next 7 days" },
+                { value: "no_due_date", label: "No due date" },
+              ]}
+              onChange={(value) =>
+                setOverviewFilters((old) => ({
+                  ...old,
+                  due:
+                    value === "all"
+                      ? undefined
+                      : (value as BoardsOverviewQuery["due"]),
+                }))
+              }
+            />
+            <ApiFeedback error={people.error} />
+          </>
+        ) : (
+          <>
+            <FilterChipGroup
+              label="Access"
+              value={scope}
+              allLabel={null}
+              segmented
+              options={[
+                { value: "all", label: "All" },
+                { value: "created", label: "Created by me" },
+                { value: "shared", label: "Shared" },
+              ]}
+              onChange={(value) => setScope(value as BoardScope)}
+            />
+            <FilterChipGroup
+              label="Visibility"
+              value={visibility}
+              allLabel={null}
+              segmented
+              options={[
+                { value: "all", label: "All" },
+                { value: "private", label: "Private" },
+                { value: "sbu", label: "SBU" },
+              ]}
+              onChange={(value) =>
+                setVisibility(value as BoardVisibility | "all")
+              }
+            />
+          </>
+        )}
+      </FilterSheet>
       {createOpen ? (
         <BoardForm
           unitId={unitId}

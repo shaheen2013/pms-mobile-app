@@ -10,7 +10,6 @@ import {
   List,
   Plus,
   Search,
-  SlidersHorizontal,
   Star,
   Users,
 } from "lucide-react-native";
@@ -33,6 +32,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  FilterChipGroup,
+  FilterSelect,
+  FilterSheet,
+  FilterTriggerButton,
+} from "@/components/ui/filter-sheet";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
@@ -165,6 +170,11 @@ function BoardWorkspace({
         DONE_COLUMN_CATEGORY,
   ).length;
   const columnWidth = Math.min(320, Math.max(250, width - 48));
+  const activeFilterCount = [
+    category !== "all",
+    priority !== "all",
+    assignee !== "all",
+  ].filter(Boolean).length;
   const pending = update.isPending || deleteTask.isPending;
   const actionTask = tasks.find((task) => task.id === taskActionsId);
   const actionColumnTasks = actionTask
@@ -391,15 +401,12 @@ function BoardWorkspace({
                   className="h-full flex-1 border-0 bg-transparent px-0 shadow-none"
                 />
               </View>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-11 rounded-xl"
+              <FilterTriggerButton
+                activeCount={activeFilterCount}
                 accessibilityLabel="Task filters"
+                className="size-11 rounded-xl"
                 onPress={() => setFiltersOpen(true)}
-              >
-                <Icon as={SlidersHorizontal} size={17} />
-              </Button>
+              />
               {canEdit ? (
                 <Button
                   variant="navy"
@@ -646,86 +653,54 @@ function BoardWorkspace({
           ) : null}
         </DialogContent>
       </Dialog>
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <DialogContent className="rounded-3xl">
-          <DialogHeader>
-            <DialogTitle>Filter tasks</DialogTitle>
-          </DialogHeader>
-          {[
-            {
-              label: "Status category",
-              value: category,
-              set: setCategory,
-              options: BOARD_CATEGORIES.map((label, index) => ({
-                value: String(index),
-                label,
-              })),
-            },
-            {
-              label: "Priority",
-              value: priority,
-              set: setPriority,
-              options: ["urgent", "high", "low"].map((value) => ({
-                value,
-                label: value,
-              })),
-            },
-            {
-              label: "Assignee",
-              value: assignee,
-              set: setAssignee,
-              options: members.map((member) => ({
-                value: String(member.id),
-                label: member.user.full_name,
-              })),
-            },
-          ].map((filter) => (
-            <View key={filter.label} className="gap-1.5">
-              <Text className="text-xs font-semibold">{filter.label}</Text>
-              <Select
-                value={{
-                  value: filter.value,
-                  label:
-                    filter.options.find(
-                      (option) => option.value === filter.value,
-                    )?.label ?? "All",
-                }}
-                onValueChange={(option) => {
-                  if (option) {
-                    filter.set(option.value);
-                    if (filter.label === "Assignee") setMeOnly(false);
-                  }
-                }}
-              >
-                <SelectTrigger accessibilityLabel={filter.label}>
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all" label="All" />
-                  {filter.options.map((option) => (
-                    <SelectItem key={option.value} {...option} />
-                  ))}
-                </SelectContent>
-              </Select>
-            </View>
-          ))}
-          <Button
-            variant="outline"
-            onPress={() => {
-              setCategory("all");
-              setPriority("all");
-              setAssignee("all");
-              setMeOnly(false);
-              setSearch("");
-            }}
-          >
-            <Text>Clear filters</Text>
-          </Button>
-          <Button variant="navy" onPress={() => setFiltersOpen(false)}>
-            <Text>Apply filters</Text>
-          </Button>
-        </DialogContent>
-      </Dialog>
+      <FilterSheet
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        title="Filter tasks"
+        activeCount={activeFilterCount}
+        onReset={() => {
+          setCategory("all");
+          setPriority("all");
+          setAssignee("all");
+          setMeOnly(false);
+          setSearch("");
+        }}
+        resetLabel="Clear filters"
+        applyLabel="Apply filters"
+      >
+        <FilterChipGroup
+          label="Status category"
+          value={category}
+          options={BOARD_CATEGORIES.map((label, index) => ({
+            value: String(index),
+            label,
+          }))}
+          onChange={setCategory}
+        />
+        <FilterChipGroup
+          label="Priority"
+          value={priority}
+          options={[
+            { value: "urgent", label: "Urgent" },
+            { value: "high", label: "High" },
+            { value: "low", label: "Low" },
+          ]}
+          onChange={setPriority}
+        />
+        <FilterSelect
+          label="Assignee"
+          accessibilityLabel="Assignee"
+          value={assignee}
+          options={members.map((member) => ({
+            value: String(member.id),
+            label: member.user.full_name,
+          }))}
+          onChange={(value) => {
+            setAssignee(value);
+            setMeOnly(false);
+          }}
+        />
+      </FilterSheet>
       <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
         <DialogContent className="max-h-[85%] rounded-3xl">
           <DialogHeader>
