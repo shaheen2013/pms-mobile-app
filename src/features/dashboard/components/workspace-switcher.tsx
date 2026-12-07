@@ -27,7 +27,7 @@ export function WorkspaceSwitcher() {
         accessibilityLabel="Switch workspace"
       >
         <View className="gap-0.5">
-          <Text className="text-[10px] text-muted-foreground">Workspace</Text>
+          <Text className="text-micro text-muted-foreground">Workspace</Text>
           <SelectValue
             placeholder="Select workspace"
             className="text-sm font-semibold"

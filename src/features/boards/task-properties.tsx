@@ -182,7 +182,7 @@ export function BoardTaskProperties({
           </View>
           {canEdit && isDirty ? (
             <Badge variant="secondary" className="rounded-full px-2.5 py-0.5">
-              <Text className="text-[10px] font-semibold text-primary">
+              <Text className="text-micro font-semibold text-primary">
                 Unsaved
               </Text>
             </Badge>

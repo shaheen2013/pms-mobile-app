@@ -147,7 +147,7 @@ export function BoardTaskCardView({
       onPress={() => onOpenTask(task)}
       accessibilityLabel={`Open task ${task.title}`}
     >
-      <Text className="text-[15px] font-semibold leading-5 text-foreground">
+      <Text className="text-subhead font-semibold leading-5 text-foreground">
         {task.title}
       </Text>
       <BoardTaskMeta
@@ -190,7 +190,7 @@ export function BoardTaskCardView({
               </GestureDetector>
             ) : null}
             <View className="rounded-md bg-muted/80 px-1.5 py-0.5">
-              <Text className="text-[10px] font-semibold text-muted-foreground">
+              <Text className="text-micro font-semibold text-muted-foreground">
                 #{task.id}
               </Text>
             </View>
@@ -545,7 +545,7 @@ export function BoardKanban({
                 >
                   <Text
                     className={cn(
-                      "text-[10px] font-bold",
+                      "text-micro font-bold",
                       isDropTarget ? "text-white" : "text-muted-foreground",
                     )}
                   >
@@ -624,7 +624,7 @@ export function BoardKanban({
                     {column.name}
                   </Text>
                   <View className="rounded-full bg-muted px-2 py-0.5">
-                    <Text className="text-[11px] font-bold text-muted-foreground">
+                    <Text className="text-caption font-bold text-muted-foreground">
                       {colTasks.length}
                     </Text>
                   </View>
@@ -752,7 +752,7 @@ export function BoardKanban({
                 hoveredProblem ? "bg-destructive" : "bg-brand-navy",
               )}
             >
-              <Text className="text-[11px] font-semibold text-white">
+              <Text className="text-caption font-semibold text-white">
                 {hoveredProblem
                   ? "Needs assignee & tracked time"
                   : hoveredColumn.id === dragging.column
@@ -763,14 +763,14 @@ export function BoardKanban({
           ) : null}
           <Card className="rounded-2xl border-primary/50 bg-card p-3.5 shadow-xl shadow-black/20">
             <View className="flex-row items-center justify-between gap-2 pb-1.5">
-              <Text className="text-[10px] font-semibold text-muted-foreground">
+              <Text className="text-micro font-semibold text-muted-foreground">
                 #{dragging.id}
               </Text>
               <BoardPriorityBadge priority={dragging.priority} />
             </View>
             <Text
               numberOfLines={2}
-              className="text-[15px] font-semibold leading-5 text-foreground"
+              className="text-subhead font-semibold leading-5 text-foreground"
             >
               {dragging.title}
             </Text>

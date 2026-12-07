@@ -261,7 +261,7 @@ export function FilterTriggerButton({
       />
       {active ? (
         <View className="absolute -right-1 -top-1 min-w-5 items-center justify-center rounded-full bg-brand-navy px-1 py-0.5">
-          <Text className="text-[10px] font-bold leading-none text-white">
+          <Text className="text-micro font-bold leading-none text-white">
             {activeCount}
           </Text>
         </View>

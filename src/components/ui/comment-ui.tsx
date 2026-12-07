@@ -112,14 +112,14 @@ export function CommentRichText({ raw }: { raw?: string | null }) {
   const parts = clean.split(tokenRegex);
   if (parts.length <= 1) {
     return (
-      <Text className="text-[14px] leading-[22px] text-foreground">
+      <Text className="text-sm text-foreground">
         {formatCommentBody(raw)}
       </Text>
     );
   }
 
   return (
-    <Text className="text-[14px] leading-[22px] text-foreground">
+    <Text className="text-sm text-foreground">
       {parts.map((part, index) => {
         if (!part) return null;
         if (part === "@everyone") {
@@ -138,7 +138,7 @@ export function CommentRichText({ raw }: { raw?: string | null }) {
           );
         }
         return (
-          <Text key={index} className="text-[14px] leading-[22px] text-foreground">
+          <Text key={index} className="text-sm text-foreground">
             {part}
           </Text>
         );
@@ -177,7 +177,7 @@ export function CommentAuthorHeader({
           <Text
             className={cn(
               "font-bold text-primary",
-              compact ? "text-[10px]" : "text-xs",
+              compact ? "text-micro" : "text-xs",
             )}
           >
             {authorInitials(name)}
@@ -188,7 +188,7 @@ export function CommentAuthorHeader({
         <View className="flex-row items-center gap-1.5">
           <Text
             numberOfLines={1}
-            className="shrink text-[13px] font-semibold text-foreground"
+            className="shrink text-sm font-semibold text-foreground"
           >
             {name}
           </Text>
@@ -197,14 +197,14 @@ export function CommentAuthorHeader({
               variant="secondary"
               className="rounded-full bg-primary/10 px-2 py-0"
             >
-              <Text className="text-[10px] font-semibold text-primary">
+              <Text className="text-micro font-semibold text-primary">
                 You
               </Text>
             </Badge>
           ) : null}
         </View>
         {formattedTime ? (
-          <Text className="text-[11px] text-muted-foreground">
+          <Text className="text-caption text-muted-foreground">
             {formattedTime}
           </Text>
         ) : null}
@@ -466,7 +466,7 @@ export function CommentComposerCard({
           </View>
           <Text
             numberOfLines={1}
-            className="flex-1 text-[13px] font-semibold text-foreground"
+            className="flex-1 text-sm font-semibold text-foreground"
           >
             {headerTitle}
           </Text>
@@ -505,7 +505,7 @@ export function CommentComposerCard({
               onPress={() => onRemoveFile(index)}
             >
               <Icon as={Paperclip} size={11} className="text-primary" />
-              <Text numberOfLines={1} className="max-w-44 text-[11px]">
+              <Text numberOfLines={1} className="max-w-44 text-caption">
                 {file.name}
               </Text>
               <Icon as={X} size={11} className="text-muted-foreground" />

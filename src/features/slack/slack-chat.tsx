@@ -117,7 +117,7 @@ export function SlackChat({
                 "Member"}
             </Text>
             <Text className="text-sm leading-6">{item.text}</Text>
-            <Text className="text-[10px] text-muted-foreground">
+            <Text className="text-micro text-muted-foreground">
               {item.status}
               {item.error_detail ? ` · ${item.error_detail}` : ""}
             </Text>

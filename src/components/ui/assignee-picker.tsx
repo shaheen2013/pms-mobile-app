@@ -61,7 +61,7 @@ function PersonAvatar({
         <Text
           className={cn(
             "font-bold text-primary",
-            size === "sm" ? "text-[10px]" : "text-xs",
+            size === "sm" ? "text-micro" : "text-xs",
           )}
         >
           {personInitials(person.name)}
@@ -190,7 +190,7 @@ export function AssigneePicker({
               ))}
               {selectedPeople.length > 4 ? (
                 <View className="-ml-1.5 size-8 items-center justify-center rounded-full border-2 border-background bg-muted">
-                  <Text className="text-[11px] font-bold text-foreground">
+                  <Text className="text-caption font-bold text-foreground">
                     +{selectedPeople.length - 4}
                   </Text>
                 </View>
@@ -377,7 +377,7 @@ function AssigneeRow({
           </Text>
           {me ? (
             <Badge variant="secondary" className="rounded-full px-2 py-0.5">
-              <Text className="text-[10px] font-semibold text-primary">Me</Text>
+              <Text className="text-micro font-semibold text-primary">Me</Text>
             </Badge>
           ) : null}
         </View>

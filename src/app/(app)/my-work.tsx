@@ -202,7 +202,7 @@ export default function MyWorkScreen() {
                         className={`border-0 px-2 py-0.5 ${pStyle.bg}`}
                       >
                         <Text
-                          className={`text-[10px] font-semibold uppercase ${pStyle.text}`}
+                          className={`text-micro font-semibold uppercase ${pStyle.text}`}
                         >
                           {task.priority}
                         </Text>
@@ -211,7 +211,7 @@ export default function MyWorkScreen() {
                         variant="secondary"
                         className="border-0 bg-muted px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-medium text-muted-foreground">
+                        <Text className="text-micro font-medium text-muted-foreground">
                           {task.status_name}
                         </Text>
                       </Badge>
@@ -231,7 +231,7 @@ export default function MyWorkScreen() {
                           size={12}
                           className="text-muted-foreground"
                         />
-                        <Text className="text-[11px] text-muted-foreground">
+                        <Text className="text-caption text-muted-foreground">
                           {task.sprint_name}
                         </Text>
                       </View>
@@ -242,7 +242,7 @@ export default function MyWorkScreen() {
                             size={12}
                             className="text-muted-foreground"
                           />
-                          <Text className="text-[11px] text-muted-foreground">
+                          <Text className="text-caption text-muted-foreground">
                             {task.due_date}
                           </Text>
                         </View>
@@ -254,7 +254,7 @@ export default function MyWorkScreen() {
                             size={12}
                             className="text-muted-foreground"
                           />
-                          <Text className="text-[11px] text-muted-foreground">
+                          <Text className="text-caption text-muted-foreground">
                             {Math.round(task.total_working_time)}m
                           </Text>
                         </View>

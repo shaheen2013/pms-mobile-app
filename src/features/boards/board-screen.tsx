@@ -275,7 +275,7 @@ function BoardWorkspace({
             <Text numberOfLines={1} className="text-base font-bold text-white">
               {board?.name ?? "Board"}
             </Text>
-            <Text className="text-[11px] text-blue-200">
+            <Text className="text-caption text-blue-200">
               {done} completed · {tasks.filter((task) => !task.parent).length}{" "}
               tasks
             </Text>

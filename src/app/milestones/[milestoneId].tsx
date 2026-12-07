@@ -228,7 +228,7 @@ export default function MilestoneSprintsScreen() {
                           variant="secondary"
                           className="border-0 bg-primary/10 px-2 py-0.5"
                         >
-                          <Text className="text-[10px] font-semibold text-primary">
+                          <Text className="text-micro font-semibold text-primary">
                             {pct}%
                           </Text>
                         </Badge>
@@ -237,7 +237,7 @@ export default function MilestoneSprintsScreen() {
                         {sprint.name}
                       </Text>
                       <Progress value={pct} />
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-caption text-muted-foreground">
                         {sprint.complete_task_count}/{sprint.total_task_count}{" "}
                         tasks
                       </Text>
@@ -281,7 +281,7 @@ export default function MilestoneSprintsScreen() {
                         variant="secondary"
                         className="border-0 bg-muted px-2 py-0.5"
                       >
-                        <Text className="text-[10px] text-muted-foreground">
+                        <Text className="text-micro text-muted-foreground">
                           {task.status_name}
                         </Text>
                       </Badge>
@@ -289,7 +289,7 @@ export default function MilestoneSprintsScreen() {
                         variant="secondary"
                         className="border-0 bg-primary/10 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold uppercase text-primary">
+                        <Text className="text-micro font-semibold uppercase text-primary">
                           {task.priority}
                         </Text>
                       </Badge>

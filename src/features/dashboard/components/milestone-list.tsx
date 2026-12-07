@@ -42,10 +42,10 @@ export function MilestoneList() {
                 />
               </View>
               <View className="flex-1 gap-1.5">
-                <Text numberOfLines={1} className="text-[13px] font-semibold">
+                <Text numberOfLines={1} className="text-sm font-semibold">
                   {milestone.code} · {milestone.title}
                 </Text>
-                <Text className="text-[11px] text-muted-foreground">
+                <Text className="text-caption text-muted-foreground">
                   {milestone.project} · {milestone.total} {milestone.unit}
                 </Text>
                 <View className="flex-row items-center gap-2">
@@ -54,7 +54,7 @@ export function MilestoneList() {
                     className="h-1.5 flex-1 bg-muted"
                     indicatorClassName="bg-success"
                   />
-                  <Text className="text-[10px] tabular-nums text-muted-foreground">
+                  <Text className="text-micro tabular-nums text-muted-foreground">
                     {milestone.completed}/{milestone.total}
                   </Text>
                 </View>

@@ -17,7 +17,7 @@ export function BoardAvatars({ people }: { people: BoardPerson[] }) {
         >
           {person.image ? <AvatarImage source={{ uri: person.image }} /> : null}
           <AvatarFallback className="bg-primary/10">
-            <Text className="text-[10px] font-bold text-primary">
+            <Text className="text-micro font-bold text-primary">
               {person.full_name
                 .split(" ")
                 .filter(Boolean)
@@ -29,7 +29,7 @@ export function BoardAvatars({ people }: { people: BoardPerson[] }) {
         </Avatar>
       ))}
       {people.length > 4 ? (
-        <Text className="ml-1 text-[10px] text-muted-foreground">
+        <Text className="ml-1 text-micro text-muted-foreground">
           +{people.length - 4}
         </Text>
       ) : null}
@@ -47,7 +47,7 @@ export function BoardPriorityBadge({ priority }: { priority?: BoardPriority }) {
         : "bg-primary/8 text-primary";
   return (
     <Badge variant="secondary" className={`border-0 px-2 py-0.5 ${tone}`}>
-      <Text className={`text-[10px] font-semibold ${tone}`}>
+      <Text className={`text-micro font-semibold ${tone}`}>
         {priority === "normal"
           ? "Low"
           : priority[0].toUpperCase() + priority.slice(1)}
@@ -77,7 +77,7 @@ export function BoardTaskMeta({
             className={overdue ? "text-destructive" : "text-muted-foreground"}
           />
           <Text
-            className={`text-[11px] ${overdue ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+            className={`text-caption ${overdue ? "font-semibold text-destructive" : "text-muted-foreground"}`}
           >
             {due}
           </Text>
@@ -86,7 +86,7 @@ export function BoardTaskMeta({
       {Number(minutes) > 0 ? (
         <View className="flex-row items-center gap-1">
           <Icon as={Clock3} size={12} className="text-muted-foreground" />
-          <Text className="text-[11px] text-muted-foreground">
+          <Text className="text-caption text-muted-foreground">
             {Number(minutes)}m
           </Text>
         </View>
@@ -94,7 +94,7 @@ export function BoardTaskMeta({
       {Number(subtasks) > 0 ? (
         <View className="flex-row items-center gap-1">
           <Icon as={GitBranch} size={12} className="text-muted-foreground" />
-          <Text className="text-[11px] text-muted-foreground">{subtasks}</Text>
+          <Text className="text-caption text-muted-foreground">{subtasks}</Text>
         </View>
       ) : null}
     </View>

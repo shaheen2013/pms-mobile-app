@@ -548,7 +548,7 @@ export function DateTimePickerField({
                     variant="secondary"
                     className="rounded-full bg-primary/10 px-2 py-0"
                   >
-                    <Text className="text-[10px] font-semibold text-primary">
+                    <Text className="text-micro font-semibold text-primary">
                       {relTag}
                     </Text>
                   </Badge>
@@ -760,7 +760,7 @@ export function DateTimePickerField({
                       key={dayName}
                       className="flex-1 items-center justify-center py-1"
                     >
-                      <Text className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Text className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">
                         {dayName}
                       </Text>
                     </View>
@@ -840,7 +840,7 @@ export function DateTimePickerField({
             )}
 
             {normalizedMin || normalizedMax ? (
-              <Text className="text-center text-[11px] text-muted-foreground">
+              <Text className="text-center text-caption text-muted-foreground">
                 {normalizedMin && normalizedMax
                   ? `Available between ${formatDateLabel(normalizedMin, true)} and ${formatDateLabel(normalizedMax, true)}`
                   : normalizedMin

@@ -418,7 +418,7 @@ export default function TaskDetailScreen() {
                       <Text
                         className={
                           messageText(task.description)
-                            ? "text-[14px] leading-6 text-foreground"
+                            ? "text-sm leading-6 text-foreground"
                             : "text-sm italic leading-6 text-muted-foreground"
                         }
                       >
@@ -447,7 +447,7 @@ export default function TaskDetailScreen() {
                               <Avatar alt={person.name} className="size-5">
                                 {uri ? <AvatarImage source={{ uri }} /> : null}
                                 <AvatarFallback className="bg-primary/15">
-                                  <Text className="text-[9px] font-bold text-primary">
+                                  <Text className="text-micro font-bold text-primary">
                                     {person.name.slice(0, 2).toUpperCase()}
                                   </Text>
                                 </AvatarFallback>
@@ -520,7 +520,7 @@ export default function TaskDetailScreen() {
                           variant="secondary"
                           className="border-0 bg-muted"
                         >
-                          <Text className="text-[10px]">{sub.status_name}</Text>
+                          <Text className="text-micro">{sub.status_name}</Text>
                         </Badge>
                       </Button>
                     ))}
@@ -549,7 +549,7 @@ export default function TaskDetailScreen() {
                               {dep.depend_on_task.title}
                             </Text>
                             {dep.reason ? (
-                              <Text className="text-[11px] text-muted-foreground">
+                              <Text className="text-caption text-muted-foreground">
                                 {dep.reason}
                               </Text>
                             ) : null}
@@ -569,7 +569,7 @@ export default function TaskDetailScreen() {
                               })
                             }
                           >
-                            <Text className="text-[10px]">
+                            <Text className="text-micro">
                               {dep.status === "active" ? "Resolve" : "Resolved"}
                             </Text>
                           </Button>

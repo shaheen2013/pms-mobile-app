@@ -350,7 +350,7 @@ function BoardsWorkspace({
                       </Text>
                       <Text
                         numberOfLines={1}
-                        className="text-[11px] font-medium text-muted-foreground"
+                        className="text-caption font-medium text-muted-foreground"
                       >
                         {metric.label}
                       </Text>
@@ -464,7 +464,7 @@ function BoardsWorkspace({
                         >
                           <Text
                             className={cn(
-                              "text-[10px] font-bold leading-none",
+                              "text-micro font-bold leading-none",
                               active ? "text-white" : "text-muted-foreground",
                             )}
                           >
@@ -532,7 +532,7 @@ function BoardsWorkspace({
                       <Text className="text-sm font-semibold text-foreground">
                         Board health
                       </Text>
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-caption text-muted-foreground">
                         {boards.data?.length ?? 0} boards · Tap to filter tasks
                       </Text>
                     </View>
@@ -605,7 +605,7 @@ function BoardsWorkspace({
                                     variant="secondary"
                                     className="rounded-full px-1.5 py-0.5"
                                   >
-                                    <Text className="text-[9px] font-bold text-primary">
+                                    <Text className="text-micro font-bold text-primary">
                                       Filtered
                                     </Text>
                                   </Badge>
@@ -613,12 +613,12 @@ function BoardsWorkspace({
                               </View>
                               <Progress value={healthPercent} className="h-1.5" />
                               <View className="flex-row items-center justify-between">
-                                <Text className="text-[11px] font-medium text-muted-foreground">
+                                <Text className="text-caption font-medium text-muted-foreground">
                                   {openCount} open
                                 </Text>
                                 <Text
                                   className={cn(
-                                    "text-[11px] font-semibold",
+                                    "text-caption font-semibold",
                                     overdueCount > 0
                                       ? "text-destructive"
                                       : "text-muted-foreground",
@@ -626,7 +626,7 @@ function BoardsWorkspace({
                                 >
                                   {overdueCount} overdue
                                 </Text>
-                                <Text className="text-[11px] font-medium text-muted-foreground">
+                                <Text className="text-caption font-medium text-muted-foreground">
                                   {blockedCount} blocked
                                 </Text>
                               </View>
@@ -909,7 +909,7 @@ function OverviewTaskCard({
             </Text>
             <BoardPriorityBadge priority={priority} />
           </View>
-          <Text className="text-[15px] font-semibold leading-5 text-foreground">
+          <Text className="text-subhead font-semibold leading-5 text-foreground">
             {task.title}
           </Text>
           <View className="flex-row items-center justify-between gap-2 pt-0.5">
@@ -993,7 +993,7 @@ function BoardCard({
           </Text>
         ) : null}
         <View className="flex-row items-center justify-between">
-          <Text className="text-[11px] text-muted-foreground">
+          <Text className="text-caption text-muted-foreground">
             {progress.done} of {progress.total} tasks completed
           </Text>
           <Text className="text-xs font-semibold text-primary">
@@ -1008,7 +1008,7 @@ function BoardCard({
               size={13}
               className="text-muted-foreground"
             />
-            <Text className="text-[11px] text-muted-foreground">
+            <Text className="text-caption text-muted-foreground">
               {board.visibility === "private" ? "Private" : "SBU"} ·{" "}
               {board.my_role}
             </Text>

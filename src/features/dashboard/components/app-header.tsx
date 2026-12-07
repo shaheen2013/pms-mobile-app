@@ -71,7 +71,7 @@ export function AppHeader() {
     <SafeAreaView edges={["top"]} className="bg-brand-navy">
       <View className="h-16 flex-row items-center gap-2 px-5">
         <BrandMark size={30} variant="inverse" />
-        <Text className="ml-1 flex-1 text-[15px] font-semibold tracking-tight text-white">
+        <Text className="ml-1 flex-1 text-subhead font-semibold tracking-tight text-white">
           Mediusware PMS
         </Text>
         <Button

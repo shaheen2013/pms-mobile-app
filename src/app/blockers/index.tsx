@@ -242,7 +242,7 @@ export default function BlockersListScreen() {
                           }`}
                         >
                           <Text
-                            className={`text-[10px] font-semibold uppercase ${
+                            className={`text-micro font-semibold uppercase ${
                               isOpen ? "text-destructive" : "text-success"
                             }`}
                           >

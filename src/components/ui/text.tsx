@@ -44,7 +44,7 @@ const textVariants = cva(
         large: "text-lg font-semibold",
         small: "text-sm font-medium leading-none",
         muted: "text-muted-foreground text-sm leading-relaxed",
-        caption: "text-muted-foreground text-xs leading-normal",
+        caption: "text-muted-foreground text-caption leading-normal",
       },
     },
     defaultVariants: {

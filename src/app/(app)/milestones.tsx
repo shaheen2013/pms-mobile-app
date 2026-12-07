@@ -77,7 +77,7 @@ export default function MilestonesScreen() {
               accessibilityLabel="Select project"
             >
               <View className="gap-0.5">
-                <Text className="text-[10px] text-muted-foreground">Project</Text>
+                <Text className="text-micro text-muted-foreground">Project</Text>
                 <SelectValue
                   placeholder="Select project"
                   className="text-sm font-semibold"
@@ -167,7 +167,7 @@ export default function MilestonesScreen() {
                           variant="secondary"
                           className="border-0 bg-muted px-2 py-0.5"
                         >
-                          <Text className="text-[10px] font-semibold text-muted-foreground">
+                          <Text className="text-micro font-semibold text-muted-foreground">
                             {m.serial_number}
                           </Text>
                         </Badge>
@@ -183,7 +183,7 @@ export default function MilestonesScreen() {
                       variant="secondary"
                       className="border-0 bg-primary/10 px-2 py-0.5"
                     >
-                      <Text className="text-[11px] font-semibold text-primary">
+                      <Text className="text-caption font-semibold text-primary">
                         {pct}%
                       </Text>
                     </Badge>

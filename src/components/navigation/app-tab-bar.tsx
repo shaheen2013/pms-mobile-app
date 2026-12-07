@@ -83,7 +83,7 @@ export function AppTabBar({
                 <Text
                   numberOfLines={1}
                   className={cn(
-                    "text-[11px]",
+                    "text-caption",
                     focused
                       ? "font-semibold text-primary"
                       : "font-medium text-muted-foreground",

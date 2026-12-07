@@ -118,7 +118,7 @@ export default function ProjectDetailScreen() {
                       <Text className="text-xl font-bold">
                         {data.milestones.active} / {data.milestones.total}
                       </Text>
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-caption text-muted-foreground">
                         {data.milestones.overdue} overdue
                       </Text>
                     </CardContent>
@@ -137,7 +137,7 @@ export default function ProjectDetailScreen() {
                       <Text className="text-xl font-bold">
                         {data.sprints.active} / {data.sprints.total}
                       </Text>
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-caption text-muted-foreground">
                         {data.sprints.running ?? 0} running
                       </Text>
                     </CardContent>
@@ -168,7 +168,7 @@ export default function ProjectDetailScreen() {
                                 variant="secondary"
                                 className="border-0 bg-primary/10"
                               >
-                                <Text className="text-[11px] font-semibold text-primary">
+                                <Text className="text-caption font-semibold text-primary">
                                   {pct}%
                                 </Text>
                               </Badge>

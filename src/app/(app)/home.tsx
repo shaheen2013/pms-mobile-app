@@ -111,7 +111,7 @@ export default function DashboardScreen() {
             <Text
               role="heading"
               aria-level={1}
-              className="text-[23px] font-bold tracking-tight"
+              className="text-2xl font-bold tracking-tight"
               numberOfLines={1}
             >
               {greetingName ? `${greeting}, ${greetingName}` : greeting}
@@ -126,7 +126,7 @@ export default function DashboardScreen() {
               className="gap-1 border-0 bg-primary/10 px-2.5 py-1"
             >
               <Icon as={Users} size={12} className="text-primary" />
-              <Text className="text-[11px] font-semibold text-primary">
+              <Text className="text-caption font-semibold text-primary">
                 {dashboard.total_active_unit_members} members
               </Text>
             </Badge>
@@ -210,7 +210,7 @@ export default function DashboardScreen() {
                         variant="secondary"
                         className="border-0 bg-destructive/12 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-destructive">
+                        <Text className="text-micro font-semibold text-destructive">
                           {boardStatsQuery.data?.overdue ?? boardStatsQuery.data?.overdue_tasks} overdue
                         </Text>
                       </Badge>
@@ -244,7 +244,7 @@ export default function DashboardScreen() {
                         variant="secondary"
                         className="border-0 bg-destructive/12 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-destructive">
+                        <Text className="text-micro font-semibold text-destructive">
                           {dashboard.tasks.overdue} overdue
                         </Text>
                       </Badge>
@@ -276,7 +276,7 @@ export default function DashboardScreen() {
                         variant="secondary"
                         className="border-0 bg-indigo-500/15 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                        <Text className="text-micro font-semibold text-indigo-600 dark:text-indigo-400">
                           Live
                         </Text>
                       </Badge>
@@ -325,7 +325,7 @@ export default function DashboardScreen() {
                     variant="secondary"
                     className="border-0 bg-muted px-2 py-0.5"
                   >
-                    <Text className="text-[11px] font-medium text-muted-foreground">
+                    <Text className="text-caption font-medium text-muted-foreground">
                       Todo {dashboard.tasks.not_started}
                     </Text>
                   </Badge>
@@ -333,7 +333,7 @@ export default function DashboardScreen() {
                     variant="secondary"
                     className="border-0 bg-destructive/10 px-2 py-0.5"
                   >
-                    <Text className="text-[11px] font-medium text-destructive">
+                    <Text className="text-caption font-medium text-destructive">
                       Urgent {dashboard.tasks.by_priority.urgent}
                     </Text>
                   </Badge>
@@ -420,8 +420,8 @@ export default function DashboardScreen() {
                       <Text
                         className={
                           project.active
-                            ? "text-[11px] font-semibold text-success"
-                            : "text-[11px] font-medium text-muted-foreground"
+                            ? "text-caption font-semibold text-success"
+                            : "text-caption font-medium text-muted-foreground"
                         }
                       >
                         {project.active ? "Active" : "Inactive"}

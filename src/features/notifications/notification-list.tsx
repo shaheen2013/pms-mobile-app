@@ -92,14 +92,14 @@ export function NotificationList() {
               <Text className="flex-1 text-sm font-semibold">{item.title}</Text>
               {item.is_unread ? (
                 <Badge variant="secondary">
-                  <Text className="text-[10px]">New</Text>
+                  <Text className="text-micro">New</Text>
                 </Badge>
               ) : null}
             </View>
             <Text className="text-sm leading-5 text-muted-foreground">
               {item.display_message || item.message}
             </Text>
-            <Text className="text-[11px] text-muted-foreground">
+            <Text className="text-caption text-muted-foreground">
               {new Date(item.created_at).toLocaleString()}
             </Text>
           </Button>

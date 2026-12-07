@@ -289,7 +289,7 @@ function BoardTaskContent({
                           }}
                         />
                         <View className="gap-0.5">
-                          <Text className="text-[10px] text-muted-foreground">
+                          <Text className="text-micro text-muted-foreground">
                             Status
                           </Text>
                           <SelectValue
@@ -424,7 +424,7 @@ function BoardTaskContent({
                           <Text
                             className={
                               messageText(task.description)
-                                ? "text-[14px] leading-6 text-foreground"
+                                ? "text-sm leading-6 text-foreground"
                                 : "text-sm italic leading-6 text-muted-foreground"
                             }
                           >
@@ -513,13 +513,13 @@ function BoardTaskContent({
                                 variant="secondary"
                                 className="rounded-full px-2.5 py-0.5"
                               >
-                                <Text className="text-[11px] font-semibold text-primary">
+                                <Text className="text-caption font-semibold text-primary">
                                   {entry.actor?.full_name ??
                                     entry.actor?.name ??
                                     "Member"}
                                 </Text>
                               </Badge>
-                              <Text className="text-[10px] text-muted-foreground">
+                              <Text className="text-micro text-muted-foreground">
                                 {new Date(entry.created_at).toLocaleString()}
                               </Text>
                             </View>

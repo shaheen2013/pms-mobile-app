@@ -181,8 +181,8 @@ export default function ProjectsListScreen() {
                         <Text
                           className={
                             project.active
-                              ? "text-[10px] font-semibold text-success"
-                              : "text-[10px] font-medium text-muted-foreground"
+                              ? "text-micro font-semibold text-success"
+                              : "text-micro font-medium text-muted-foreground"
                           }
                         >
                           {project.active ? "Active" : "Inactive"}
