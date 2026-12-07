@@ -18,8 +18,8 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
-import { resolveMediaUrl } from "@/lib/api/config";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function AccountScreen() {
@@ -31,39 +31,8 @@ export default function AccountScreen() {
   const signOut = useAuthStore((s) => s.signOut);
 
   const { data: liveProfile } = useCurrentEmployee();
-  const profile = liveProfile ?? storedUser;
-
-  const displayName =
-    (typeof profile?.full_name === "string" && profile.full_name.trim()) ||
-    (typeof profile?.name === "string" && profile.name.trim()) ||
-    (access === "client"
-      ? "Client account"
-      : email.split("@")[0] || "Team member");
-
-  const displayEmail =
-    (typeof profile?.email === "string" && profile.email.trim()) || email;
-
-  const initials =
-    displayName
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "PM";
-
-  const roleLabel =
-    typeof profile?.designation === "string" && profile.designation.trim()
-      ? profile.designation.trim()
-      : access === "client"
-        ? "Client access"
-        : "Team member";
-
-  const avatarUri =
-    resolveMediaUrl(profile?.image) ??
-    resolveMediaUrl(profile?.avatar) ??
-    resolveMediaUrl(profile?.user?.image) ??
-    resolveMediaUrl(profile?.client_user?.image) ??
-    resolveMediaUrl(profile?.onboard_client?.image);
+  const { displayName, displayEmail, initials, roleLabel, avatarUri } =
+    resolveUserProfile(liveProfile ?? storedUser, access, email);
 
   return (
     <Page nativeID="tab-panel-account">

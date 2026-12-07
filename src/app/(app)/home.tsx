@@ -12,6 +12,7 @@ import {
 } from "lucide-react-native";
 import { RefreshControl, ScrollView, View } from "react-native";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,34 +26,17 @@ import { useBoards, useBoardsOverviewStats } from "@/lib/api/hooks/use-boards-bl
 import {
   useBusinessUnitDashboard,
   useBusinessUnitProjects,
+  useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
+import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
-
-const PREFIX_TITLES = new Set(["md", "md.", "mr", "mr.", "ms", "ms.", "dr", "dr."]);
-
-function resolveGreetingName(fullName?: unknown, name?: unknown): string {
-  const raw =
-    (typeof fullName === "string" && fullName.trim()) ||
-    (typeof name === "string" && name.trim()) ||
-    "";
-  if (!raw) return "";
-  const parts = raw.split(/\s+/).filter(Boolean);
-  if (parts.length > 1 && PREFIX_TITLES.has(parts[0].toLowerCase())) {
-    return parts[1];
-  }
-  return parts[0];
-}
-
-function getTimeGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
 
 export default function DashboardScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
-  const user = useAuthStore((s) => s.user);
+  const storedUser = useAuthStore((s) => s.user);
+  const email = useAuthStore((s) => s.email);
+  const access = useAuthStore((s) => s.access);
+  const { data: liveProfile } = useCurrentEmployee();
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
@@ -69,8 +53,11 @@ export default function DashboardScreen() {
   const isRefreshing =
     dashboardQuery.isRefetching || projectsQuery.isRefetching || boardsQuery.isRefetching || boardStatsQuery.isRefetching;
 
-  const greetingName = resolveGreetingName(user?.full_name, user?.name);
-  const greeting = getTimeGreeting();
+  const { displayName, initials, roleLabel, avatarUri } = resolveUserProfile(
+    liveProfile ?? storedUser,
+    access,
+    email,
+  );
 
   const recentProjects =
     dashboard?.recent_projects && dashboard.recent_projects.length > 0
@@ -106,32 +93,48 @@ export default function DashboardScreen() {
       >
         <WorkspaceSwitcher />
 
-        <View className="flex-row items-end justify-between gap-3">
-          <View className="flex-1 gap-1">
-            <Text
-              role="heading"
-              aria-level={1}
-              className="text-2xl font-bold tracking-tight"
-              numberOfLines={1}
+        <Card className="rounded-2xl border-border/70 py-0 shadow-none">
+          <CardContent className="flex-row items-center gap-3.5 p-4">
+            <Avatar
+              alt={displayName}
+              className="size-12 border border-border bg-pastel-info"
             >
-              {greetingName ? `${greeting}, ${greetingName}` : greeting}
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              {selectedWorkspace.name} · Pull down to refresh
-            </Text>
-          </View>
-          {dashboard ? (
-            <Badge
-              variant="secondary"
-              className="gap-1 border-0 bg-primary/10 px-2.5 py-1"
-            >
-              <Icon as={Users} size={12} className="text-primary" />
-              <Text className="text-caption font-semibold text-primary">
-                {dashboard.total_active_unit_members} members
+              {avatarUri ? <AvatarImage source={{ uri: avatarUri }} /> : null}
+              <AvatarFallback className="bg-pastel-info">
+                <Text className="text-base font-bold text-primary">
+                  {initials}
+                </Text>
+              </AvatarFallback>
+            </Avatar>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text
+                role="heading"
+                aria-level={1}
+                className="text-xl font-bold tracking-tight text-foreground"
+                numberOfLines={1}
+              >
+                {displayName}
               </Text>
-            </Badge>
-          ) : null}
-        </View>
+              <Text
+                className="text-xs text-muted-foreground"
+                numberOfLines={1}
+              >
+                {roleLabel} · {selectedWorkspace.name}
+              </Text>
+            </View>
+            {dashboard ? (
+              <Badge
+                variant="secondary"
+                className="gap-1 border-0 bg-pastel-info px-2.5 py-1"
+              >
+                <Icon as={Users} size={13} className="text-primary" />
+                <Text className="text-caption font-semibold text-primary">
+                  {dashboard.total_active_unit_members}
+                </Text>
+              </Badge>
+            ) : null}
+          </CardContent>
+        </Card>
 
         {dashboardQuery.isError && !dashboard ? (
           <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
@@ -261,22 +264,22 @@ export default function DashboardScreen() {
                 </Button>
               </Card>
 
-              <Card className="flex-1 rounded-2xl border border-indigo-500/20 bg-indigo-500/7 py-0 shadow-none">
+              <Card className="flex-1 rounded-2xl border border-planning/20 bg-pastel-planning/60 py-0 shadow-none">
                 <CardContent className="gap-2.5 p-3.5">
                   <View className="w-full flex-row items-center justify-between">
-                    <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15">
+                    <View className="size-9 items-center justify-center rounded-xl bg-planning/15">
                       <Icon
                         as={Zap}
                         size={19}
-                        className="text-indigo-600 dark:text-indigo-400"
+                        className="text-planning"
                       />
                     </View>
                     {dashboard && dashboard.total_running_sprints > 0 ? (
                       <Badge
                         variant="secondary"
-                        className="border-0 bg-indigo-500/15 px-2 py-0.5"
+                        className="border-0 bg-planning/15 px-2 py-0.5"
                       >
-                        <Text className="text-micro font-semibold text-indigo-600 dark:text-indigo-400">
+                        <Text className="text-micro font-semibold text-planning">
                           Live
                         </Text>
                       </Badge>

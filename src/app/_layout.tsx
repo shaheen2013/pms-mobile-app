@@ -110,7 +110,7 @@ function RootNavigator() {
           },
         }}
       >
-        <Stack.Screen name="index" />
+        <Stack.Screen name="index" options={{ animation: "fade" }} />
         <Stack.Screen name="login/[token]" />
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
