@@ -1,0 +1,519 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "@jest/globals";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+  act,
+} from "@testing-library/react-native";
+import {
+  QueryClient,
+  QueryClientProvider,
+  notifyManager,
+} from "@tanstack/react-query";
+import { PortalHost } from "@rn-primitives/portal";
+import type { PropsWithChildren } from "react";
+import { router } from "expo-router";
+import BoardScreen from "@/app/boards/[boardId]";
+import { AppTabBar } from "@/components/navigation/app-tab-bar";
+import { BoardForm } from "@/features/boards/board-form";
+import { BoardsScreen } from "@/features/boards/boards-screen";
+import { BoardTaskProperties } from "@/features/boards/task-properties";
+import { BoardTaskForm } from "@/features/boards/task-form";
+import {
+  boardProgress,
+  DEFAULT_BOARD_COLUMNS,
+  doneRuleProblem,
+} from "@/features/boards/permissions";
+import { useBoardOverviewTasks } from "@/features/boards/queries";
+import { apiClient } from "@/lib/api/authenticated-client";
+import {
+  normalizeBoardActivity,
+  normalizeBoardComment,
+} from "@/lib/api/boards";
+import { ApiError } from "@/lib/api/client";
+import type {
+  Board,
+  BoardColumn,
+  BoardTask,
+  SprintTaskComment,
+} from "@/lib/api/types";
+import { useAuthStore } from "@/store/use-auth-store";
+
+jest.mock("@/lib/api/authenticated-client", () => ({
+  apiClient: { request: jest.fn() },
+  bindApiClientAuth: jest.fn(),
+  cancelAuthenticatedRequests: jest.fn(),
+}));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: () => ({ boardId: "4", unitId: "1" }),
+}));
+jest.mock("@rn-primitives/select", () => {
+  const actual = jest.requireActual<typeof import("@rn-primitives/select")>(
+    "@rn-primitives/select",
+  );
+  return {
+    ...actual,
+    Portal: ({ children }: PropsWithChildren) =>
+      actual.useRootContext().open ? children : null,
+  };
+});
+let client: QueryClient;
+const request = jest.mocked(apiClient.request);
+const columns: BoardColumn[] = DEFAULT_BOARD_COLUMNS.map((column, index) => ({
+  ...column,
+  id: index + 1,
+  board: 4,
+  position: index,
+  is_default: true,
+  task_count: index === 3 ? 1 : 2,
+}));
+const member = {
+  id: 55,
+  role: "editor" as const,
+  user: { id: 7, full_name: "Ada", email: "ada@example.test", image: null },
+};
+const board: Board = {
+  id: 4,
+  name: "Product delivery",
+  description: "Launch the app",
+  visibility: "private",
+  my_role: "owner",
+  members: [member],
+  columns,
+  created_by: member.user,
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-01T00:00:00Z",
+};
+function task(id: number, title: string, assignee: number): BoardTask {
+  return {
+    id,
+    title,
+    column: 1,
+    description: "",
+    position: id,
+    estimated_time: 0,
+    assignee_ids: [assignee],
+    priority: "low",
+    tracked_time: 0,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+}
+function Wrapper({ children }: PropsWithChildren) {
+  return (
+    <QueryClientProvider client={client}>
+      {children}
+      <PortalHost />
+    </QueryClientProvider>
+  );
+}
+beforeEach(() => {
+  client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  jest.clearAllMocks();
+  notifyManager.setScheduler(queueMicrotask);
+  useAuthStore.setState({
+    selectedWorkspace: { id: "1", name: "Engineering", initials: "E" },
+  });
+  request.mockImplementation(async (op, options) => {
+    if (op.path.includes("memberships/permission"))
+      return {
+        is_active: true,
+        role: {
+          permissions: [
+            "pms.add_board",
+            "pms.change_board",
+            "pms.delete_board",
+          ].map((condition) => ({ condition })),
+        },
+      };
+    if (op.path === "/business-unit/me/") return member.user;
+    if (op.path.includes("overview/stats"))
+      return { open_tasks: 7, overdue: 2, blocked: 1 };
+    if (op.path.includes("overview/tasks"))
+      return {
+        results: [],
+        next: null,
+        previous: null,
+        count: 0,
+        counts: { all_open: 7, overdue: 2, blocked: 1, assigned_to_me: 3 },
+      };
+    if (op.path === "/pms/{unitId}/members/") return [member.user];
+    if (op.path.endsWith("sbu-boards/"))
+      return op.method === "POST"
+        ? { ...board, ...(options?.body as object) }
+        : [board];
+    if (op.path.endsWith("sbu-boards/{boardId}/")) return board;
+    if (op.path.endsWith("/columns/")) return columns;
+    if (op.path.endsWith("/tasks/"))
+      return options?.path?.columnId === 1
+        ? [task(8, "My assigned task", 55), task(9, "Different membership", 7)]
+        : [];
+    throw new Error(`Unexpected board request: ${op.method} ${op.path}`);
+  });
+});
+afterEach(async () => {
+  await cleanup();
+  client.clear();
+});
+
+describe("Mobile Board matches the web workflow", () => {
+  test("Review and Done are distinct; only Done requires assignees and tracked time", () => {
+    expect(DEFAULT_BOARD_COLUMNS.map((column) => column.category)).toEqual([
+      0, 1, 2, 3,
+    ]);
+    expect(
+      doneRuleProblem({ category: 2 }, { assignee_ids: [], tracked_time: 0 }),
+    ).toBeNull();
+    expect(
+      doneRuleProblem({ category: 3 }, { assignee_ids: [], tracked_time: 0 }),
+    ).toContain("an assignee and tracked time");
+    expect(
+      doneRuleProblem({ category: 4 }, { assignee_ids: [], tracked_time: 0 }),
+    ).toBeNull();
+    expect(boardProgress(columns)).toEqual({ total: 7, done: 1, percent: 14 });
+  });
+
+  test("tab bar exposes Boards in the second slot and keeps Milestones hidden", async () => {
+    const names = [
+      "home",
+      "boards",
+      "milestones",
+      "inbox",
+      "my-work",
+      "account",
+    ];
+    const emitter = {
+      emit: jest.fn((_event: unknown) => ({ defaultPrevented: false })),
+    };
+    const navigate = jest.fn();
+    const props = {
+      state: { index: 0, routes: names.map((name) => ({ key: name, name })) },
+      descriptors: Object.fromEntries(
+        names.map((name) => [
+          name,
+          { options: { title: name === "boards" ? "Boards" : name } },
+        ]),
+      ),
+      emitter,
+      navigateToTab: navigate,
+    };
+    const screen = await render(
+      <AppTabBar
+        {...(props as unknown as React.ComponentProps<typeof AppTabBar>)}
+      />,
+    );
+    expect(screen.queryByTestId("nav-milestones")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    await fireEvent.press(screen.getByTestId("nav-boards"));
+    expect(navigate).toHaveBeenCalledWith("boards");
+    expect(emitter.emit).toHaveBeenCalledWith({
+      type: "tabPress",
+      target: "boards",
+      canPreventDefault: true,
+    });
+  });
+
+  test("board list opens the selected workspace's board and filters searches", async () => {
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await screen.findByText("All boards (1)");
+    await fireEvent.press(screen.getByText("All boards (1)"));
+    await fireEvent.press(
+      await screen.findByLabelText("Open Product delivery"),
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/boards/[boardId]",
+      params: { boardId: "4", unitId: "1" },
+    });
+    await fireEvent.changeText(
+      screen.getByLabelText("Search boards"),
+      "missing board",
+    );
+    expect(await screen.findByText("No boards found")).toBeTruthy();
+    expect(screen.queryByLabelText("Open Product delivery")).toBeNull();
+  });
+
+  test("Me uses board membership IDs and viewers cannot mutate tasks or columns", async () => {
+    request.mockImplementation(async (op, options) => {
+      if (op.path.includes("memberships/permission"))
+        return { is_active: true, role: { permissions: [] } };
+      if (op.path === "/business-unit/me/") return member.user;
+      if (op.path.includes("sbu-boards"))
+        return { ...board, my_role: "viewer" };
+      if (op.path.endsWith("/columns/")) return columns;
+      if (op.path.endsWith("/tasks/"))
+        return options?.path?.columnId === 1
+          ? [
+              task(8, "My assigned task", 55),
+              task(9, "Different membership", 7),
+            ]
+          : [];
+      return [];
+    });
+    const screen = await render(<BoardScreen />, { wrapper: Wrapper });
+    await screen.findByLabelText("Open task My assigned task");
+    expect(screen.queryByLabelText("Add board task")).toBeNull();
+    expect(screen.queryByLabelText("Board settings")).toBeNull();
+    expect(screen.queryByLabelText("Actions for My assigned task")).toBeNull();
+    await fireEvent.press(screen.getByText("Me"));
+    await waitFor(() =>
+      expect(
+        screen.queryByLabelText("Open task Different membership"),
+      ).toBeNull(),
+    );
+    expect(screen.getByLabelText("Open task My assigned task")).toBeTruthy();
+  });
+
+  test("task creation validates calendar dates, preserves failed drafts and sends membership IDs", async () => {
+    let failing = true;
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.method === "POST" && op.path.endsWith("/tasks/")) {
+        if (failing)
+          throw new ApiError("http", 400, {
+            non_field_errors: ["Task could not be saved"],
+          });
+        return task(10, "Ship release", 55);
+      }
+      return base(op, options);
+    });
+    const close = jest.fn();
+    const screen = await render(
+      <BoardTaskForm
+        unitId={1}
+        boardId={4}
+        columns={columns}
+        members={[member]}
+        initialColumn={3}
+        onClose={close}
+      />,
+      { wrapper: Wrapper },
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Task title"),
+      "Ship release",
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Task due date"),
+      "2026-02-30",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText(/valid date/);
+    expect(request.mock.calls.some(([op]) => op.method === "POST")).toBe(false);
+    await fireEvent.changeText(
+      screen.getByLabelText("Task due date"),
+      "2026-12-15",
+    );
+    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText("Task could not be saved");
+    expect(screen.getByLabelText("Task title").props.value).toBe(
+      "Ship release",
+    );
+    expect(close).not.toHaveBeenCalled();
+    failing = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    const call = request.mock.calls
+      .filter(([op]) => op.method === "POST")
+      .at(-1)!;
+    expect(call[1]?.path).toEqual({ unitId: 1, boardId: 4, columnId: 3 });
+    expect(call[1]?.body).toMatchObject({
+      title: "Ship release",
+      priority: "low",
+      assignee_ids: [55],
+      due_date: "2026-12-15",
+    });
+  });
+
+  test("new tasks cannot be created directly in Done", async () => {
+    const screen = await render(
+      <BoardTaskForm
+        unitId={1}
+        boardId={4}
+        columns={columns}
+        members={[member]}
+        initialColumn={4}
+        onClose={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Task title"),
+      "Needs tracked time first",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText(/log time before moving/);
+    expect(request.mock.calls.some(([op]) => op.method === "POST")).toBe(false);
+  });
+
+  test("board editing keeps column IDs in the selected order and uses person IDs for invites", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.method === "PATCH" ? board : base(op, options),
+    );
+    const screen = await render(
+      <BoardForm unitId={1} board={board} onClose={jest.fn()} />,
+      { wrapper: Wrapper },
+    );
+    await fireEvent.press(screen.getByLabelText("Move To do right"));
+    await fireEvent.press(screen.getByText("Save board"));
+    await waitFor(() =>
+      expect(request.mock.calls.some(([op]) => op.method === "PATCH")).toBe(
+        true,
+      ),
+    );
+    const payload = request.mock.calls.find(([op]) => op.method === "PATCH")![1]
+      ?.body as { columns: { id: number }[]; members: { user_id: number }[] };
+    expect(payload.columns.map((column) => column.id)).toEqual([2, 1, 3, 4]);
+    expect(payload.members).toEqual([{ user_id: 7, role: "editor" }]);
+    expect(payload.columns[0]).not.toHaveProperty("task_count");
+  });
+
+  test("task deletion requires an explicit confirmation", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.method === "DELETE" ? undefined : base(op, options),
+    );
+    const screen = await render(<BoardScreen />, { wrapper: Wrapper });
+    await fireEvent.press(
+      await screen.findByLabelText("Actions for My assigned task"),
+    );
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Delete task" }),
+    );
+    expect(request.mock.calls.some(([op]) => op.method === "DELETE")).toBe(
+      false,
+    );
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Confirm" }),
+    );
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, options]) =>
+            op.method === "DELETE" && options?.path?.taskId === 8,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  test("a Done task keeps an assignee and the final board column cannot be removed", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.path.includes("time-entries") ? [] : base(op, options),
+    );
+    const screen = await render(
+      <BoardTaskProperties
+        unitId={1}
+        boardId={4}
+        task={{ ...task(8, "Completed task", 55), column: 4, tracked_time: 30 }}
+        members={[member]}
+        canEdit
+        doneColumn
+      />,
+      { wrapper: Wrapper },
+    );
+    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByText("Save properties"));
+    await screen.findByText(/Add an assignee/);
+    expect(request.mock.calls.some(([op]) => op.method === "PATCH")).toBe(
+      false,
+    );
+    await screen.unmount();
+    const form = await render(
+      <BoardForm
+        unitId={1}
+        board={{ ...board, columns: [columns[0]] }}
+        onClose={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(form.getByLabelText("Remove To do")).toBeDisabled();
+  });
+
+  test("overview follows cursor parameters on the original endpoint and isolates workspace changes", async () => {
+    request.mockImplementation(async (op, options) => ({
+      results: [{ id: options?.path?.unitId === 1 ? 11 : 22 }],
+      next: options?.query?.cursor
+        ? null
+        : "https://untrusted.example/tasks/?cursor=opaque%2Bvalue",
+      previous: null,
+      count: 2,
+      counts: {},
+    }));
+    const { result, rerender } = await renderHook(
+      ({ unitId }: { unitId: number }) => {
+        const query = useBoardOverviewTasks(
+          unitId,
+          "overdue",
+          { priority: "high" },
+          true,
+        );
+        return {
+          ...query,
+          rows: query.data?.pages.flatMap((page) => page.results),
+        };
+      },
+      { wrapper: Wrapper, initialProps: { unitId: 1 } },
+    );
+    await waitFor(() => expect(result.current.rows?.[0].id).toBe(11));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    const cursorCall = request.mock.calls.find(
+      ([, options]) => options?.query?.cursor,
+    )!;
+    expect(cursorCall[0].path).toBe(
+      "/business-unit/{unitId}/sbu-boards/overview/tasks/",
+    );
+    expect(cursorCall[1]?.query).toMatchObject({
+      cursor: "opaque+value",
+      tab: "overdue",
+      priority: "high",
+    });
+    await rerender({ unitId: 2 });
+    await waitFor(() => expect(result.current.rows?.[0].id).toBe(22));
+    expect(result.current.rows?.some((row) => row.id === 11)).toBe(false);
+  });
+
+  test("board comments and activity use the web API's author, attachment and text fields", () => {
+    const raw = {
+      id: 1,
+      author_detail: { full_name: "Ada", email: "ada@example.test" },
+      board_task_comment_attachments: [{ id: 5, file: "/media/spec.pdf" }],
+      replies: [{ id: 2, author_detail: { full_name: "Grace" } }],
+    } as unknown as SprintTaskComment;
+    const normalized = normalizeBoardComment(raw);
+    expect(normalized.author_detail?.name).toBe("Ada");
+    expect(normalized.comment_attachments?.[0].id).toBe(5);
+    expect(normalized.replies?.[0].author_detail?.name).toBe("Grace");
+    expect(
+      normalizeBoardActivity({
+        id: 1,
+        created_at: "",
+        ...{
+          display_text: "Ada moved the task",
+          actor_detail: { id: 7, full_name: "Ada" },
+        },
+      }),
+    ).toMatchObject({
+      description: "Ada moved the task",
+      actor: { full_name: "Ada" },
+    });
+  });
+});

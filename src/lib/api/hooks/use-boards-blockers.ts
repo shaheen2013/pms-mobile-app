@@ -113,7 +113,7 @@ export function useCreateBoardTask(unitId: number, boardId: number) {
       input: BoardTaskInput;
     }) => createBoardTask(unitId, boardId, columnId, input),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.tasks(unitId, boardId) });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }
@@ -131,7 +131,7 @@ export function useUpdateBoardTask(unitId: number, boardId: number) {
       input: BoardTaskUpdateInput;
     }) => updateBoardTask(unitId, boardId, columnId, taskId, input),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.tasks(unitId, boardId) });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }
@@ -142,7 +142,7 @@ export function useDeleteBoardTask(unitId: number, boardId: number) {
     mutationFn: ({ columnId, taskId }: { columnId: number; taskId: number }) =>
       deleteBoardTask(unitId, boardId, columnId, taskId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.tasks(unitId, boardId) });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }
@@ -269,12 +269,7 @@ export function useCreateBoardColumn(unitId: number, boardId: number) {
     mutationFn: (input: BoardColumnInput) =>
       createBoardColumn(unitId, boardId, input),
     onSuccess: () => {
-      void qc.invalidateQueries({
-        queryKey: qk.boards.columns(unitId, boardId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.boards.detail(unitId, boardId),
-      });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }
@@ -290,9 +285,7 @@ export function useUpdateBoardColumn(unitId: number, boardId: number) {
       input: Partial<BoardColumnInput>;
     }) => updateBoardColumn(unitId, boardId, columnId, input),
     onSuccess: () => {
-      void qc.invalidateQueries({
-        queryKey: qk.boards.columns(unitId, boardId),
-      });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }
@@ -303,12 +296,7 @@ export function useDeleteBoardColumn(unitId: number, boardId: number) {
     mutationFn: (columnId: number) =>
       deleteBoardColumn(unitId, boardId, columnId),
     onSuccess: () => {
-      void qc.invalidateQueries({
-        queryKey: qk.boards.columns(unitId, boardId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.boards.tasks(unitId, boardId),
-      });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
 }

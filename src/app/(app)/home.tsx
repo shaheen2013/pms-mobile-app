@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CircleCheck,
   Clock3,
-  Flag,
   FolderKanban,
   Kanban,
   Users,
@@ -22,6 +21,7 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { WorkspaceSwitcher } from "@/features/dashboard/components/workspace-switcher";
 import { getApiErrorMessage } from "@/lib/api/config";
+import { useBoards, useBoardsOverviewStats } from "@/lib/api/hooks/use-boards-blockers";
 import {
   useBusinessUnitDashboard,
   useBusinessUnitProjects,
@@ -59,13 +59,15 @@ export default function DashboardScreen() {
 
   const dashboardQuery = useBusinessUnitDashboard(unitId);
   const projectsQuery = useBusinessUnitProjects(unitId);
+  const boardsQuery = useBoards(unitId);
+  const boardStatsQuery = useBoardsOverviewStats(unitId);
 
   const dashboard = dashboardQuery.data;
   const projects = projectsQuery.data ?? [];
   const isInitialLoading =
     (dashboardQuery.isLoading || projectsQuery.isLoading) && !dashboard;
   const isRefreshing =
-    dashboardQuery.isRefetching || projectsQuery.isRefetching;
+    dashboardQuery.isRefetching || projectsQuery.isRefetching || boardsQuery.isRefetching || boardStatsQuery.isRefetching;
 
   const greetingName = resolveGreetingName(user?.full_name, user?.name);
   const greeting = getTimeGreeting();
@@ -83,6 +85,8 @@ export default function DashboardScreen() {
   function handleRefresh() {
     void dashboardQuery.refetch();
     void projectsQuery.refetch();
+    void boardsQuery.refetch();
+    void boardStatsQuery.refetch();
   }
 
   const completionPct = dashboard
@@ -194,29 +198,30 @@ export default function DashboardScreen() {
                 <Button
                   variant="ghost"
                   className="h-auto flex-col items-start gap-2.5 rounded-2xl p-3.5 sm:h-auto"
-                  onPress={() => router.push("/milestones")}
+                  accessibilityLabel="Open boards"
+                  onPress={() => router.push("/boards")}
                 >
                   <View className="w-full flex-row items-center justify-between">
                     <View className="size-9 items-center justify-center rounded-xl bg-warning/15">
-                      <Icon as={Flag} size={19} className="text-warning" />
+                      <Icon as={Kanban} size={19} className="text-warning" />
                     </View>
-                    {dashboard && dashboard.total_overdue_milestones > 0 ? (
+                    {(boardStatsQuery.data?.overdue ?? boardStatsQuery.data?.overdue_tasks ?? 0) > 0 ? (
                       <Badge
                         variant="secondary"
                         className="border-0 bg-destructive/12 px-2 py-0.5"
                       >
                         <Text className="text-[10px] font-semibold text-destructive">
-                          {dashboard.total_overdue_milestones} overdue
+                          {boardStatsQuery.data?.overdue ?? boardStatsQuery.data?.overdue_tasks} overdue
                         </Text>
                       </Badge>
                     ) : null}
                   </View>
                   <View className="gap-0.5">
                     <Text className="text-xl font-bold tracking-tight">
-                      {dashboard?.total_active_milestones ?? 0}
+                      {boardsQuery.data?.length ?? (boardsQuery.isLoading ? "..." : "-")}
                     </Text>
                     <Text className="text-xs font-medium text-muted-foreground">
-                      Active Milestones · {dashboard?.total_milestones ?? 0} total
+                      Boards · {boardStatsQuery.data?.open_tasks ?? "-"} open tasks
                     </Text>
                   </View>
                 </Button>

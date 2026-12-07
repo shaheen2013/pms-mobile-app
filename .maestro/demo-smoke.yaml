@@ -34,8 +34,8 @@ appId: ${APP_ID}
 - tapOn: "Continue"
 - assertVisible: "Good morning!"
 - tapOn:
-    id: "nav-milestones"
-- assertVisible: "Your milestones"
+    id: "nav-boards"
+- assertVisible: "Boards"
 - tapOn:
     id: "nav-inbox"
 - assertVisible: "Your channels"

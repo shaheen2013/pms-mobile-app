@@ -2,7 +2,7 @@ export type BoardVisibility = "private" | "sbu";
 export type BoardRole = "owner" | "admin" | "editor" | "viewer";
 export type BoardPriority = "urgent" | "high" | "normal" | "low";
 export type BoardScope = "all" | "created" | "shared";
-export type BoardColumnCategory = 0 | 1 | 2 | 3;
+export type BoardColumnCategory = 0 | 1 | 2 | 3 | 4;
 
 export const BOARD_COMMENT_REACTIONS = [
   "like",
@@ -62,6 +62,34 @@ export interface BoardsOverviewStats {
   [key: string]: number | undefined;
 }
 
+export type BoardsOverviewTab = "all_open" | "overdue" | "blocked" | "assigned_to_me";
+export interface BoardsOverviewQuery {
+  search?: string;
+  board?: number;
+  assignee?: string;
+  category?: BoardColumnCategory;
+  priority?: BoardPriority;
+  due?: "overdue" | "today" | "this_week" | "next_7_days" | "no_due_date";
+}
+export interface BoardsOverviewTask {
+  id: number;
+  title: string;
+  board: { id: number; name: string };
+  column: { id: number; name: string; color: string };
+  priority: { value: BoardPriority; label: string };
+  assignees: BoardPerson[];
+  due_date: string | null;
+  due_in_days: number | null;
+  is_overdue: boolean;
+}
+export interface BoardsOverviewTasksPage {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: BoardsOverviewTask[];
+  counts: Record<BoardsOverviewTab, number>;
+}
+
 export interface Board {
   members: BoardMember[];
   id: number;
@@ -91,6 +119,7 @@ export interface BoardInput {
 }
 
 export interface BoardTask {
+  subtask_count?: number | string;
   tracked_time?: number | string | null;
   parent?: number | null;
   id: number;
@@ -109,6 +138,9 @@ export interface BoardTask {
 }
 
 export interface BoardTaskInput {
+  assignee_ids?: number[];
+  start_date?: string | null;
+  due_date?: string | null;
   title: string;
   description?: string;
   priority?: BoardPriority;
@@ -116,6 +148,7 @@ export interface BoardTaskInput {
 }
 
 export interface BoardTaskUpdateInput {
+  estimated_time?: number;
   assignees?: number[];
   start_date?: string | null;
   due_date?: string | null;

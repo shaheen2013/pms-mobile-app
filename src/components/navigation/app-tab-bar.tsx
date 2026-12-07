@@ -1,7 +1,7 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import {
   CircleCheck,
-  Flag,
+  Kanban,
   Home,
   MessageSquare,
   UserRound,
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 const TAB_ICONS = {
   home: Home,
-  milestones: Flag,
+  boards: Kanban,
   inbox: MessageSquare,
   "my-work": CircleCheck,
   account: UserRound,
@@ -49,8 +49,8 @@ export function AppTabBar({
           className="h-auto w-full rounded-none bg-transparent p-0"
           accessibilityLabel="Main navigation"
         >
-          {state.routes.map((route, index) => {
-            const focused = state.index === index;
+          {state.routes.filter((route) => route.name !== "milestones").map((route) => {
+            const focused = state.routes[state.index].key === route.key;
             const options = descriptors[route.key].options;
             const name = route.name as keyof typeof TAB_ICONS;
             return (

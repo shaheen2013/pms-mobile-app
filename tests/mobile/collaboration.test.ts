@@ -110,8 +110,8 @@ describe("Frontend permission and form rules", () => {
     expect(canManageBoard("owner")).toBe(true); expect(canManageBoard("admin")).toBe(true);
   });
   test("Done requires both a board membership assignee and tracked minutes", () => {
-    expect(doneRuleProblem({ category: 2 }, { assignee_ids: [], tracked_time: 0 })).toContain("an assignee and tracked time");
-    expect(doneRuleProblem({ category: 2 }, { assignee_ids: [12], tracked_time: "30" })).toBeNull();
+    expect(doneRuleProblem({ category: 3 }, { assignee_ids: [], tracked_time: 0 })).toContain("an assignee and tracked time");
+    expect(doneRuleProblem({ category: 3 }, { assignee_ids: [12], tracked_time: "30" })).toBeNull();
     expect(doneRuleProblem({ category: 1 }, { assignee_ids: [], tracked_time: 0 })).toBeNull();
   });
   test("project role replaces unit grants, while unit heads and superusers pass", () => {

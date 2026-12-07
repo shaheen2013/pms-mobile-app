@@ -272,7 +272,11 @@ export async function fetchColumnTasks(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BoardTask[]> {
-  return requestAll<BoardTask>(BOARD_OPERATIONS.columnTasks, { path: { unitId, boardId, columnId }, signal }, client);
+  return requestAll<BoardTask>(
+    BOARD_OPERATIONS.columnTasks,
+    { path: { unitId, boardId, columnId }, signal },
+    client,
+  );
 }
 
 export async function fetchBoardTasks(
@@ -448,6 +452,47 @@ export async function fetchBoardTask(
   return res as BoardTask;
 }
 
+export function normalizeBoardComment(
+  raw: SprintTaskComment,
+): SprintTaskComment {
+  const comment = raw as SprintTaskComment & {
+    board_task_comment_attachments?: { id: number; file: string }[];
+    author_detail:
+      | (NonNullable<SprintTaskComment["author_detail"]> & {
+          full_name?: string;
+        })
+      | null;
+  };
+  return {
+    ...comment,
+    author_detail: comment.author_detail
+      ? {
+          ...comment.author_detail,
+          name: comment.author_detail.full_name ?? comment.author_detail.name,
+        }
+      : null,
+    comment_attachments:
+      comment.board_task_comment_attachments ??
+      comment.comment_attachments ??
+      [],
+    replies: (comment.replies ?? []).map(normalizeBoardComment),
+  };
+}
+
+export function normalizeBoardActivity(
+  raw: SprintTaskActivity,
+): SprintTaskActivity {
+  const entry = raw as SprintTaskActivity & {
+    display_text?: string;
+    actor_detail?: SprintTaskActivity["actor"];
+  };
+  return {
+    ...entry,
+    actor: entry.actor_detail ?? entry.actor,
+    description: entry.display_text ?? entry.description,
+  };
+}
+
 export async function fetchBoardTaskComments(
   unitId: number,
   boardId: number,
@@ -462,9 +507,10 @@ export async function fetchBoardTaskComments(
     query: pageQuery(next),
     signal,
   });
-  return Array.isArray(res)
+  const page = Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskComment[] }
     : (res as SprintTaskCommentPage);
+  return { ...page, results: page.results.map(normalizeBoardComment) };
 }
 
 export async function createBoardTaskComment(
@@ -539,7 +585,8 @@ export async function fetchBoardTaskActivity(
     query: pageQuery(next),
     signal,
   });
-  return Array.isArray(res)
+  const page = Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskActivity[] }
     : (res as SprintTaskActivityPage);
+  return { ...page, results: page.results.map(normalizeBoardActivity) };
 }

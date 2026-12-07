@@ -256,7 +256,7 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
     let column = 1;
     const columns = [
       { id: 1, name: "Todo", category: 0 },
-      { id: 2, name: "Done", category: 2 },
+      { id: 2, name: "Done", category: 3 },
     ];
     const card = () => ({
       id: 8,
