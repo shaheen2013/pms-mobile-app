@@ -323,4 +323,61 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
       ).toBe(true),
     );
   });
+
+  test("board task detail shows clean description view and enters edit mode on tap", async () => {
+    mockParams = { unitId: "1", boardId: "4", columnId: "1", taskId: "8" };
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("memberships/permission"))
+        return { is_active: true, role: { permissions: [] } };
+      if (op.path === "/business-unit/me/") return { id: 7, email: "ada@test" };
+      if (op.path.endsWith("sbu-boards/{boardId}/"))
+        return {
+          id: 4,
+          name: "Team",
+          my_role: "editor",
+          columns: [
+            { id: 1, name: "To do", category: 0, color: "#64748b", position: 0 },
+          ],
+          members: [
+            { id: 55, user: { id: 7, full_name: "Ada" }, role: "editor" },
+          ],
+        };
+      if (op.path.endsWith("/columns/"))
+        return [
+          { id: 1, name: "To do", category: 0, color: "#64748b", position: 0 },
+        ];
+      if (
+        op.path.includes("comments") ||
+        op.path.includes("activity") ||
+        op.path.includes("time-entries") ||
+        op.path.includes("subtasks")
+      )
+        return [];
+      if (op.path.endsWith("/tasks/{taskId}/"))
+        return {
+          id: 8,
+          title: "Polish UI",
+          description: "Make mobile task view clean",
+          column: 1,
+          priority: "high",
+          assignee_ids: [55],
+          tracked_time: 45,
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-01T00:00:00Z",
+        };
+      return [];
+    });
+
+    const screen = await render(<BoardTaskDetailScreen />, {
+      wrapper: Wrapper,
+    });
+    expect(await screen.findByText("Make mobile task view clean")).toBeTruthy();
+    expect(screen.queryByLabelText("Task title")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Edit task details"));
+    expect(await screen.findByLabelText("Task title")).toBeTruthy();
+    expect(screen.getByLabelText("Task description")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.queryByLabelText("Task title")).toBeNull();
+  });
 });

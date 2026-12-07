@@ -877,4 +877,37 @@ describe("Mobile Board matches the web workflow", () => {
       screen.queryByLabelText("Remove Board: Product delivery"),
     ).toBeNull();
   });
+
+  test("task properties use 1-tap priority pills, duration presets, and collapsible end time", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.includes("time-entries")) return [];
+      if (op.method === "PATCH") return { ...task(8, "Tracked task", 55), priority: "high" };
+      return base(op, options);
+    });
+
+    const screen = await render(
+      <BoardTaskProperties
+        unitId={1}
+        boardId={4}
+        task={{ ...task(8, "Tracked task", 55), tracked_time: 60 }}
+        members={[member]}
+        canEdit
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(await screen.findByText("60m logged")).toBeTruthy();
+    expect(screen.queryByText("Unsaved")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Priority High"));
+    expect(await screen.findByText("Unsaved")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("1h"));
+    expect(screen.getByLabelText("Board task minutes").props.value).toBe("60");
+
+    expect(screen.queryByLabelText("Work ended at")).toBeNull();
+    await fireEvent.press(screen.getByText("+ Add custom end time"));
+    expect(await screen.findByLabelText("Work ended at")).toBeTruthy();
+  });
 });

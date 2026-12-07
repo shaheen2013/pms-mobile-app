@@ -1,10 +1,17 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, Star } from "lucide-react-native";
+import { ArrowLeft, FileText, PencilLine, Star } from "lucide-react-native";
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -19,10 +26,14 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
-import { BoardPriorityBadge } from "@/features/boards/board-ui";
+import {
+  BoardPriorityBadge,
+  BoardTaskMeta,
+} from "@/features/boards/board-ui";
 import {
   canEditBoardTasks,
   canManageBoard,
+  DONE_COLUMN_CATEGORY,
   doneRuleProblem,
 } from "@/features/boards/permissions";
 import { useBoardFavorite } from "@/features/boards/queries";
@@ -84,6 +95,7 @@ function BoardTaskContent({
   const remove = useDeleteBoardTask(unitId, boardId);
   const favorite = useBoardFavorite(unitId);
   const [tab, setTab] = useState("details");
+  const [editingDetails, setEditingDetails] = useState(false);
   const [title, setTitle] = useState<string>();
   const [description, setDescription] = useState<string>();
   const [error, setError] = useState<unknown>();
@@ -111,10 +123,17 @@ function BoardTaskContent({
       });
       setTitle(undefined);
       setDescription(undefined);
+      setEditingDetails(false);
     } catch (err) {
       setError(err);
     }
   }
+  const activeColumn = columns.find((column) => column.id === task?.column);
+  const taskOverdue = Boolean(
+    task?.due_date &&
+      task.due_date < new Date().toLocaleDateString("en-CA") &&
+      activeColumn?.category !== DONE_COLUMN_CATEGORY,
+  );
   function refresh() {
     void query.refetch();
     void board.refetch();
@@ -172,12 +191,15 @@ function BoardTaskContent({
             </Button>
           ) : null}
         </SafeAreaView>
-        <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          className="flex-1 overflow-hidden rounded-t-3xl bg-background"
+        >
           <ScrollLoadMoreProvider register={scrollContainer.register}>
             <ScrollView
               className="flex-1"
               keyboardShouldPersistTaps="handled"
-              contentContainerClassName="gap-4 px-5 pb-10 pt-5"
+              contentContainerClassName="gap-4 px-5 pb-12 pt-5"
               scrollEventThrottle={32}
               onScroll={(event) => {
                 scrollContainer.handleScroll(event);
@@ -205,23 +227,27 @@ function BoardTaskContent({
             {task ? (
               <>
                 <View className="gap-3">
-                  <View className="flex-row items-start justify-between gap-2">
+                  <View className="flex-row items-start justify-between gap-2.5">
                     <Text
                       role="heading"
                       aria-level={1}
-                      className="flex-1 text-xl font-bold leading-7"
+                      className="flex-1 text-xl font-bold leading-7 text-foreground"
                     >
                       {task.title}
                     </Text>
                     <BoardPriorityBadge priority={task.priority} />
                   </View>
+                  <BoardTaskMeta
+                    due={task.due_date}
+                    overdue={taskOverdue}
+                    minutes={task.tracked_time}
+                    subtasks={task.subtask_count}
+                  />
                   <Select
                     disabled={!canEdit || update.isPending}
                     value={{
                       value: String(task.column),
-                      label:
-                        columns.find((column) => column.id === task.column)
-                          ?.name ?? "Status",
+                      label: activeColumn?.name ?? "Status",
                     }}
                     onValueChange={(option) => {
                       if (!option || Number(option.value) === task.column)
@@ -252,11 +278,27 @@ function BoardTaskContent({
                   >
                     <SelectTrigger
                       accessibilityLabel="Move card to column"
-                      className="h-12 rounded-xl"
+                      className="h-13 w-full rounded-xl border-border/80 bg-card px-3.5 shadow-none"
                     >
-                      <SelectValue placeholder="Status" />
+                      <View className="flex-row items-center gap-2.5">
+                        <View
+                          className="size-2.5 rounded-full"
+                          style={{
+                            backgroundColor: activeColumn?.color ?? "#64748b",
+                          }}
+                        />
+                        <View className="gap-0.5">
+                          <Text className="text-[10px] text-muted-foreground">
+                            Status
+                          </Text>
+                          <SelectValue
+                            placeholder="Status"
+                            className="text-sm font-semibold"
+                          />
+                        </View>
+                      </View>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="rounded-xl">
                       {columns.map((column) => (
                         <SelectItem
                           key={column.id}
@@ -282,39 +324,115 @@ function BoardTaskContent({
                 </Tabs>
                 {tab === "details" ? (
                   <View className="gap-4">
-                    <Card className="gap-3 rounded-2xl p-4 shadow-none">
-                      <Text className="text-sm font-semibold">Details</Text>
-                      {canEdit ? (
-                        <>
-                          <Input
-                            accessibilityLabel="Task title"
-                            value={title ?? task.title}
-                            onChangeText={setTitle}
-                            placeholder="Title"
-                          />
-                          <Input
-                            accessibilityLabel="Task description"
-                            value={description ?? messageText(task.description)}
-                            onChangeText={setDescription}
-                            placeholder="Description"
-                            multiline
-                            className="min-h-24"
-                          />
+                    <Card className="gap-3 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <View className="flex-row items-center gap-2.5">
+                          <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
+                            <Icon
+                              as={FileText}
+                              size={15}
+                              className="text-primary"
+                            />
+                          </View>
+                          <Text className="text-sm font-semibold text-foreground">
+                            Description
+                          </Text>
+                        </View>
+                        {canEdit && !editingDetails ? (
                           <Button
-                            variant="navy"
-                            disabled={update.isPending}
-                            onPress={() => void save()}
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 gap-1.5 rounded-full px-3"
+                            accessibilityLabel="Edit task details"
+                            onPress={() => setEditingDetails(true)}
                           >
-                            <Text>
-                              {update.isPending ? "Saving..." : "Save changes"}
+                            <Icon
+                              as={PencilLine}
+                              size={13}
+                              className="text-primary"
+                            />
+                            <Text className="text-xs font-semibold text-primary">
+                              Edit
                             </Text>
                           </Button>
-                        </>
+                        ) : null}
+                      </View>
+                      {canEdit && editingDetails ? (
+                        <View className="gap-3">
+                          <View className="gap-1.5">
+                            <Text className="text-xs font-semibold text-muted-foreground">
+                              Title
+                            </Text>
+                            <Input
+                              accessibilityLabel="Task title"
+                              value={title ?? task.title}
+                              onChangeText={setTitle}
+                              placeholder="Title"
+                              className="h-11 rounded-xl"
+                            />
+                          </View>
+                          <View className="gap-1.5">
+                            <Text className="text-xs font-semibold text-muted-foreground">
+                              Description
+                            </Text>
+                            <Input
+                              accessibilityLabel="Task description"
+                              value={description ?? messageText(task.description)}
+                              onChangeText={setDescription}
+                              placeholder="Add task details..."
+                              multiline
+                              className="min-h-24 rounded-xl py-2.5"
+                            />
+                          </View>
+                          <View className="flex-row gap-2.5">
+                            <Button
+                              variant="outline"
+                              className="flex-1 rounded-xl"
+                              disabled={update.isPending}
+                              onPress={() => {
+                                setTitle(undefined);
+                                setDescription(undefined);
+                                setEditingDetails(false);
+                              }}
+                            >
+                              <Text>Cancel</Text>
+                            </Button>
+                            <Button
+                              variant="navy"
+                              className="flex-1 rounded-xl"
+                              disabled={update.isPending}
+                              onPress={() => void save()}
+                            >
+                              <Text>
+                                {update.isPending
+                                  ? "Saving..."
+                                  : "Save changes"}
+                              </Text>
+                            </Button>
+                          </View>
+                        </View>
                       ) : (
-                        <Text className="text-sm leading-6 text-muted-foreground">
-                          {messageText(task.description) ||
-                            "No description yet."}
-                        </Text>
+                        <Button
+                          variant="ghost"
+                          disabled={!canEdit}
+                          className="h-auto items-start justify-start rounded-xl bg-muted/35 p-3.5"
+                          onPress={() => {
+                            if (canEdit) setEditingDetails(true);
+                          }}
+                        >
+                          <Text
+                            className={
+                              messageText(task.description)
+                                ? "text-sm leading-6 text-foreground"
+                                : "text-sm leading-6 text-muted-foreground"
+                            }
+                          >
+                            {messageText(task.description) ||
+                              (canEdit
+                                ? "No description yet. Tap Edit to add details."
+                                : "No description yet.")}
+                          </Text>
+                        </Button>
                       )}
                     </Card>
                     <BoardTaskProperties
@@ -373,27 +491,39 @@ function BoardTaskContent({
                     />
                     {activity.data?.pages
                       .flatMap((page) => page.results)
-                      .map((entry) => (
-                        <Card
-                          key={entry.id}
-                          className="gap-2 rounded-2xl p-4 shadow-none"
-                        >
-                          <Text className="text-xs font-semibold text-primary">
-                            {entry.actor?.full_name ??
-                              entry.actor?.name ??
-                              "Member"}
-                          </Text>
-                          <Text className="text-sm">
-                            {entry.description ??
-                              entry.message ??
-                              entry.action ??
-                              "Updated"}
-                          </Text>
-                          <Text className="text-[10px] text-muted-foreground">
-                            {new Date(entry.created_at).toLocaleString()}
-                          </Text>
-                        </Card>
-                      ))}
+                      .map((entry) => {
+                        const text = (
+                          entry.description ??
+                          entry.message ??
+                          entry.action ??
+                          "Updated"
+                        ).replace(/\*\*/g, "");
+                        return (
+                          <Card
+                            key={entry.id}
+                            className="gap-1.5 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5"
+                          >
+                            <View className="flex-row items-center justify-between gap-2">
+                              <Badge
+                                variant="secondary"
+                                className="rounded-full px-2.5 py-0.5"
+                              >
+                                <Text className="text-[11px] font-semibold text-primary">
+                                  {entry.actor?.full_name ??
+                                    entry.actor?.name ??
+                                    "Member"}
+                                </Text>
+                              </Badge>
+                              <Text className="text-[10px] text-muted-foreground">
+                                {new Date(entry.created_at).toLocaleString()}
+                              </Text>
+                            </View>
+                            <Text className="text-sm leading-5 text-foreground">
+                              {text}
+                            </Text>
+                          </Card>
+                        );
+                      })}
                     <LoadMore {...activity} />
                     {!activity.isLoading &&
                     !activity.isError &&
@@ -410,7 +540,7 @@ function BoardTaskContent({
             ) : null}
           </ScrollView>
           </ScrollLoadMoreProvider>
-        </View>
+        </KeyboardAvoidingView>
       </View>
     </View>
   );
