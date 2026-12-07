@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Input } from "@/components/ui/input";
 import {
@@ -179,23 +179,18 @@ export function BoardTaskProperties({
             value={due}
             onChangeText={setDue}
           />
-          <Text className="text-xs font-semibold">Assignees</Text>
-          {members.map((member) => (
-            <View key={member.id} className="flex-row items-center gap-3">
-              <Checkbox
-                accessibilityLabel={`Assign ${member.user.full_name}`}
-                checked={assignees.includes(member.id)}
-                onCheckedChange={(checked) =>
-                  setAssignees((old) =>
-                    checked
-                      ? [...old, member.id]
-                      : old.filter((id) => id !== member.id),
-                  )
-                }
-              />
-              <Text className="text-sm">{member.user.full_name}</Text>
-            </View>
-          ))}
+          <AssigneePicker
+            people={members.map((member) => ({
+              id: member.id,
+              name: member.user.full_name,
+              email: member.user.email,
+              image: member.user.image,
+            }))}
+            value={assignees}
+            onChange={setAssignees}
+            meEmail={me.data?.email}
+            emptyText="Invite board members to assign tasks."
+          />
           <Button
             variant="outline"
             disabled={update.isPending}

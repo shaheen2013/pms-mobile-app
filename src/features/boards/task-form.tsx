@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
 import { Text } from "@/components/ui/text";
 import { validTaskDates } from "@/features/tasks/task-fields";
 import { useCreateBoardTask } from "@/lib/api/hooks/use-boards-blockers";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
 
@@ -39,6 +40,7 @@ export function BoardTaskForm({
   onClose: () => void;
 }) {
   const create = useCreateBoardTask(unitId, boardId);
+  const me = useCurrentEmployee();
   const [columnId, setColumnId] = useState(
     initialColumn ??
       columns.find((column) => column.category !== DONE_COLUMN_CATEGORY)?.id,
@@ -185,33 +187,18 @@ export function BoardTaskForm({
             value={due}
             onChangeText={setDue}
           />
-          <Text className="text-xs font-semibold text-muted-foreground">
-            Assignees
-          </Text>
-          {members.map((member) => (
-            <View
-              key={member.id}
-              className="min-h-11 flex-row items-center gap-3"
-            >
-              <Checkbox
-                accessibilityLabel={`Assign ${member.user.full_name}`}
-                checked={assignees.includes(member.id)}
-                onCheckedChange={(checked) =>
-                  setAssignees((old) =>
-                    checked
-                      ? [...old, member.id]
-                      : old.filter((id) => id !== member.id),
-                  )
-                }
-              />
-              <Text className="flex-1 text-sm">{member.user.full_name}</Text>
-            </View>
-          ))}
-          {!members.length ? (
-            <Text className="text-xs text-muted-foreground">
-              Invite board members to assign tasks.
-            </Text>
-          ) : null}
+          <AssigneePicker
+            people={members.map((member) => ({
+              id: member.id,
+              name: member.user.full_name,
+              email: member.user.email,
+              image: member.user.image,
+            }))}
+            value={assignees}
+            onChange={setAssignees}
+            meEmail={me.data?.email}
+            emptyText="Invite board members to assign tasks."
+          />
           <ApiFeedback error={error} />
           <Button
             variant="navy"

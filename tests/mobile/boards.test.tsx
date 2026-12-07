@@ -395,7 +395,9 @@ describe("Mobile Board matches the web workflow", () => {
       screen.getByLabelText("Task due date"),
       "2026-12-15",
     );
-    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByLabelText("Select assignees"));
+    await fireEvent.press(await screen.findByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByText("Done"));
     await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
     await screen.findByText("Task could not be saved");
     expect(screen.getByLabelText("Task title").props.value).toBe(
@@ -505,7 +507,9 @@ describe("Mobile Board matches the web workflow", () => {
       />,
       { wrapper: Wrapper },
     );
-    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByLabelText("Select assignees"));
+    await fireEvent.press(await screen.findByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByText("Done"));
     await fireEvent.press(screen.getByText("Save properties"));
     await screen.findByText(/Add an assignee/);
     expect(request.mock.calls.some(([op]) => op.method === "PATCH")).toBe(
@@ -684,5 +688,62 @@ describe("Mobile Board matches the web workflow", () => {
 
     await screen.findByLabelText("Open task Low task");
     expect(screen.getByLabelText("Task filters")).toBeTruthy();
+  });
+
+  test("assignee picker groups Assignees vs People, prioritizes Me, and filters by search", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.path.includes("time-entries") ? [] : base(op, options),
+    );
+    const extraMembers = [
+      member,
+      {
+        id: 56,
+        role: "editor" as const,
+        user: { id: 8, full_name: "Grace Hopper", email: "grace@example.test", image: null },
+      },
+      {
+        id: 57,
+        role: "editor" as const,
+        user: { id: 9, full_name: "Alan Turing", email: "alan@example.test", image: null },
+      },
+      {
+        id: 58,
+        role: "editor" as const,
+        user: { id: 10, full_name: "Linus Torvalds", email: "linus@example.test", image: null },
+      },
+      {
+        id: 59,
+        role: "editor" as const,
+        user: { id: 11, full_name: "Margaret Hamilton", email: "margaret@example.test", image: null },
+      },
+    ];
+    const screen = await render(
+      <BoardTaskProperties
+        unitId={1}
+        boardId={4}
+        task={{ ...task(8, "Assigned task", 56), assignee_ids: [56, 57, 58, 59, 55] }}
+        members={extraMembers}
+        canEdit
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(await screen.findByText("+1")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Select assignees"));
+    expect(await screen.findByLabelText("Search people")).toBeTruthy();
+    expect(screen.getAllByText("Assignees").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Me")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    expect(await screen.findByText("People")).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("Search people"), "Grace");
+    expect(screen.getByLabelText("Assign Grace Hopper")).toBeTruthy();
+    expect(screen.queryByLabelText("Assign Alan Turing")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Clear search"));
+    expect(await screen.findByLabelText("Assign Alan Turing")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Done"));
   });
 });

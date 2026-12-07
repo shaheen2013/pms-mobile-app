@@ -202,8 +202,9 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
       screen.getByLabelText("Task title"),
       "Mobile task",
     );
-    await screen.findByText("Ada");
-    await fireEvent.press(screen.getByLabelText("Assign Ada"));
+    await fireEvent.press(await screen.findByLabelText("Select assignees"));
+    await fireEvent.press(await screen.findByLabelText("Assign Ada"));
+    await fireEvent.press(screen.getByText("Done"));
     await fireEvent.press(screen.getByText("Create task"));
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({

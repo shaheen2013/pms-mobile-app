@@ -1,10 +1,10 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useProjectMembers } from "@/lib/api/hooks/use-permissions";
 import type {
   SprintTask,
@@ -51,6 +52,7 @@ export function TaskFields({
   onSave: (input: Partial<SprintTaskInput>) => void;
 }) {
   const members = useProjectMembers(unitId, projectId);
+  const me = useCurrentEmployee();
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(messageText(task?.description ?? ""));
   const [priority, setPriority] = useState<TaskPriority>(
@@ -128,26 +130,22 @@ export function TaskFields({
         value={due}
         onChangeText={setDue}
       />
-      <Label>Assignees</Label>
       <ApiFeedback error={members.error} loading={members.isLoading} />
-      {members.data?.map((member) => (
-        <View key={member.id} className="flex-row items-center gap-3 py-1">
-          <Checkbox
-            accessibilityLabel={`Assign ${member.unit_member.member.full_name}`}
-            checked={assignees.includes(member.id)}
-            onCheckedChange={(checked) =>
-              setAssignees((old) =>
-                checked
-                  ? [...old, member.id]
-                  : old.filter((id) => id !== member.id),
-              )
-            }
-          />
-          <Text className="flex-1 text-sm">
-            {member.unit_member.member.full_name}
-          </Text>
-        </View>
-      ))}
+      <AssigneePicker
+        people={
+          members.data?.map((member) => ({
+            id: member.id,
+            name: member.unit_member.member.full_name,
+            image: member.unit_member.member.image,
+            isMe:
+              typeof me.data?.id === "number" &&
+              member.unit_member.member.id === me.data.id,
+          })) ?? []
+        }
+        value={assignees}
+        onChange={setAssignees}
+        emptyText="No members in this project yet."
+      />
       <ApiFeedback error={validation ? new Error(validation) : error} />
       <Button variant="navy" disabled={pending} onPress={submit}>
         <Text>
