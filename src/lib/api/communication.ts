@@ -199,16 +199,21 @@ export function messageText(body: string): string {
       if (!node || typeof node !== "object") return "";
       const value = node as Record<string, unknown>;
       if (typeof value.text === "string") return value.text;
-      if (value.type === "mention" && value.props && typeof value.props === "object") return `@${(value.props as { name?: string }).name ?? ""}`;
+      if (value.type === "mention" && value.props && typeof value.props === "object") {
+        const props = value.props as {
+          name?: string;
+          label?: string;
+          full_name?: string;
+        };
+        return `@${props.name ?? props.full_name ?? props.label ?? ""}`;
+      }
       return (
         read(value.content ?? value.blocks ?? "") +
         read(value.children ?? "") +
         (value.type === "paragraph" ? "\n" : "")
       );
     };
-    return typeof parsed === "object" && parsed
-      ? read(parsed).trim() || body
-      : body;
+    return typeof parsed === "object" && parsed ? read(parsed).trim() : body;
   } catch {
     return body;
   }

@@ -14,11 +14,17 @@ export function ConfirmAction({
   title,
   description,
   onConfirm,
+  triggerVariant = "outline",
+  triggerSize = "sm",
+  triggerClassName,
   children,
 }: PropsWithChildren<{
   title: string;
   description?: string;
   onConfirm: () => Promise<unknown>;
+  triggerVariant?: "outline" | "ghost" | "destructive" | "secondary";
+  triggerSize?: "sm" | "default" | "icon";
+  triggerClassName?: string;
 }>) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -46,7 +52,11 @@ export function ConfirmAction({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button
+          variant={triggerVariant}
+          size={triggerSize}
+          className={triggerClassName}
+        >
           <Text>{children ?? title}</Text>
         </Button>
       </DialogTrigger>

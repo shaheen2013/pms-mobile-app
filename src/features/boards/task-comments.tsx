@@ -1,19 +1,21 @@
 import * as WebBrowser from "expo-web-browser";
+import { CornerDownRight, PencilLine } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmAction } from "@/components/ui/confirm-action";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  CommentAttachmentRow,
+  CommentAuthorHeader,
+  CommentComposerCard,
+  CommentReactionBar,
+  formatCommentBody,
+} from "@/components/ui/comment-ui";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { resolveMediaUrl } from "@/lib/api/config";
 import {
   useBoardTaskComments,
@@ -22,14 +24,12 @@ import {
   useToggleBoardTaskCommentReaction,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
-import {
-  BOARD_COMMENT_REACTIONS,
-  type BoardCommentReactionGroup,
-  type SprintTaskComment,
+import type {
+  BoardCommentReactionGroup,
+  SprintTaskComment,
 } from "@/lib/api/types";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
-import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
-import { useBoardMentionableUsers, useBoardCommentAction } from "./queries";
+import { useBoardCommentAction, useBoardMentionableUsers } from "./queries";
 
 export function BoardTaskComments({
   unitId,
@@ -60,12 +60,14 @@ export function BoardTaskComments({
   const [editing, setEditing] = useState<number>();
   const [error, setError] = useState<unknown>();
   const busy = add.isPending || extra.isPending;
+
   function reset() {
     setBody("");
     setFiles([]);
     setParent(undefined);
     setEditing(undefined);
   }
+
   async function submit() {
     if (!body.trim() && !files.length) {
       setError(new Error("Write a comment or attach a file."));
@@ -94,149 +96,152 @@ export function BoardTaskComments({
       setError(err);
     }
   }
-  function comment(row: SprintTaskComment, nested = false) {
+
+  function renderComment(row: SprintTaskComment, nested = false) {
     const own = Boolean(
       me.data?.email &&
-      row.author_detail?.email?.toLowerCase() === me.data.email.toLowerCase(),
+        row.author_detail?.email?.toLowerCase() === me.data.email.toLowerCase(),
     );
     const reactions = (
       row as SprintTaskComment & { reactions?: BoardCommentReactionGroup[] }
     ).reactions;
+    const textBody = formatCommentBody(row.body);
+
+    const content = (
+      <View className="gap-2.5">
+        <View className="flex-row items-start justify-between gap-2">
+          <View className="flex-1">
+            <CommentAuthorHeader
+              name={row.author_detail?.name ?? "Member"}
+              image={row.author_detail?.image}
+              createdAt={row.created_at}
+              own={own}
+              compact={nested}
+            />
+          </View>
+          {canEdit && (own || canManage) ? (
+            <View className="flex-row items-center gap-0.5">
+              {own ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 rounded-full"
+                  accessibilityLabel={`Edit comment ${row.id}`}
+                  onPress={() => {
+                    reset();
+                    setEditing(row.id);
+                    setParent(row.parent ?? undefined);
+                    setBody(formatCommentBody(row.body));
+                  }}
+                >
+                  <Icon
+                    as={PencilLine}
+                    size={14}
+                    className="text-muted-foreground"
+                  />
+                </Button>
+              ) : null}
+              <ConfirmAction
+                title="Delete comment?"
+                triggerVariant="ghost"
+                triggerSize="sm"
+                triggerClassName="h-8 rounded-full px-2 text-destructive"
+                onConfirm={() => remove.mutateAsync(row.id)}
+              >
+                Delete
+              </ConfirmAction>
+            </View>
+          ) : null}
+        </View>
+
+        <Text className="text-sm leading-6 text-foreground">
+          {textBody || "(Attachment)"}
+        </Text>
+
+        {row.comment_attachments?.map((attachment) => (
+          <CommentAttachmentRow
+            key={attachment.id}
+            file={attachment.file}
+            onOpen={() => {
+              const url = resolveMediaUrl(attachment.file);
+              if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
+            }}
+            rightAction={
+              canEdit && (own || canManage) ? (
+                <ConfirmAction
+                  title="Remove attachment?"
+                  onConfirm={() =>
+                    extra.mutateAsync({
+                      kind: "attachment",
+                      commentId: row.id,
+                      attachmentId: attachment.id,
+                    })
+                  }
+                >
+                  Remove
+                </ConfirmAction>
+              ) : undefined
+            }
+          />
+        ))}
+
+        <CommentReactionBar
+          commentId={row.id}
+          reactions={Array.isArray(reactions) ? reactions : []}
+          canReact={canEdit}
+          pending={react.isPending}
+          onReact={(reaction) => react.mutate({ commentId: row.id, reaction })}
+          extraActions={
+            canEdit && !nested ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1 rounded-full px-2.5"
+                onPress={() => {
+                  reset();
+                  setParent(row.id);
+                }}
+              >
+                <Icon
+                  as={CornerDownRight}
+                  size={13}
+                  className="text-muted-foreground"
+                />
+                <Text className="text-xs text-muted-foreground">Reply</Text>
+              </Button>
+            ) : null
+          }
+        />
+
+        {(row.replies?.length ?? 0) > 0 ? (
+          <View className="mt-1 gap-3 border-l-2 border-primary/20 pl-3">
+            {row.replies?.map((reply) => renderComment(reply, true))}
+          </View>
+        ) : null}
+      </View>
+    );
+
+    if (nested) {
+      return (
+        <View
+          key={row.id}
+          className="rounded-xl bg-muted/35 p-3"
+        >
+          {content}
+        </View>
+      );
+    }
+
     return (
       <Card
         key={row.id}
-        className={`gap-3 rounded-2xl p-4 shadow-none ${nested ? "ml-3 bg-muted/30" : ""}`}
+        className="rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5"
       >
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="flex-1 text-xs font-semibold text-primary">
-            {row.author_detail?.name ?? "Member"}
-          </Text>
-          <Text className="text-[10px] text-muted-foreground">
-            {row.created_at
-              ? new Date(row.created_at).toLocaleDateString()
-              : ""}
-          </Text>
-        </View>
-        <Text className="text-sm leading-5">
-          {row.body?.replace(/@\[([^\]]+)\]\(membership:\d+\)/g, "@$1") ||
-            "(Attachment)"}
-        </Text>
-        {row.comment_attachments?.map((attachment) => (
-          <View key={attachment.id} className="flex-row items-center gap-2">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onPress={() => {
-                const url = resolveMediaUrl(attachment.file);
-                if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
-              }}
-            >
-              <Text className="text-xs">Open attachment</Text>
-            </Button>
-            {canEdit && (own || canManage) ? (
-              <ConfirmAction
-                title="Remove attachment?"
-                onConfirm={() =>
-                  extra.mutateAsync({
-                    kind: "attachment",
-                    commentId: row.id,
-                    attachmentId: attachment.id,
-                  })
-                }
-              >
-                Remove
-              </ConfirmAction>
-            ) : null}
-          </View>
-        ))}
-        <View className="flex-row flex-wrap items-center gap-1">
-          {canEdit && !nested ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                reset();
-                setParent(row.id);
-              }}
-            >
-              <Text>Reply</Text>
-            </Button>
-          ) : null}
-          {canEdit && own ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                reset();
-                setEditing(row.id);
-                setParent(row.parent ?? undefined);
-                setBody(row.body ?? "");
-              }}
-            >
-              <Text>Edit</Text>
-            </Button>
-          ) : null}
-          {canEdit && (own || canManage) ? (
-            <ConfirmAction
-              title="Delete comment?"
-              onConfirm={() => remove.mutateAsync(row.id)}
-            >
-              Delete
-            </ConfirmAction>
-          ) : null}
-          {canEdit ? (
-            <Select
-              value={undefined}
-              onValueChange={(option) => {
-                if (option)
-                  react.mutate({
-                    commentId: row.id,
-                    reaction:
-                      option.value as (typeof BOARD_COMMENT_REACTIONS)[number],
-                  });
-              }}
-            >
-              <SelectTrigger
-                className="h-9 w-28"
-                accessibilityLabel={`React to comment ${row.id}`}
-              >
-                <SelectValue placeholder="React" />
-              </SelectTrigger>
-              <SelectContent>
-                {BOARD_COMMENT_REACTIONS.map((reaction) => (
-                  <SelectItem
-                    key={reaction}
-                    value={reaction}
-                    label={reaction}
-                  />
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-        </View>
-        {Array.isArray(reactions) ? (
-          <View className="flex-row flex-wrap gap-1">
-            {reactions.map((group) => (
-              <Button
-                key={group.reaction}
-                size="sm"
-                variant={group.reacted_by_me ? "secondary" : "outline"}
-                disabled={!canEdit || react.isPending}
-                onPress={() =>
-                  react.mutate({ commentId: row.id, reaction: group.reaction })
-                }
-              >
-                <Text className="text-xs">
-                  {group.reaction} {group.count}
-                </Text>
-              </Button>
-            ))}
-          </View>
-        ) : null}
-        {row.replies?.map((reply) => comment(reply, true))}
+        {content}
       </Card>
     );
   }
+
   return (
     <View className="gap-3">
       <ApiFeedback
@@ -245,100 +250,44 @@ export function BoardTaskComments({
         onRetry={() => void query.refetch()}
       />
       {canEdit ? (
-        <Card className="gap-3 rounded-2xl p-4 shadow-none">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-sm font-semibold">
-              {editing
-                ? "Edit comment"
-                : parent
-                  ? "Reply to comment"
-                  : "Join the conversation"}
-            </Text>
-            {editing || parent ? (
-              <Button variant="ghost" size="sm" onPress={reset}>
-                <Text>Cancel</Text>
-              </Button>
-            ) : null}
-          </View>
-          <Input
-            accessibilityLabel="Board comment"
-            placeholder="Write a comment..."
-            value={body}
-            onChangeText={setBody}
-            multiline
-            className="min-h-20"
-          />
-          <Select
-            value={undefined}
-            onValueChange={(option) => {
-              if (option)
-                setBody(
-                  (old) =>
-                    `${old}${old && !old.endsWith(" ") ? " " : ""}@${option.value === "everyone" ? "everyone" : `[${option.label}](membership:${option.value})`} `,
-                );
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Mention a teammate" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="everyone" label="everyone" />
-              {people.data?.map((person) => (
-                <SelectItem
-                  key={person.id}
-                  value={String(person.id)}
-                  label={person.full_name ?? person.name ?? "Member"}
-                />
-              ))}
-            </SelectContent>
-          </Select>
-          <ApiFeedback error={people.error} />
-          {files.map((file, index) => (
-            <Button
-              key={`${file.uri}-${index}`}
-              variant="outline"
-              size="sm"
-              onPress={() =>
-                setFiles((old) => old.filter((_, i) => i !== index))
-              }
-            >
-              <Text numberOfLines={1}>Remove {file.name}</Text>
-            </Button>
-          ))}
-          <View className="flex-row gap-2">
-            <Button
-              variant="outline"
-              disabled={busy}
-              onPress={() => {
-                void pickFiles()
-                  .then((picked) => setFiles((old) => [...old, ...picked]))
-                  .catch(setError);
-              }}
-            >
-              <Text>Attach</Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="flex-1"
-              disabled={busy}
-              onPress={() => void submit()}
-            >
-              <Text>
-                {busy ? "Saving..." : editing ? "Save comment" : "Post comment"}
-              </Text>
-            </Button>
-          </View>
-        </Card>
+        <CommentComposerCard
+          inputLabel="Board comment"
+          body={body}
+          onChangeBody={setBody}
+          mentionOptions={
+            people.data?.map((person) => ({
+              id: person.id,
+              label: person.full_name ?? person.name ?? "Member",
+            })) ?? []
+          }
+          mentionError={people.error}
+          files={files}
+          onPickFiles={() => {
+            void pickFiles()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
+          onRemoveFile={(index) =>
+            setFiles((old) => old.filter((_, i) => i !== index))
+          }
+          busy={busy}
+          editing={editing !== undefined}
+          replying={parent !== undefined}
+          onCancelContext={reset}
+          onSubmit={() => void submit()}
+        />
       ) : null}
       {query.data?.pages
         .flatMap((page) => page.results)
-        .map((row) => comment(row))}
+        .map((row) => renderComment(row))}
       {!query.isLoading &&
       !query.isError &&
       !query.data?.pages.some((page) => page.results.length) ? (
-        <Text className="p-4 text-center text-xs text-muted-foreground">
-          No comments yet.
-        </Text>
+        <Card className="items-center rounded-2xl border-dashed p-6 shadow-none">
+          <Text className="text-xs text-muted-foreground">
+            No comments yet. Start the conversation above.
+          </Text>
+        </Card>
       ) : null}
       <LoadMore {...query} />
     </View>

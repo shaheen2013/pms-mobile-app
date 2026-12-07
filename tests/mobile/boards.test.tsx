@@ -32,6 +32,11 @@ import {
 import { BoardForm } from "@/features/boards/board-form";
 import { BoardsScreen } from "@/features/boards/boards-screen";
 import { BoardTaskProperties } from "@/features/boards/task-properties";
+import { BoardTaskComments } from "@/features/boards/task-comments";
+import {
+  COMMENT_REACTION_META,
+  formatCommentBody,
+} from "@/components/ui/comment-ui";
 import { BoardTaskForm } from "@/features/boards/task-form";
 import {
   applyOptimisticMove,
@@ -909,5 +914,99 @@ describe("Mobile Board matches the web workflow", () => {
     expect(screen.queryByLabelText("Work ended at")).toBeNull();
     await fireEvent.press(screen.getByText("+ Add custom end time"));
     expect(await screen.findByLabelText("Work ended at")).toBeTruthy();
+  });
+
+  test("comments parse BlockNote JSON cleanly and provide an interactive emoji reaction bar", async () => {
+    expect(
+      formatCommentBody(
+        JSON.stringify([
+          {
+            id: "1",
+            type: "paragraph",
+            content: [{ type: "text", text: "hi team" }],
+          },
+        ]),
+      ),
+    ).toBe("hi team");
+    expect(
+      formatCommentBody(JSON.stringify([{ id: "2", type: "paragraph", content: [] }])),
+    ).toBe("");
+    expect(formatCommentBody("Hey @[Ada](membership:55)")).toBe("Hey @Ada");
+
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.endsWith("/mentionable-users/")) {
+        return [{ id: 55, full_name: "Ada", email: "ada@example.test" }];
+      }
+      if (op.path.endsWith("/comments/")) {
+        return {
+          results: [
+            {
+              id: 41,
+              task: 8,
+              parent: null,
+              is_reply: false,
+              author: 7,
+              author_detail: { id: 7, name: "Ada", email: "ada@example.test" },
+              body: JSON.stringify([
+                {
+                  id: "p1",
+                  type: "paragraph",
+                  content: [{ type: "text", text: "hi" }],
+                },
+              ]),
+              mentions: [],
+              mentions_detail: [],
+              reply_count: 0,
+              replies: [],
+              created_at: "2026-12-07T08:00:00Z",
+              reactions: [
+                { reaction: "like", count: 1, reacted_by_me: true, users: [] },
+              ],
+            },
+          ],
+          next: null,
+          previous: null,
+        };
+      }
+      if (op.path.endsWith("/reactions/")) {
+        return { ok: true };
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(
+      <BoardTaskComments
+        unitId={1}
+        boardId={4}
+        columnId={1}
+        taskId={8}
+        canEdit
+        canManage
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(await screen.findByText("hi")).toBeTruthy();
+    expect(screen.queryByText(/paragraph/)).toBeNull();
+    expect(screen.getByText(COMMENT_REACTION_META.like.emoji)).toBeTruthy();
+    expect(screen.getByLabelText("Like 1")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("React to comment 41"));
+    expect(
+      await screen.findByLabelText("React Love to comment 41"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("React Celebrate to comment 41")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("React Love to comment 41"));
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, options]) =>
+            op.path.endsWith("/reactions/") &&
+            (options?.body as { reaction?: string })?.reaction === "love",
+        ),
+      ).toBe(true),
+    );
   });
 });
