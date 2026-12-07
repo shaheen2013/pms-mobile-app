@@ -3,6 +3,7 @@ import { ScrollView } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
+import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import {
   Dialog,
   DialogContent,
@@ -175,17 +176,26 @@ export function BoardTaskForm({
           <Text className="text-xs font-semibold text-muted-foreground">
             Dates
           </Text>
-          <Input
+          <DateTimePickerField
+            label="Start date"
+            placeholder="Start date"
             accessibilityLabel="Task start date"
-            placeholder="Start date (YYYY-MM-DD)"
             value={start}
-            onChangeText={setStart}
+            onChange={setStart}
+            maxDate={due || undefined}
+            rangeStart={start}
+            rangeEnd={due}
           />
-          <Input
+          <DateTimePickerField
+            label="Due date"
+            placeholder="Due date"
             accessibilityLabel="Task due date"
-            placeholder="Due date (YYYY-MM-DD)"
             value={due}
-            onChangeText={setDue}
+            onChange={setDue}
+            minDate={start || undefined}
+            rangeStart={start}
+            rangeEnd={due}
+            isDue
           />
           <AssigneePicker
             people={members.map((member) => ({

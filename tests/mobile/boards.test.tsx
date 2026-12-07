@@ -397,17 +397,12 @@ describe("Mobile Board matches the web workflow", () => {
       screen.getByLabelText("Task title"),
       "Ship release",
     );
-    await fireEvent.changeText(
-      screen.getByLabelText("Task due date"),
-      "2026-02-30",
-    );
-    await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
-    await screen.findByText(/valid date/);
-    expect(request.mock.calls.some(([op]) => op.method === "POST")).toBe(false);
-    await fireEvent.changeText(
-      screen.getByLabelText("Task due date"),
-      "2026-12-15",
-    );
+    await fireEvent.press(screen.getByLabelText("Task due date"));
+    await fireEvent.press(await screen.findByLabelText("Select month and year"));
+    await fireEvent.press(await screen.findByLabelText("Month Dec"));
+    const todayYear = new Date().getFullYear();
+    await fireEvent.press(await screen.findByLabelText(`Select ${todayYear}-12-15`));
+    await fireEvent.press(screen.getByLabelText("Confirm date"));
     await fireEvent.press(screen.getByLabelText("Select assignees"));
     await fireEvent.press(await screen.findByLabelText("Assign Ada"));
     await fireEvent.press(screen.getByText("Done"));
@@ -428,7 +423,7 @@ describe("Mobile Board matches the web workflow", () => {
       title: "Ship release",
       priority: "low",
       assignee_ids: [55],
-      due_date: "2026-12-15",
+      due_date: `${todayYear}-12-15`,
     });
   });
 

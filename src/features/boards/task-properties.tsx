@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
+import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -241,12 +242,16 @@ export function BoardTaskProperties({
                     Start date
                   </Text>
                 </View>
-                <Input
+                <DateTimePickerField
+                  compact
+                  label="Start date"
+                  placeholder="Select start"
                   accessibilityLabel="Start date"
-                  placeholder="YYYY-MM-DD"
                   value={start}
-                  onChangeText={setStart}
-                  className="h-11 rounded-xl"
+                  onChange={setStart}
+                  maxDate={due || undefined}
+                  rangeStart={start}
+                  rangeEnd={due}
                 />
               </View>
               <View className="flex-1 gap-1.5">
@@ -260,12 +265,17 @@ export function BoardTaskProperties({
                     Due date
                   </Text>
                 </View>
-                <Input
+                <DateTimePickerField
+                  compact
+                  label="Due date"
+                  placeholder="Select due"
                   accessibilityLabel="Due date"
-                  placeholder="YYYY-MM-DD"
                   value={due}
-                  onChangeText={setDue}
-                  className="h-11 rounded-xl"
+                  onChange={setDue}
+                  minDate={start || undefined}
+                  rangeStart={start}
+                  rangeEnd={due}
+                  isDue
                 />
               </View>
             </View>
@@ -436,12 +446,13 @@ export function BoardTaskProperties({
                   </Text>
                 </Button>
                 {showCustomEnd ? (
-                  <Input
+                  <DateTimePickerField
+                    mode="datetime"
+                    label="Work ended at"
+                    placeholder="End date & time (optional)"
                     accessibilityLabel="Work ended at"
-                    placeholder="End date/time (optional, ISO 8601)"
                     value={endedAt}
-                    onChangeText={setEndedAt}
-                    className="h-11 rounded-xl"
+                    onChange={setEndedAt}
                   />
                 ) : null}
               </View>

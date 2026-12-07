@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -167,10 +168,14 @@ export function BlockerActions({
         />
       ) : null}
       {mode === "escalate" ? (
-        <Input
+        <DateTimePickerField
+          mode="datetime"
+          label="Decision due date & time"
+          placeholder="Due date & time"
+          accessibilityLabel="Decision due date and time"
           value={due}
-          onChangeText={setDue}
-          placeholder="Due date/time (YYYY-MM-DDTHH:mm)"
+          onChange={setDue}
+          isDue
         />
       ) : null}
       {mode === "decision" ? (

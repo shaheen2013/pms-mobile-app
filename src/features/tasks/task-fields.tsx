@@ -5,6 +5,7 @@ import { ScrollView } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
+import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -118,17 +119,27 @@ export function TaskFields({
           ))}
         </SelectContent>
       </Select>
-      <Input
+      <Label>Dates</Label>
+      <DateTimePickerField
+        label="Start date"
+        placeholder="Start date"
         accessibilityLabel="Start date"
-        placeholder="Start date (YYYY-MM-DD)"
         value={start}
-        onChangeText={setStart}
+        onChange={setStart}
+        maxDate={due || undefined}
+        rangeStart={start}
+        rangeEnd={due}
       />
-      <Input
+      <DateTimePickerField
+        label="Due date"
+        placeholder="Due date"
         accessibilityLabel="Due date"
-        placeholder="Due date (YYYY-MM-DD)"
         value={due}
-        onChangeText={setDue}
+        onChange={setDue}
+        minDate={start || undefined}
+        rangeStart={start}
+        rangeEnd={due}
+        isDue
       />
       <ApiFeedback error={members.error} loading={members.isLoading} />
       <AssigneePicker
