@@ -1,15 +1,15 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ShieldCheck, Sparkles } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
-  FadeInDown,
+  FadeIn,
   FadeInUp,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withSequence,
   withTiming,
@@ -18,11 +18,50 @@ import Animated, {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BrandMark, BrandWaves } from "@/components/brand/brand-mark";
-import { Badge } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Progress } from "@/components/ui/progress";
 import { Text } from "@/components/ui/text";
 import { useAuthStore } from "@/store/use-auth-store";
+
+function PulseDot({ delay }: { delay: number }) {
+  const opacity = useSharedValue(0.3);
+  const scale = useSharedValue(0.85);
+
+  useEffect(() => {
+    opacity.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.3, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+    scale.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1.15, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.85, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [delay, opacity, scale]);
+
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      style={dotStyle}
+      className="size-2 rounded-full bg-bright-blue"
+    />
+  );
+}
 
 export default function SplashScreen() {
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
@@ -31,33 +70,32 @@ export default function SplashScreen() {
   const hasSelectedWorkspace = useAuthStore((s) => s.hasSelectedWorkspace);
   const hasSeenOnboarding = useAuthStore((s) => s.hasSeenOnboarding);
   const [minElapsed, setMinElapsed] = useState(false);
-  const [progressValue, setProgressValue] = useState(20);
 
-  const haloScale = useSharedValue(1);
-  const haloOpacity = useSharedValue(0.42);
+  const haloScale = useSharedValue(0.96);
+  const haloOpacity = useSharedValue(0.35);
   const markFloat = useSharedValue(0);
 
   useEffect(() => {
     haloScale.value = withRepeat(
       withSequence(
-        withTiming(1.16, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
-        withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1.14, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.96, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
       ),
       -1,
       false,
     );
     haloOpacity.value = withRepeat(
       withSequence(
-        withTiming(0.85, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.42, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.7, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.35, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
       ),
       -1,
       false,
     );
     markFloat.value = withRepeat(
       withSequence(
-        withTiming(-5, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(-4, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
       ),
       -1,
       false,
@@ -66,15 +104,8 @@ export default function SplashScreen() {
 
   useEffect(() => {
     void hydrateSession();
-    const midTimer = setTimeout(() => setProgressValue(68), 260);
-    const doneTimer = setTimeout(() => {
-      setProgressValue(100);
-      setMinElapsed(true);
-    }, 950);
-    return () => {
-      clearTimeout(midTimer);
-      clearTimeout(doneTimer);
-    };
+    const timer = setTimeout(() => setMinElapsed(true), 800);
+    return () => clearTimeout(timer);
   }, [hydrateSession]);
 
   useEffect(() => {
@@ -110,54 +141,35 @@ export default function SplashScreen() {
         <BrandWaves />
       </View>
 
-      <View className="flex-1 justify-between px-6 pb-8 pt-6">
-        <Animated.View
-          entering={FadeInDown.delay(80)
-            .duration(360)
-            .reduceMotion(ReduceMotion.System)}
-          className="items-center"
-        >
-          <Badge
-            variant="secondary"
-            className="gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5"
-          >
-            <Icon
-              as={Sparkles}
-              size={13}
-              className="text-primary-foreground"
-            />
-            <Text className="text-caption font-semibold text-primary-foreground">
-              Workspace Companion
-            </Text>
-          </Badge>
-        </Animated.View>
+      <View className="flex-1 items-center justify-between px-6 pb-12 pt-10">
+        <View />
 
         <View className="items-center">
           <View className="items-center justify-center">
             <Animated.View
               style={haloStyle}
-              className="absolute size-36 rounded-full border border-white/20 bg-bright-blue/20"
+              className="absolute size-48 rounded-full border border-white/15 bg-bright-blue/15"
             />
             <Animated.View
               entering={ZoomIn.springify()
-                .damping(14)
+                .damping(15)
                 .stiffness(150)
                 .reduceMotion(ReduceMotion.System)}
             >
               <Animated.View
                 style={floatStyle}
-                className="rounded-3xl border border-white/25 bg-white/12 p-2.5 shadow-2xl shadow-black/30"
+                className="rounded-3xl border border-white/25 bg-white/12 p-3 shadow-2xl shadow-black/30"
               >
-                <BrandMark size={88} variant="inverse" />
+                <BrandMark size={112} variant="inverse" />
               </Animated.View>
             </Animated.View>
           </View>
 
           <Animated.View
             entering={FadeInUp.delay(140)
-              .duration(420)
+              .duration(400)
               .reduceMotion(ReduceMotion.System)}
-            className="mt-8 items-center gap-2"
+            className="mt-9 items-center"
           >
             <Text
               variant="display"
@@ -165,47 +177,20 @@ export default function SplashScreen() {
             >
               Mediusware PMS
             </Text>
-            <Text className="text-center text-sm font-medium text-primary-foreground/80">
-              Plan · Collaborate · Deliver
-            </Text>
           </Animated.View>
         </View>
 
         <Animated.View
-          entering={FadeInUp.delay(240)
-            .duration(420)
+          entering={FadeIn.delay(240)
+            .duration(360)
             .reduceMotion(ReduceMotion.System)}
           accessibilityRole="progressbar"
           accessibilityLabel="Checking your session"
-          className="items-center gap-3.5"
+          className="flex-row items-center gap-2.5"
         >
-          <View className="w-full max-w-xs gap-2.5 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5">
-            <View className="flex-row items-center justify-between gap-2">
-              <View className="flex-row items-center gap-2">
-                <Icon
-                  as={ShieldCheck}
-                  size={15}
-                  className="text-primary-foreground/90"
-                />
-                <Text className="text-caption font-medium text-primary-foreground">
-                  {signedIn
-                    ? "Opening your workspace..."
-                    : "Checking your session..."}
-                </Text>
-              </View>
-              <Text className="text-micro font-semibold text-primary-foreground/80">
-                {isHydrated ? `${progressValue}%` : "..."}
-              </Text>
-            </View>
-            <Progress
-              value={isHydrated ? Math.max(progressValue, 85) : progressValue}
-              className="h-1.5 bg-white/15"
-              indicatorClassName="bg-bright-blue"
-            />
-          </View>
-          <Text className="text-micro font-medium text-primary-foreground/60">
-            Mediusware Project Management
-          </Text>
+          <PulseDot delay={0} />
+          <PulseDot delay={160} />
+          <PulseDot delay={320} />
         </Animated.View>
       </View>
     </SafeAreaView>

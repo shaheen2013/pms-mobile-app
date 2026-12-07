@@ -111,8 +111,8 @@ describe("SplashScreen and Home user identity", () => {
 
     const screen = await render(<SplashScreen />);
     expect(screen.getByText("Mediusware PMS")).toBeTruthy();
-    expect(screen.getByText("Plan · Collaborate · Deliver")).toBeTruthy();
-    expect(screen.getByText("Workspace Companion")).toBeTruthy();
+    expect(screen.queryByText("Workspace Companion")).toBeNull();
+    expect(screen.queryByText(/Checking your session/)).toBeNull();
     expect(screen.getByLabelText("Checking your session")).toBeTruthy();
 
     await act(async () => {
