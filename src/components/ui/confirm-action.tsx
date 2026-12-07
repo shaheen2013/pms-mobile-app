@@ -17,6 +17,7 @@ export function ConfirmAction({
   triggerVariant = "outline",
   triggerSize = "sm",
   triggerClassName,
+  triggerTextClassName,
   children,
 }: PropsWithChildren<{
   title: string;
@@ -25,6 +26,7 @@ export function ConfirmAction({
   triggerVariant?: "outline" | "ghost" | "destructive" | "secondary";
   triggerSize?: "sm" | "default" | "icon";
   triggerClassName?: string;
+  triggerTextClassName?: string;
 }>) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -57,7 +59,7 @@ export function ConfirmAction({
           size={triggerSize}
           className={triggerClassName}
         >
-          <Text>{children ?? title}</Text>
+          <Text className={triggerTextClassName}>{children ?? title}</Text>
         </Button>
       </DialogTrigger>
       <DialogContent className="rounded-2xl">

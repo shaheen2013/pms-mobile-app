@@ -16,9 +16,9 @@ export function BoardSettings({
   return (
     <>
       <Button
-        variant="ghost"
+        variant="navyGhost"
         size="icon"
-        className="size-10 rounded-full bg-white/10"
+        className="size-10"
         accessibilityLabel="Board settings"
         onPress={() => setOpen(true)}
       >

@@ -54,9 +54,9 @@ export default function ProjectsListScreen() {
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >

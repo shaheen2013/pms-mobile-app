@@ -1,14 +1,16 @@
 import {
   AtSign,
+  CornerDownRight,
   ExternalLink,
   MessageSquare,
   Paperclip,
+  PencilLine,
   Send,
   SmilePlus,
   X,
 } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +59,23 @@ export function formatCommentBody(raw?: string | null): string {
   return parsed.replace(/@\[([^\]]+)\]\(membership:\d+\)/g, "@$1").trim();
 }
 
+function formatCommentTimestamp(createdAt?: string | null): string {
+  if (!createdAt) return "";
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffMinutes = Math.floor((Date.now() - date.getTime()) / 60_000);
+  if (diffMinutes >= 0 && diffMinutes < 1) return "Just now";
+  if (diffMinutes >= 1 && diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours >= 1 && diffHours < 24) return `${diffHours}h ago`;
+  return date.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function authorInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -75,6 +94,59 @@ function attachmentFileName(raw: string): string {
   }
 }
 
+/**
+ * Renders formatted comment text with `@everyone` and `@[Name](membership:id)`
+ * mentions highlighted cleanly inline.
+ */
+export function CommentRichText({ raw }: { raw?: string | null }) {
+  const clean = messageText(raw ?? "").trim();
+  if (!clean) {
+    return (
+      <Text className="text-sm italic leading-6 text-muted-foreground">
+        (Attachment)
+      </Text>
+    );
+  }
+
+  const tokenRegex = /(@\[[^\]]+\]\(membership:\d+\)|@everyone\b)/g;
+  const parts = clean.split(tokenRegex);
+  if (parts.length <= 1) {
+    return (
+      <Text className="text-[14px] leading-[22px] text-foreground">
+        {formatCommentBody(raw)}
+      </Text>
+    );
+  }
+
+  return (
+    <Text className="text-[14px] leading-[22px] text-foreground">
+      {parts.map((part, index) => {
+        if (!part) return null;
+        if (part === "@everyone") {
+          return (
+            <Text key={index} className="font-semibold text-primary">
+              @everyone
+            </Text>
+          );
+        }
+        const mentionMatch = /^@\[([^\]]+)\]\(membership:\d+\)$/.exec(part);
+        if (mentionMatch) {
+          return (
+            <Text key={index} className="font-semibold text-primary">
+              @{mentionMatch[1]}
+            </Text>
+          );
+        }
+        return (
+          <Text key={index} className="text-[14px] leading-[22px] text-foreground">
+            {part}
+          </Text>
+        );
+      })}
+    </Text>
+  );
+}
+
 export function CommentAuthorHeader({
   name,
   image,
@@ -89,18 +161,17 @@ export function CommentAuthorHeader({
   compact?: boolean;
 }) {
   const uri = resolveMediaUrl(image);
-  const formattedTime = createdAt
-    ? new Date(createdAt).toLocaleString([], {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
+  const formattedTime = formatCommentTimestamp(createdAt);
 
   return (
     <View className="flex-row items-center gap-2.5">
-      <Avatar alt={name} className={compact ? "size-7" : "size-8"}>
+      <Avatar
+        alt={name}
+        className={cn(
+          compact ? "size-7" : "size-9",
+          own && "border border-primary/35",
+        )}
+      >
         {uri ? <AvatarImage source={{ uri }} /> : null}
         <AvatarFallback className="bg-primary/12">
           <Text
@@ -117,18 +188,23 @@ export function CommentAuthorHeader({
         <View className="flex-row items-center gap-1.5">
           <Text
             numberOfLines={1}
-            className="shrink text-xs font-semibold text-foreground"
+            className="shrink text-[13px] font-semibold text-foreground"
           >
             {name}
           </Text>
           {own ? (
-            <Badge variant="secondary" className="rounded-full px-1.5 py-0">
-              <Text className="text-[9px] font-semibold text-primary">You</Text>
+            <Badge
+              variant="secondary"
+              className="rounded-full bg-primary/10 px-2 py-0"
+            >
+              <Text className="text-[10px] font-semibold text-primary">
+                You
+              </Text>
             </Badge>
           ) : null}
         </View>
         {formattedTime ? (
-          <Text className="text-[10px] text-muted-foreground">
+          <Text className="text-[11px] text-muted-foreground">
             {formattedTime}
           </Text>
         ) : null}
@@ -148,14 +224,15 @@ export function CommentAttachmentRow({
 }) {
   return (
     <View className="flex-row items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-9 flex-1 justify-between gap-2 rounded-xl border-border/80 bg-muted/30 px-3 shadow-none"
+      <Pressable
+        accessibilityRole="button"
         onPress={onOpen}
+        className="flex-1 flex-row items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/30 px-3 py-2 active:bg-muted/60"
       >
-        <View className="flex-1 flex-row items-center gap-2">
-          <Icon as={Paperclip} size={13} className="text-primary" />
+        <View className="flex-1 flex-row items-center gap-2.5">
+          <View className="size-7 items-center justify-center rounded-lg bg-primary/10">
+            <Icon as={Paperclip} size={13} className="text-primary" />
+          </View>
           <Text
             numberOfLines={1}
             className="flex-1 text-left text-xs font-medium text-foreground"
@@ -164,7 +241,7 @@ export function CommentAttachmentRow({
           </Text>
         </View>
         <Icon as={ExternalLink} size={13} className="text-muted-foreground" />
-      </Button>
+      </Pressable>
       {rightAction}
     </View>
   );
@@ -199,18 +276,17 @@ export function CommentReactionBar({
   return (
     <View className="gap-2 pt-0.5">
       {pickerOpen ? (
-        <View className="flex-row flex-wrap items-center gap-1 self-start rounded-2xl border border-border/80 bg-card p-1.5 shadow-md shadow-black/10">
+        <View className="flex-row flex-wrap items-center gap-1 self-start rounded-full border border-border/80 bg-card px-2 py-1 shadow-md shadow-black/10">
           {BOARD_COMMENT_REACTIONS.map((reaction) => {
             const meta = COMMENT_REACTION_META[reaction];
             const selected = mine.has(reaction);
             return (
-              <Button
+              <Pressable
                 key={reaction}
-                variant="ghost"
-                size="icon"
+                accessibilityRole="button"
                 disabled={pending}
                 className={cn(
-                  "size-9 rounded-full",
+                  "size-9 items-center justify-center rounded-full active:scale-95 active:bg-primary/15",
                   selected && "border border-primary/40 bg-primary/12",
                 )}
                 accessibilityLabel={`React ${meta.label} to comment ${commentId}`}
@@ -221,7 +297,7 @@ export function CommentReactionBar({
                 }}
               >
                 <Text className="text-lg leading-none">{meta.emoji}</Text>
-              </Button>
+              </Pressable>
             );
           })}
         </View>
@@ -234,16 +310,15 @@ export function CommentReactionBar({
             emoji: String.fromCodePoint(0x1f44d),
           };
           return (
-            <Button
+            <Pressable
               key={group.reaction}
-              variant="outline"
-              size="sm"
+              accessibilityRole="button"
               disabled={!canReact || pending}
               className={cn(
-                "h-8 gap-1.5 rounded-full px-2.5 shadow-none",
+                "h-8 flex-row items-center gap-1.5 rounded-full border px-2.5 active:scale-95",
                 group.reacted_by_me
-                  ? "border-primary/45 bg-primary/10"
-                  : "border-border/80 bg-muted/35",
+                  ? "border-primary/45 bg-primary/10 active:bg-primary/20"
+                  : "border-border/75 bg-muted/40 active:bg-muted/70",
               )}
               accessibilityLabel={`${meta.label} ${group.count}`}
               accessibilityState={{ selected: group.reacted_by_me }}
@@ -258,20 +333,19 @@ export function CommentReactionBar({
               >
                 {group.count}
               </Text>
-            </Button>
+            </Pressable>
           );
         })}
 
         {canReact ? (
-          <Button
-            variant="outline"
-            size="sm"
+          <Pressable
+            accessibilityRole="button"
             disabled={pending}
             className={cn(
-              "h-8 gap-1 rounded-full border-dashed px-2.5 shadow-none",
+              "h-8 flex-row items-center justify-center rounded-full border px-2.5 active:scale-95",
               pickerOpen
-                ? "border-primary bg-primary/10"
-                : "border-border/80 bg-background",
+                ? "border-primary bg-primary/12"
+                : "border-dashed border-border/80 bg-background active:bg-muted/50",
             )}
             accessibilityLabel={`React to comment ${commentId}`}
             accessibilityState={{ expanded: pickerOpen }}
@@ -282,7 +356,7 @@ export function CommentReactionBar({
               size={14}
               className={pickerOpen ? "text-primary" : "text-muted-foreground"}
             />
-          </Button>
+          </Pressable>
         ) : null}
 
         {extraActions}
@@ -360,18 +434,40 @@ export function CommentComposerCard({
       ? "Edit comment"
       : replying
         ? "Reply to comment"
-        : "Join the conversation");
+        : "Add a comment");
   const actionLabel =
     submitLabel ?? (editing ? "Save comment" : replying ? "Reply" : "Post comment");
+  const ContextIcon = editing
+    ? PencilLine
+    : replying
+      ? CornerDownRight
+      : MessageSquare;
 
   return (
-    <Card className="gap-3 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5">
+    <Card
+      className={cn(
+        "gap-3 rounded-2xl border-border/80 p-3.5 shadow-sm shadow-black/5",
+        (replying || editing) && "border-primary/35 bg-primary/[0.03]",
+      )}
+    >
       <View className="flex-row items-center justify-between gap-2">
         <View className="flex-1 flex-row items-center gap-2">
-          <View className="size-7 items-center justify-center rounded-xl bg-primary/12">
-            <Icon as={MessageSquare} size={14} className="text-primary" />
+          <View
+            className={cn(
+              "size-7 items-center justify-center rounded-xl",
+              editing ? "bg-amber-500/15" : "bg-primary/12",
+            )}
+          >
+            <Icon
+              as={ContextIcon}
+              size={14}
+              className={editing ? "text-amber-600" : "text-primary"}
+            />
           </View>
-          <Text numberOfLines={1} className="flex-1 text-sm font-semibold text-foreground">
+          <Text
+            numberOfLines={1}
+            className="flex-1 text-[13px] font-semibold text-foreground"
+          >
             {headerTitle}
           </Text>
         </View>
@@ -379,11 +475,11 @@ export function CommentComposerCard({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 gap-1 rounded-full px-2.5"
+            className="h-7 gap-1 rounded-full px-2.5"
             onPress={onCancelContext}
           >
-            <Icon as={X} size={13} className="text-muted-foreground" />
-            <Text className="text-xs">Cancel</Text>
+            <Icon as={X} size={12} className="text-muted-foreground" />
+            <Text className="text-xs text-muted-foreground">Cancel</Text>
           </Button>
         ) : null}
       </View>
@@ -395,7 +491,7 @@ export function CommentComposerCard({
         onChangeText={onChangeBody}
         autoFocus={autoFocus}
         multiline
-        className="min-h-20 rounded-xl bg-muted/25 py-2.5"
+        className="min-h-20 rounded-xl border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm leading-5"
       />
 
       {files.length > 0 ? (
@@ -405,14 +501,14 @@ export function CommentComposerCard({
               key={`${file.uri}-${index}`}
               variant="secondary"
               size="sm"
-              className="h-8 gap-1.5 rounded-full px-3"
+              className="h-7 gap-1.5 rounded-full px-2.5"
               onPress={() => onRemoveFile(index)}
             >
-              <Icon as={Paperclip} size={12} className="text-primary" />
-              <Text numberOfLines={1} className="max-w-44 text-xs">
+              <Icon as={Paperclip} size={11} className="text-primary" />
+              <Text numberOfLines={1} className="max-w-44 text-[11px]">
                 {file.name}
               </Text>
-              <Icon as={X} size={12} className="text-muted-foreground" />
+              <Icon as={X} size={11} className="text-muted-foreground" />
             </Button>
           ))}
         </View>
@@ -420,56 +516,58 @@ export function CommentComposerCard({
 
       <ApiFeedback error={submitError ?? mentionError} />
 
-      <View className="flex-row items-center gap-2">
-        <Select
-          value={undefined}
-          onValueChange={(option) => {
-            if (option)
-              onChangeBody(
-                (old) =>
-                  `${old}${old && !old.endsWith(" ") ? " " : ""}@${option.value === "everyone" ? "everyone" : `[${option.label}](membership:${option.value})`} `,
-              );
-          }}
-        >
-          <SelectTrigger
-            accessibilityLabel="Mention a teammate"
-            className="h-10 rounded-xl border-border/80 bg-background px-3 shadow-none"
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center gap-1.5">
+          <Select
+            value={undefined}
+            onValueChange={(option) => {
+              if (option)
+                onChangeBody(
+                  (old) =>
+                    `${old}${old && !old.endsWith(" ") ? " " : ""}@${option.value === "everyone" ? "everyone" : `[${option.label}](membership:${option.value})`} `,
+                );
+            }}
           >
-            <View className="flex-row items-center gap-1.5">
-              <Icon as={AtSign} size={14} className="text-muted-foreground" />
-              <SelectValue placeholder="Mention" />
-            </View>
-          </SelectTrigger>
-          <SelectContent className="rounded-xl">
-            <SelectItem value="everyone" label="everyone" />
-            {mentionOptions.map((person) => (
-              <SelectItem
-                key={person.id}
-                value={String(person.id)}
-                label={person.label}
-              />
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              accessibilityLabel="Mention a teammate"
+              className="h-9 rounded-full border-border/80 bg-muted/40 px-3 shadow-none"
+            >
+              <View className="flex-row items-center gap-1.5">
+                <Icon as={AtSign} size={13} className="text-primary" />
+                <SelectValue placeholder="Mention" className="text-xs font-medium" />
+              </View>
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="everyone" label="everyone" />
+              {mentionOptions.map((person) => (
+                <SelectItem
+                  key={person.id}
+                  value={String(person.id)}
+                  label={person.label}
+                />
+              ))}
+            </SelectContent>
+          </Select>
 
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-10 rounded-xl"
-          accessibilityLabel="Attach file"
-          disabled={busy}
-          onPress={onPickFiles}
-        >
-          <Icon as={Paperclip} size={16} />
-        </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-9 rounded-full border-border/80 bg-muted/40 shadow-none"
+            accessibilityLabel="Attach file"
+            disabled={busy}
+            onPress={onPickFiles}
+          >
+            <Icon as={Paperclip} size={15} className="text-muted-foreground" />
+          </Button>
+        </View>
 
         <Button
           variant="navy"
-          className="h-10 flex-1 gap-1.5 rounded-xl"
+          className="h-9 gap-1.5 rounded-full px-4"
           disabled={busy}
           onPress={onSubmit}
         >
-          <Icon as={Send} size={14} className="text-white" />
+          <Icon as={Send} size={13} className="text-white" />
           <Text className="text-xs font-semibold text-white">
             {busy ? "Saving..." : actionLabel}
           </Text>

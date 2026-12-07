@@ -1,5 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
-import { CornerDownRight, PencilLine } from "lucide-react-native";
+import { CornerDownRight, MessageSquare, PencilLine } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
@@ -11,6 +11,7 @@ import {
   CommentAuthorHeader,
   CommentComposerCard,
   CommentReactionBar,
+  CommentRichText,
   formatCommentBody,
 } from "@/components/ui/comment-ui";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -150,7 +151,6 @@ export function BoardTaskComments({
     const reactions = (
       row as SprintTaskComment & { reactions?: BoardCommentReactionGroup[] }
     ).reactions;
-    const textBody = formatCommentBody(row.body);
     const isEditingThis = editing === row.id;
     const isReplyingHere = !nested && replyTo === row.id;
     const hasThreadContent = (row.replies?.length ?? 0) > 0 || isReplyingHere;
@@ -220,7 +220,8 @@ export function BoardTaskComments({
                 title="Delete comment?"
                 triggerVariant="ghost"
                 triggerSize="sm"
-                triggerClassName="h-8 rounded-full px-2 text-destructive"
+                triggerClassName="h-7 rounded-full px-2.5"
+                triggerTextClassName="text-xs font-medium text-destructive"
                 onConfirm={() => remove.mutateAsync(row.id)}
               >
                 Delete
@@ -229,9 +230,7 @@ export function BoardTaskComments({
           ) : null}
         </View>
 
-        <Text className="text-sm leading-6 text-foreground">
-          {textBody || "(Attachment)"}
-        </Text>
+        <CommentRichText raw={row.body} />
 
         {row.comment_attachments?.map((attachment) => (
           <CommentAttachmentRow
@@ -300,7 +299,7 @@ export function BoardTaskComments({
         />
 
         {hasThreadContent ? (
-          <View className="mt-1 gap-3 border-l-2 border-primary/20 pl-3">
+          <View className="mt-1 gap-2.5 border-l-2 border-primary/25 pl-3">
             {row.replies?.map((reply) => renderComment(reply, true, row.id))}
             {isReplyingHere ? (
               <CommentComposerCard
@@ -339,7 +338,10 @@ export function BoardTaskComments({
 
     if (nested) {
       return (
-        <View key={row.id} className="rounded-xl bg-muted/35 p-3">
+        <View
+          key={row.id}
+          className="rounded-2xl border border-border/50 bg-muted/35 p-3.5"
+        >
           {content}
         </View>
       );
@@ -394,9 +396,15 @@ export function BoardTaskComments({
       {!query.isLoading &&
       !query.isError &&
       !query.data?.pages.some((page) => page.results.length) ? (
-        <Card className="items-center rounded-2xl border-dashed p-6 shadow-none">
-          <Text className="text-xs text-muted-foreground">
-            No comments yet. Start the conversation above.
+        <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
+          <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+            <Icon as={MessageSquare} size={18} className="text-primary" />
+          </View>
+          <Text className="text-sm font-semibold text-foreground">
+            No comments yet
+          </Text>
+          <Text className="text-center text-xs text-muted-foreground">
+            Start the conversation above.
           </Text>
         </Card>
       ) : null}

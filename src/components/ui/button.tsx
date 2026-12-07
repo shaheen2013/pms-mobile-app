@@ -41,6 +41,10 @@ const buttonVariants = cva(
           "active:bg-accent dark:active:bg-accent/50",
           Platform.select({ web: "hover:bg-accent dark:hover:bg-accent/50" }),
         ),
+        navyGhost: cn(
+          "overflow-hidden rounded-full border border-white/15 bg-white/12 active:scale-95 active:border-white/30 active:bg-white/25",
+          Platform.select({ web: "hover:bg-white/20" }),
+        ),
         link: "",
       },
       size: {
@@ -83,6 +87,7 @@ const buttonTextVariants = cva(
         ),
         secondary: "text-secondary-foreground",
         ghost: "group-active:text-accent-foreground",
+        navyGhost: "text-white",
         link: cn(
           "text-primary group-active:underline",
           Platform.select({

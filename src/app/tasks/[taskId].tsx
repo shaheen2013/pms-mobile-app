@@ -229,9 +229,9 @@ export default function TaskDetailScreen() {
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -248,9 +248,9 @@ export default function TaskDetailScreen() {
           {task ? (
             <>
               <Button
-                variant="ghost"
+                variant="navyGhost"
                 size="icon"
-                className="size-9 rounded-full bg-white/15"
+                className="size-9"
                 disabled={!permissions.canChange}
                 accessibilityLabel="Edit task"
                 onPress={() => {
@@ -409,18 +409,27 @@ export default function TaskDetailScreen() {
             {tab === "overview" && task ? (
               <View className="gap-4">
                 <TaskTools scope={scope} canChange={permissions.canChange} />
-                <Card className="rounded-2xl py-0 shadow-none">
-                  <CardContent className="gap-2 p-4">
-                    <Text className="text-xs font-semibold text-muted-foreground">
+                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
+                  <CardContent className="gap-2.5 p-4">
+                    <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Description
                     </Text>
-                    <Text className="text-sm leading-6">
-                      {messageText(task.description) || "No description provided."}
-                    </Text>
+                    <View className="rounded-xl border border-border/50 bg-muted/30 p-3.5">
+                      <Text
+                        className={
+                          messageText(task.description)
+                            ? "text-[14px] leading-6 text-foreground"
+                            : "text-sm italic leading-6 text-muted-foreground"
+                        }
+                      >
+                        {messageText(task.description) ||
+                          "No description provided."}
+                      </Text>
+                    </View>
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl py-0 shadow-none">
+                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
                   <CardContent className="gap-3 p-4">
                     <Text className="text-xs font-semibold text-muted-foreground">
                       Assignees ({task.assignees.length})

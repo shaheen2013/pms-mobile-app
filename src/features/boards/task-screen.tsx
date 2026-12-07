@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   View,
@@ -148,9 +149,9 @@ function BoardTaskContent({
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -167,9 +168,9 @@ function BoardTaskContent({
           </View>
           {task ? (
             <Button
-              variant="ghost"
+              variant="navyGhost"
               size="icon"
-              className="size-10 rounded-full bg-white/10"
+              className="size-10"
               accessibilityLabel={
                 task.is_favorite ? "Unstar task" : "Star task"
               }
@@ -340,9 +341,9 @@ function BoardTaskContent({
                         </View>
                         {canEdit && !editingDetails ? (
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 rounded-full px-3"
+                            className="h-8 gap-1.5 rounded-full border-primary/25 bg-primary/8 px-3 shadow-none"
                             accessibilityLabel="Edit task details"
                             onPress={() => setEditingDetails(true)}
                           >
@@ -412,10 +413,10 @@ function BoardTaskContent({
                           </View>
                         </View>
                       ) : (
-                        <Button
-                          variant="ghost"
+                        <Pressable
+                          accessibilityRole={canEdit ? "button" : undefined}
                           disabled={!canEdit}
-                          className="h-auto items-start justify-start rounded-xl bg-muted/35 p-3.5"
+                          className="rounded-xl border border-border/50 bg-muted/30 p-3.5 active:bg-muted/55"
                           onPress={() => {
                             if (canEdit) setEditingDetails(true);
                           }}
@@ -423,16 +424,16 @@ function BoardTaskContent({
                           <Text
                             className={
                               messageText(task.description)
-                                ? "text-sm leading-6 text-foreground"
-                                : "text-sm leading-6 text-muted-foreground"
+                                ? "text-[14px] leading-6 text-foreground"
+                                : "text-sm italic leading-6 text-muted-foreground"
                             }
                           >
                             {messageText(task.description) ||
                               (canEdit
-                                ? "No description yet. Tap Edit to add details."
+                                ? "No description yet. Tap to add details..."
                                 : "No description yet.")}
                           </Text>
-                        </Button>
+                        </Pressable>
                       )}
                     </Card>
                     <BoardTaskProperties
@@ -459,6 +460,10 @@ function BoardTaskContent({
                       <ConfirmAction
                         title="Delete task?"
                         description="This also deletes the task's subtasks."
+                        triggerVariant="outline"
+                        triggerSize="default"
+                        triggerClassName="h-11 rounded-xl border-destructive/30 bg-destructive/5 shadow-none"
+                        triggerTextClassName="font-semibold text-destructive"
                         onConfirm={async () => {
                           await remove.mutateAsync({
                             columnId: task.column,

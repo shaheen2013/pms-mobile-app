@@ -75,18 +75,18 @@ export function AppHeader() {
           Mediusware PMS
         </Text>
         <Button
-          variant="ghost"
+          variant="navyGhost"
           size="icon"
-          className="size-11 rounded-full active:bg-white/10 sm:size-11"
+          className="size-10 border-transparent bg-transparent active:border-white/20 active:bg-white/15 sm:size-10"
           accessibilityLabel="Search workspace"
           onPress={() => setSearchOpen(true)}
         >
           <Icon as={Search} size={21} className="text-white" />
         </Button>
         <Button
-          variant="ghost"
+          variant="navyGhost"
           size="icon"
-          className="relative size-11 rounded-full active:bg-white/10 sm:size-11"
+          className="relative size-10 border-transparent bg-transparent active:border-white/20 active:bg-white/15 sm:size-10"
           accessibilityLabel={
             unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
           }
