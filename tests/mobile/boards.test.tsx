@@ -832,4 +832,49 @@ describe("Mobile Board matches the web workflow", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText("Drag My assigned task")).toBeNull();
   });
+
+  test("overview renders board health cards, active filter chips, and task cards", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.includes("overview/boards")) {
+        return [{ board_id: 4, board_name: "Product delivery", open_tasks: 5, overdue: 1, blocked: 0 }];
+      }
+      if (op.path.includes("overview/tasks")) {
+        return {
+          results: [
+            {
+              id: 38,
+              title: "Review release notes",
+              board: { id: 4, name: "Product delivery" },
+              column: { id: 3, name: "Review", color: "#f59e0b" },
+              priority: { value: "high", label: "High" },
+              assignees: [member.user],
+              due_date: "2026-11-07",
+              is_overdue: true,
+            },
+          ],
+          next: null,
+          previous: null,
+          count: 1,
+          counts: { all_open: 7, overdue: 2, blocked: 1, assigned_to_me: 3 },
+        };
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    expect(await screen.findByLabelText("Open task Review release notes")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Show summary"));
+    expect(await screen.findByText("Product delivery")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Product delivery"));
+
+    expect(
+      await screen.findByLabelText("Remove Board: Product delivery"),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Remove Board: Product delivery"));
+    expect(
+      screen.queryByLabelText("Remove Board: Product delivery"),
+    ).toBeNull();
+  });
 });
