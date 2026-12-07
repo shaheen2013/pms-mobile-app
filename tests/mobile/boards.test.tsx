@@ -1009,4 +1009,99 @@ describe("Mobile Board matches the web workflow", () => {
       ).toBe(true),
     );
   });
+
+  test("tapping Reply or Edit opens an inline composer inside the thread and submits parent_id", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.endsWith("/mentionable-users/")) {
+        return [{ id: 55, full_name: "Ada", email: "ada@example.test" }];
+      }
+      if (op.method === "GET" && op.path.endsWith("/comments/")) {
+        return {
+          results: [
+            {
+              id: 41,
+              task: 8,
+              parent: null,
+              is_reply: false,
+              author: 7,
+              author_detail: { id: 7, name: "Ada", email: "ada@example.test" },
+              body: JSON.stringify([
+                {
+                  id: "p1",
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Parent note" }],
+                },
+              ]),
+              mentions: [],
+              mentions_detail: [],
+              reply_count: 1,
+              replies: [
+                {
+                  id: 42,
+                  task: 8,
+                  parent: 41,
+                  is_reply: true,
+                  author: 8,
+                  author_detail: { id: 8, name: "Grace", email: "grace@test" },
+                  body: "Existing reply",
+                  mentions: [],
+                  mentions_detail: [],
+                  reply_count: 0,
+                  replies: [],
+                  created_at: "2026-12-07T08:05:00Z",
+                },
+              ],
+              created_at: "2026-12-07T08:00:00Z",
+              reactions: [],
+            },
+          ],
+          next: null,
+          previous: null,
+        };
+      }
+      if (op.method === "POST" && op.path.endsWith("/comments/")) {
+        return { id: 43 };
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(
+      <BoardTaskComments
+        unitId={1}
+        boardId={4}
+        columnId={1}
+        taskId={8}
+        canEdit
+        canManage
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(await screen.findByText("Parent note")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Reply to comment 42"));
+    expect(await screen.findByText("Reply to Ada")).toBeTruthy();
+    const replyInput = screen.getByLabelText("Reply to board comment");
+    await fireEvent.changeText(replyInput, "Got it @[Ada](membership:55)");
+    await fireEvent.press(screen.getByRole("button", { name: "Reply" }));
+
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([op]) => op.method === "POST" && op.path.endsWith("/comments/")),
+      ).toBe(true),
+    );
+    const postCall = request.mock.calls.find(
+      ([op]) => op.method === "POST" && op.path.endsWith("/comments/"),
+    )!;
+    const form = postCall[1]?.body as FormData;
+    expect(form.get("parent_id")).toBe("41");
+    expect(form.get("body")).toBe("Got it @[Ada](membership:55)");
+    expect(form.getAll("mentioned_ids")).toEqual(["55"]);
+    expect(screen.queryByLabelText("Reply to board comment")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Edit comment 41"));
+    const editInput = await screen.findByLabelText("Edit board comment");
+    expect(editInput.props.value).toBe("Parent note");
+  });
 });

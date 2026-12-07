@@ -291,12 +291,41 @@ export function CommentReactionBar({
   );
 }
 
+/**
+ * Builds the `SprintTaskCommentInput` payload (body, parent_id, mentioned_ids,
+ * mention_everyone, files) shared by top-level, inline reply, and edit forms.
+ */
+export function buildCommentInput(
+  body: string,
+  files: readonly UploadFile[],
+  parentId?: number,
+) {
+  return {
+    body: body.trim(),
+    files: [...files],
+    parent_id: parentId,
+    mentioned_ids: [
+      ...new Set(
+        [...body.matchAll(/@\[[^\]]+\]\(membership:(\d+)\)/g)].map((match) =>
+          Number(match[1]),
+        ),
+      ),
+    ],
+    mention_everyone: /(^|\s)@everyone\b/.test(body),
+  };
+}
+
 export function CommentComposerCard({
+  title,
   inputLabel,
+  placeholder = "Write a comment...",
+  submitLabel,
+  autoFocus = false,
   body,
   onChangeBody,
   mentionOptions,
   mentionError,
+  submitError,
   files,
   onPickFiles,
   onRemoveFile,
@@ -306,11 +335,16 @@ export function CommentComposerCard({
   onCancelContext,
   onSubmit,
 }: {
+  title?: string;
   inputLabel: string;
+  placeholder?: string;
+  submitLabel?: string;
+  autoFocus?: boolean;
   body: string;
   onChangeBody: (next: string | ((prev: string) => string)) => void;
   mentionOptions: readonly { id: number; label: string }[];
   mentionError?: unknown;
+  submitError?: unknown;
   files: readonly UploadFile[];
   onPickFiles: () => void;
   onRemoveFile: (index: number) => void;
@@ -320,19 +354,25 @@ export function CommentComposerCard({
   onCancelContext: () => void;
   onSubmit: () => void;
 }) {
+  const headerTitle =
+    title ??
+    (editing
+      ? "Edit comment"
+      : replying
+        ? "Reply to comment"
+        : "Join the conversation");
+  const actionLabel =
+    submitLabel ?? (editing ? "Save comment" : replying ? "Reply" : "Post comment");
+
   return (
     <Card className="gap-3 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5">
       <View className="flex-row items-center justify-between gap-2">
-        <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row items-center gap-2">
           <View className="size-7 items-center justify-center rounded-xl bg-primary/12">
             <Icon as={MessageSquare} size={14} className="text-primary" />
           </View>
-          <Text className="text-sm font-semibold text-foreground">
-            {editing
-              ? "Edit comment"
-              : replying
-                ? "Reply to comment"
-                : "Join the conversation"}
+          <Text numberOfLines={1} className="flex-1 text-sm font-semibold text-foreground">
+            {headerTitle}
           </Text>
         </View>
         {editing || replying ? (
@@ -350,9 +390,10 @@ export function CommentComposerCard({
 
       <Input
         accessibilityLabel={inputLabel}
-        placeholder="Write a comment..."
+        placeholder={placeholder}
         value={body}
         onChangeText={onChangeBody}
+        autoFocus={autoFocus}
         multiline
         className="min-h-20 rounded-xl bg-muted/25 py-2.5"
       />
@@ -377,7 +418,7 @@ export function CommentComposerCard({
         </View>
       ) : null}
 
-      <ApiFeedback error={mentionError} />
+      <ApiFeedback error={submitError ?? mentionError} />
 
       <View className="flex-row items-center gap-2">
         <Select
@@ -430,7 +471,7 @@ export function CommentComposerCard({
         >
           <Icon as={Send} size={14} className="text-white" />
           <Text className="text-xs font-semibold text-white">
-            {busy ? "Saving..." : editing ? "Save comment" : "Post comment"}
+            {busy ? "Saving..." : actionLabel}
           </Text>
         </Button>
       </View>

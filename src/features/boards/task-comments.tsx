@@ -6,6 +6,7 @@ import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  buildCommentInput,
   CommentAttachmentRow,
   CommentAuthorHeader,
   CommentComposerCard,
@@ -54,50 +55,94 @@ export function BoardTaskComments({
   const remove = useDeleteBoardTaskComment(unitId, boardId, columnId, taskId);
   const extra = useBoardCommentAction(unitId, boardId, columnId, taskId);
   const react = useToggleBoardTaskCommentReaction(unitId, boardId, taskId);
+
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<UploadFile[]>([]);
-  const [parent, setParent] = useState<number>();
-  const [editing, setEditing] = useState<number>();
   const [error, setError] = useState<unknown>();
-  const busy = add.isPending || extra.isPending;
 
-  function reset() {
-    setBody("");
-    setFiles([]);
-    setParent(undefined);
-    setEditing(undefined);
+  const [replyTo, setReplyTo] = useState<number>();
+  const [replyBody, setReplyBody] = useState("");
+  const [replyFiles, setReplyFiles] = useState<UploadFile[]>([]);
+  const [replyError, setReplyError] = useState<unknown>();
+
+  const [editing, setEditing] = useState<number>();
+  const [editBody, setEditBody] = useState("");
+  const [editFiles, setEditFiles] = useState<UploadFile[]>([]);
+  const [editError, setEditError] = useState<unknown>();
+
+  const busy = add.isPending || extra.isPending;
+  const mentionOptions =
+    people.data?.map((person) => ({
+      id: person.id,
+      label: person.full_name ?? person.name ?? "Member",
+    })) ?? [];
+
+  function closeReply() {
+    setReplyTo(undefined);
+    setReplyBody("");
+    setReplyFiles([]);
+    setReplyError(undefined);
   }
 
-  async function submit() {
+  function closeEdit() {
+    setEditing(undefined);
+    setEditBody("");
+    setEditFiles([]);
+    setEditError(undefined);
+  }
+
+  async function submitTopLevel() {
     if (!body.trim() && !files.length) {
       setError(new Error("Write a comment or attach a file."));
       return;
     }
     setError(undefined);
-    const input = {
-      body: body.trim(),
-      files,
-      parent_id: parent,
-      mentioned_ids: [
-        ...new Set(
-          [...body.matchAll(/@\[[^\]]+\]\(membership:(\d+)\)/g)].map((match) =>
-            Number(match[1]),
-          ),
-        ),
-      ],
-      mention_everyone: /(^|\s)@everyone\b/.test(body),
-    };
     try {
-      if (editing)
-        await extra.mutateAsync({ kind: "edit", commentId: editing, input });
-      else await add.mutateAsync(input);
-      reset();
+      await add.mutateAsync(buildCommentInput(body, files));
+      setBody("");
+      setFiles([]);
     } catch (err) {
       setError(err);
     }
   }
 
-  function renderComment(row: SprintTaskComment, nested = false) {
+  async function submitReply(parentId: number) {
+    if (!replyBody.trim() && !replyFiles.length) {
+      setReplyError(new Error("Write a reply or attach a file."));
+      return;
+    }
+    setReplyError(undefined);
+    try {
+      await add.mutateAsync(buildCommentInput(replyBody, replyFiles, parentId));
+      closeReply();
+    } catch (err) {
+      setReplyError(err);
+    }
+  }
+
+  async function submitEdit(commentId: number) {
+    if (!editBody.trim() && !editFiles.length) {
+      setEditError(new Error("Write a comment or attach a file."));
+      return;
+    }
+    setEditError(undefined);
+    try {
+      await extra.mutateAsync({
+        kind: "edit",
+        commentId,
+        input: buildCommentInput(editBody, editFiles),
+      });
+      closeEdit();
+    } catch (err) {
+      setEditError(err);
+    }
+  }
+
+  function renderComment(
+    row: SprintTaskComment,
+    nested = false,
+    threadParentId?: number,
+  ) {
     const own = Boolean(
       me.data?.email &&
         row.author_detail?.email?.toLowerCase() === me.data.email.toLowerCase(),
@@ -106,8 +151,37 @@ export function BoardTaskComments({
       row as SprintTaskComment & { reactions?: BoardCommentReactionGroup[] }
     ).reactions;
     const textBody = formatCommentBody(row.body);
+    const isEditingThis = editing === row.id;
+    const isReplyingHere = !nested && replyTo === row.id;
+    const hasThreadContent = (row.replies?.length ?? 0) > 0 || isReplyingHere;
 
-    const content = (
+    const content = isEditingThis ? (
+      <CommentComposerCard
+        title="Edit comment"
+        inputLabel="Edit board comment"
+        submitLabel="Save comment"
+        autoFocus
+        body={editBody}
+        onChangeBody={setEditBody}
+        mentionOptions={mentionOptions}
+        mentionError={people.error}
+        submitError={editError}
+        files={editFiles}
+        onPickFiles={() => {
+          void pickFiles()
+            .then((picked) => setEditFiles((old) => [...old, ...picked]))
+            .catch(setEditError);
+        }}
+        onRemoveFile={(index) =>
+          setEditFiles((old) => old.filter((_, i) => i !== index))
+        }
+        busy={busy}
+        editing
+        replying={false}
+        onCancelContext={closeEdit}
+        onSubmit={() => void submitEdit(row.id)}
+      />
+    ) : (
       <View className="gap-2.5">
         <View className="flex-row items-start justify-between gap-2">
           <View className="flex-1">
@@ -128,10 +202,11 @@ export function BoardTaskComments({
                   className="size-8 rounded-full"
                   accessibilityLabel={`Edit comment ${row.id}`}
                   onPress={() => {
-                    reset();
+                    closeReply();
                     setEditing(row.id);
-                    setParent(row.parent ?? undefined);
-                    setBody(formatCommentBody(row.body));
+                    setEditBody(formatCommentBody(row.body));
+                    setEditFiles([]);
+                    setEditError(undefined);
                   }}
                 >
                   <Icon
@@ -192,14 +267,25 @@ export function BoardTaskComments({
           pending={react.isPending}
           onReact={(reaction) => react.mutate({ commentId: row.id, reaction })}
           extraActions={
-            canEdit && !nested ? (
+            canEdit ? (
               <Button
-                variant="ghost"
+                variant={replyTo === (nested ? (threadParentId ?? row.parent ?? row.id) : row.id) ? "secondary" : "ghost"}
                 size="sm"
                 className="h-8 gap-1 rounded-full px-2.5"
+                accessibilityLabel={`Reply to comment ${row.id}`}
                 onPress={() => {
-                  reset();
-                  setParent(row.id);
+                  const targetParent = nested
+                    ? (threadParentId ?? row.parent ?? row.id)
+                    : row.id;
+                  closeEdit();
+                  if (replyTo === targetParent && !nested) {
+                    closeReply();
+                    return;
+                  }
+                  setReplyTo(targetParent);
+                  setReplyBody("");
+                  setReplyFiles([]);
+                  setReplyError(undefined);
                 }}
               >
                 <Icon
@@ -213,9 +299,39 @@ export function BoardTaskComments({
           }
         />
 
-        {(row.replies?.length ?? 0) > 0 ? (
+        {hasThreadContent ? (
           <View className="mt-1 gap-3 border-l-2 border-primary/20 pl-3">
-            {row.replies?.map((reply) => renderComment(reply, true))}
+            {row.replies?.map((reply) => renderComment(reply, true, row.id))}
+            {isReplyingHere ? (
+              <CommentComposerCard
+                title={`Reply to ${row.author_detail?.name ?? "comment"}`}
+                inputLabel="Reply to board comment"
+                placeholder="Write a reply..."
+                submitLabel="Reply"
+                autoFocus
+                body={replyBody}
+                onChangeBody={setReplyBody}
+                mentionOptions={mentionOptions}
+                mentionError={people.error}
+                submitError={replyError}
+                files={replyFiles}
+                onPickFiles={() => {
+                  void pickFiles()
+                    .then((picked) =>
+                      setReplyFiles((old) => [...old, ...picked]),
+                    )
+                    .catch(setReplyError);
+                }}
+                onRemoveFile={(index) =>
+                  setReplyFiles((old) => old.filter((_, i) => i !== index))
+                }
+                busy={busy}
+                editing={false}
+                replying
+                onCancelContext={closeReply}
+                onSubmit={() => void submitReply(row.id)}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -223,10 +339,7 @@ export function BoardTaskComments({
 
     if (nested) {
       return (
-        <View
-          key={row.id}
-          className="rounded-xl bg-muted/35 p-3"
-        >
+        <View key={row.id} className="rounded-xl bg-muted/35 p-3">
           {content}
         </View>
       );
@@ -254,12 +367,7 @@ export function BoardTaskComments({
           inputLabel="Board comment"
           body={body}
           onChangeBody={setBody}
-          mentionOptions={
-            people.data?.map((person) => ({
-              id: person.id,
-              label: person.full_name ?? person.name ?? "Member",
-            })) ?? []
-          }
+          mentionOptions={mentionOptions}
           mentionError={people.error}
           files={files}
           onPickFiles={() => {
@@ -271,10 +379,13 @@ export function BoardTaskComments({
             setFiles((old) => old.filter((_, i) => i !== index))
           }
           busy={busy}
-          editing={editing !== undefined}
-          replying={parent !== undefined}
-          onCancelContext={reset}
-          onSubmit={() => void submit()}
+          editing={false}
+          replying={false}
+          onCancelContext={() => {
+            setBody("");
+            setFiles([]);
+          }}
+          onSubmit={() => void submitTopLevel()}
         />
       ) : null}
       {query.data?.pages
