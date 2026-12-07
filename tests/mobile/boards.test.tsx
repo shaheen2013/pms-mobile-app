@@ -24,6 +24,10 @@ import type { PropsWithChildren } from "react";
 import { router } from "expo-router";
 import BoardScreen from "@/app/boards/[boardId]";
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
+import {
+  BOARD_DESCRIPTION_PREVIEW_LENGTH,
+  boardDescriptionPreview,
+} from "@/features/boards/board-description";
 import { BoardForm } from "@/features/boards/board-form";
 import { BoardsScreen } from "@/features/boards/boards-screen";
 import { BoardTaskProperties } from "@/features/boards/task-properties";
@@ -247,6 +251,79 @@ describe("Mobile Board matches the web workflow", () => {
     expect(screen.queryByLabelText("Open Product delivery")).toBeNull();
   });
 
+  test("All boards bounds multi-megabyte descriptions before native text layout", async () => {
+    const description = "Large board description ".repeat(160_000);
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.method === "GET" && op.path.endsWith("sbu-boards/")
+        ? [{ ...board, description }]
+        : base(op, options),
+    );
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByText("All boards (1)"));
+    const preview = boardDescriptionPreview(description);
+    expect(preview.length).toBeLessThanOrEqual(
+      BOARD_DESCRIPTION_PREVIEW_LENGTH + 3,
+    );
+    expect(await screen.findByText(preview)).toBeTruthy();
+    expect(screen.queryByText(description)).toBeNull();
+    await fireEvent.press(screen.getByText("Overview"));
+    await fireEvent.press(screen.getByText("All boards (1)"));
+    await fireEvent.press(
+      await screen.findByLabelText("Open Product delivery"),
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/boards/[boardId]",
+      params: { boardId: "4", unitId: "1" },
+    });
+  });
+
+  test("settings preserve a large description when changing other fields and replace it only explicitly", async () => {
+    const description = " Original long description ".repeat(140_000);
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) =>
+      op.method === "PATCH" ? board : base(op, options),
+    );
+    const screen = await render(
+      <BoardForm
+        unitId={1}
+        board={{ ...board, description }}
+        onClose={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.queryByLabelText("Board description")).toBeNull();
+    expect(screen.getByText(boardDescriptionPreview(description))).toBeTruthy();
+    await fireEvent.changeText(
+      screen.getByLabelText("Board name"),
+      "Renamed board",
+    );
+    await fireEvent.press(screen.getByText("Save board"));
+    await waitFor(() =>
+      expect(request.mock.calls.some(([op]) => op.method === "PATCH")).toBe(
+        true,
+      ),
+    );
+    expect(
+      request.mock.calls.find(([op]) => op.method === "PATCH")![1]?.body,
+    ).toMatchObject({ name: "Renamed board", description });
+    await fireEvent.press(screen.getByText("Replace description"));
+    expect(screen.getByLabelText("Board description").props.value).toBe("");
+    await fireEvent.changeText(
+      screen.getByLabelText("Board description"),
+      "Replacement description",
+    );
+    await fireEvent.press(screen.getByText("Save board"));
+    await waitFor(() =>
+      expect(
+        request.mock.calls.filter(([op]) => op.method === "PATCH"),
+      ).toHaveLength(2),
+    );
+    expect(
+      request.mock.calls.filter(([op]) => op.method === "PATCH")[1][1]?.body,
+    ).toMatchObject({ description: "Replacement description" });
+  });
+
   test("Me uses board membership IDs and viewers cannot mutate tasks or columns", async () => {
     request.mockImplementation(async (op, options) => {
       if (op.path.includes("memberships/permission"))
@@ -444,6 +521,29 @@ describe("Mobile Board matches the web workflow", () => {
       { wrapper: Wrapper },
     );
     expect(form.getByLabelText("Remove To do")).toBeDisabled();
+  });
+
+  test("overview uses the due_in_days ordering accepted by the web API", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (
+        op.path.includes("overview/tasks") &&
+        options?.query?.ordering !== "due_in_days"
+      )
+        throw new ApiError("http", 400, {
+          detail: "Use one of: due_in_days, -due_in_days.",
+        });
+      return base(op, options);
+    });
+    const { result } = await renderHook(
+      () => {
+        const query = useBoardOverviewTasks(1, "all_open", {}, true);
+        return { isSuccess: query.isSuccess, error: query.error };
+      },
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.error).toBeNull();
   });
 
   test("overview follows cursor parameters on the original endpoint and isolates workspace changes", async () => {

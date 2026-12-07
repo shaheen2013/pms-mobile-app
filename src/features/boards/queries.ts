@@ -94,7 +94,7 @@ export function useBoardOverviewTasks(
           query: {
             ...filters,
             tab,
-            ordering: "due_date",
+            ordering: "due_in_days",
             page: 1,
             page_size: 20,
             ...pageQuery(pageParam),

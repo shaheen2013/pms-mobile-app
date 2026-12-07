@@ -35,6 +35,10 @@ import {
   DEFAULT_BOARD_COLUMNS,
 } from "./permissions";
 import { useBoardPeople } from "./queries";
+import {
+  BOARD_DESCRIPTION_INLINE_EDIT_LIMIT,
+  boardDescriptionPreview,
+} from "./board-description";
 
 type ColumnDraft = NonNullable<BoardInput["columns"]>[number];
 
@@ -54,6 +58,10 @@ export function BoardForm({
   const people = useBoardPeople(unitId);
   const [name, setName] = useState(board?.name ?? "");
   const [description, setDescription] = useState(board?.description ?? "");
+  const [descriptionEdited, setDescriptionEdited] = useState(false);
+  const keepLongDescription =
+    !descriptionEdited &&
+    description.length > BOARD_DESCRIPTION_INLINE_EDIT_LIMIT;
   const [visibility, setVisibility] = useState<BoardVisibility>(
     board?.visibility ?? "private",
   );
@@ -112,7 +120,8 @@ export function BoardForm({
     setError(undefined);
     const input: BoardInput = {
       name: name.trim(),
-      description: description.trim(),
+      description:
+        board && !descriptionEdited ? board.description : description.trim(),
       visibility,
       members,
       columns: columns.map((column) => ({
@@ -154,14 +163,42 @@ export function BoardForm({
               onChangeText={setName}
               maxLength={255}
             />
-            <Input
-              accessibilityLabel="Board description"
-              placeholder="What is this board for?"
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              className="min-h-20"
-            />
+            {keepLongDescription ? (
+              <View className="gap-2 rounded-xl bg-muted/40 p-3">
+                <Text
+                  numberOfLines={2}
+                  className="text-sm text-muted-foreground"
+                >
+                  {boardDescriptionPreview(description)}
+                </Text>
+                <Text className="text-xs leading-5 text-muted-foreground">
+                  This description is too large to edit on mobile. Saving other
+                  settings will keep the original description.
+                </Text>
+                <Button
+                  variant="outline"
+                  onPress={() => {
+                    setDescription("");
+                    setDescriptionEdited(true);
+                  }}
+                >
+                  <Text>Replace description</Text>
+                </Button>
+              </View>
+            ) : (
+              <Input
+                accessibilityLabel="Board description"
+                placeholder="What is this board for?"
+                value={description}
+                onChangeText={(value) => {
+                  setDescription(value);
+                  setDescriptionEdited(true);
+                }}
+                multiline
+                maxLength={BOARD_DESCRIPTION_INLINE_EDIT_LIMIT}
+                className="min-h-20"
+              />
+            )}
           </View>
           <View className="gap-2">
             <Text className="text-sm font-semibold">Visibility</Text>

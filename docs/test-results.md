@@ -1,5 +1,26 @@
 # Local verification results
 
+## All boards crash fix: 2026-12-07 (Asia/Dhaka)
+
+The Android exit history recorded repeated `LOW_MEMORY` terminations, with earlier runs reaching approximately 1.3-1.9 GB PSS. The All boards reproducer increased native heap rapidly and was stopped above 1.2 GB PSS. Inspection of field types and lengths, without logging description contents or credentials, identified one board description with 3,659,760 characters. Passing that whole string to native Text caused the failure despite `numberOfLines={2}`. Isolating avatars and progress animations did not resolve it; those components remain unchanged.
+
+Board cards now pass a maximum 240-character excerpt plus an ellipsis to native Text. API data remains intact. Search avoids allocating lowercase copies of descriptions when the search is empty or the board name already matches. Settings keep descriptions above 4,000 characters out of TextInput, preserve them exactly when other settings are saved, and offer an explicit replacement action. The mobile description input is limited to 4,000 characters. No backend data was edited during native verification.
+
+The Overview query also used the unsupported `ordering=due_date`. It now uses `due_in_days`, matching the current web client's sortable-field mapping and the endpoint's validation response.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| `npm run verify` | PASS: 34 suites, 14,516 tests | API reference drift, lint, TypeScript, installed Expo dependency compatibility, Android/iOS Jest projects |
+| New regression cases | PASS on Android/iOS Jest | Accepted ordering; bounded multi-megabyte card text and tab navigation; large-description preservation and explicit replacement |
+| Android emulator | PASS | Existing API-backed workspace with 15 boards: three Overview / All boards cycles, scrolling to the end and back on every cycle; no app exit or ordering error |
+| Android memory | PASS for the observed reproduction | Fixed full cards remained around 721-738 MB PSS during the initial 30-second observation; subsequent complete navigation/scroll cycles sampled 761,698 / 787,677 / 812,717 KB PSS, below the prior rapid-growth reproduction |
+| Android/iOS JavaScript export | PASS | `npx expo export --platform android --platform ios --output-dir /tmp/pms-board-crash-fixed-export --no-bytecode --max-workers 2`; JS compilation, not a new native binary |
+| `git diff --check` | PASS | No whitespace errors |
+
+Native checks used read-only navigation in the connected Android emulator. No native create/update/delete operation was performed. Settings persistence checks used injected mock responses. Physical iPhone behavior and long-duration memory profiling were not run. Expo dependency compatibility used the installed SDK map because networking was disabled.
+
+Temporary evidence: `/tmp/pms-board-crash-final-verify.log`, `/tmp/pms-board-crash-export.log`, `/tmp/pms-board-native-regression.log`, `/tmp/pms-board-description-fix-native.log`, `/tmp/pms-board-fixed-native.png`, and `/tmp/pms-board-native-regression-final.png`.
+
 ## Mobile Boards verification: 2026-12-07 (Asia/Dhaka)
 
 Board navigation now replaces the Milestones tab and Home summary. The existing Milestones route remains available. Web frontend source and unrelated feature behavior were left unchanged.

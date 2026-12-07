@@ -47,6 +47,7 @@ import type {
 } from "@/lib/api/types";
 import { useAuthStore } from "@/store/use-auth-store";
 import { BoardForm } from "./board-form";
+import { boardDescriptionPreview } from "./board-description";
 import { BoardAvatars, BoardPriorityBadge, BoardTaskMeta } from "./board-ui";
 import { BOARD_CATEGORIES, boardProgress } from "./permissions";
 import {
@@ -122,6 +123,7 @@ function BoardsWorkspace({
     view === "overview",
   );
   const taskRows = tasks.data?.pages.flatMap((page) => page.results) ?? [];
+  const boardSearch = search.trim().toLowerCase();
   const boardRows = (boards.data ?? [])
     .filter(
       (board) =>
@@ -130,9 +132,9 @@ function BoardsWorkspace({
           (scope === "created"
             ? board.my_role === "owner"
             : board.my_role !== "owner")) &&
-        `${board.name} ${board.description}`
-          .toLowerCase()
-          .includes(search.trim().toLowerCase()),
+        (!boardSearch ||
+          board.name.toLowerCase().includes(boardSearch) ||
+          (board.description ?? "").toLowerCase().includes(boardSearch)),
     )
     .sort(
       (a, b) => (newest ? -1 : 1) * a.created_at.localeCompare(b.created_at),
@@ -678,7 +680,7 @@ function BoardCard({
             numberOfLines={2}
             className="text-xs leading-5 text-muted-foreground"
           >
-            {board.description}
+            {boardDescriptionPreview(board.description)}
           </Text>
         ) : null}
         <View className="flex-row items-center justify-between">
