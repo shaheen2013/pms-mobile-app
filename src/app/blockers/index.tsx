@@ -13,6 +13,7 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -204,6 +205,10 @@ export default function BlockersListScreen() {
                   </View>
                 </CardContent>
               </Card>
+            ) : null}
+
+            {blockersQuery.isLoading && blockers.length === 0 ? (
+              <CardListSkeleton count={3} />
             ) : null}
 
             {blockers.map((item) => {

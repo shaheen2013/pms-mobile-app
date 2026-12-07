@@ -22,6 +22,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import {
+  CardListSkeleton,
+  KanbanBoardSkeleton,
+} from "@/components/ui/app-skeletons";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
@@ -399,6 +403,13 @@ function BoardWorkspace({
             </View>
             <ApiFeedback
               loading={boardQuery.isLoading || tasksQuery.isLoading}
+              skeleton={
+                view === "board" ? (
+                  <KanbanBoardSkeleton />
+                ) : (
+                  <CardListSkeleton count={3} showAvatars />
+                )
+              }
               error={
                 actionError ??
                 boardQuery.error ??
@@ -414,7 +425,7 @@ function BoardWorkspace({
               </Button>
             ) : null}
           </View>
-          {view === "board" ? (
+          {boardQuery.isLoading || tasksQuery.isLoading ? null : view === "board" ? (
             <BoardKanban
               columns={columns}
               tasks={tasks}

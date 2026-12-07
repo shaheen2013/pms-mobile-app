@@ -13,6 +13,7 @@ import {
 import { RefreshControl, ScrollView, View } from "react-native";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DashboardSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -156,17 +157,7 @@ export default function DashboardScreen() {
         ) : null}
 
         {isInitialLoading ? (
-          <View className="gap-3">
-            <View className="flex-row gap-3">
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            </View>
-            <View className="flex-row gap-3">
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            </View>
-            <Card className="h-28 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-          </View>
+          <DashboardSkeleton />
         ) : (
           <View className="gap-3">
             <View className="flex-row gap-3">

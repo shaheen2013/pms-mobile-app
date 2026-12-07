@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   ArrowDownWideNarrow,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -19,6 +20,10 @@ import {
 import { useEffect, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import {
+  CardListSkeleton,
+  CompactRowSkeleton,
+} from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,6 +36,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
@@ -281,30 +287,33 @@ function BoardsWorkspace({
                     value: stats.data?.open_tasks,
                     tab: "all_open" as const,
                     icon: Layers,
-                    iconBg: "bg-primary/12",
+                    cardTone: "border-pastel-info-border bg-pastel-info/35",
+                    iconBg: "bg-pastel-info",
                     iconColor: "text-primary",
                     valueColor: "text-foreground",
-                    activeRing: "border-primary/45 bg-primary/5",
+                    activeRing: "border-primary/60 bg-pastel-info/60",
                   },
                   {
                     label: "Overdue",
                     value: stats.data?.overdue ?? stats.data?.overdue_tasks,
                     tab: "overdue" as const,
                     icon: AlertCircle,
+                    cardTone: "border-destructive/15 bg-destructive/5",
                     iconBg: "bg-destructive/12",
                     iconColor: "text-destructive",
                     valueColor: "text-destructive",
-                    activeRing: "border-destructive/45 bg-destructive/5",
+                    activeRing: "border-destructive/50 bg-destructive/10",
                   },
                   {
                     label: "Blocked",
                     value: stats.data?.blocked,
                     tab: "blocked" as const,
                     icon: ShieldAlert,
-                    iconBg: "bg-warning/15",
+                    cardTone: "border-warning/25 bg-pastel-warning/55",
+                    iconBg: "bg-pastel-warning",
                     iconColor: "text-warning",
                     valueColor: "text-foreground",
-                    activeRing: "border-warning/50 bg-warning/8",
+                    activeRing: "border-warning/60 bg-pastel-warning/80",
                   },
                 ] as const
               ).map((metric) => {
@@ -314,7 +323,8 @@ function BoardsWorkspace({
                     key={metric.label}
                     variant="ghost"
                     className={cn(
-                      "h-auto flex-1 flex-col items-stretch gap-2 rounded-2xl border border-border/70 bg-card p-3 shadow-xs",
+                      "h-auto flex-1 flex-col items-stretch gap-2 rounded-2xl border p-3 shadow-xs",
+                      metric.cardTone,
                       selected && metric.activeRing,
                     )}
                     onPress={() => {
@@ -325,13 +335,13 @@ function BoardsWorkspace({
                     <View className="flex-row items-center justify-between">
                       <View
                         className={cn(
-                          "size-7 items-center justify-center rounded-xl",
+                          "size-8 items-center justify-center rounded-xl",
                           metric.iconBg,
                         )}
                       >
                         <Icon
                           as={metric.icon}
-                          size={14}
+                          size={15}
                           className={metric.iconColor}
                         />
                       </View>
@@ -340,14 +350,18 @@ function BoardsWorkspace({
                       ) : null}
                     </View>
                     <View className="gap-0.5">
-                      <Text
-                        className={cn(
-                          "text-xl font-bold tracking-tight",
-                          metric.valueColor,
-                        )}
-                      >
-                        {metric.value ?? (stats.isLoading ? "..." : "-")}
-                      </Text>
+                      {metric.value == null && stats.isLoading ? (
+                        <Skeleton className="my-0.5 h-6 w-12 rounded-md" />
+                      ) : (
+                        <Text
+                          className={cn(
+                            "text-xl font-bold tracking-tight",
+                            metric.valueColor,
+                          )}
+                        >
+                          {metric.value ?? "-"}
+                        </Text>
+                      )}
                       <Text
                         numberOfLines={1}
                         className="text-caption font-medium text-muted-foreground"
@@ -368,12 +382,40 @@ function BoardsWorkspace({
                 setSearch("");
               }}
             >
-              <TabsList className="h-11 w-full rounded-xl">
-                <TabsTrigger value="overview" className="flex-1 rounded-lg">
-                  <Text>Overview</Text>
+              <TabsList className="h-12 w-full rounded-full border border-border/70 bg-secondary p-1">
+                <TabsTrigger
+                  value="overview"
+                  className={cn(
+                    "flex-1 rounded-full",
+                    overview && "bg-brand-navy dark:bg-brand-navy",
+                  )}
+                >
+                  <Text
+                    className={
+                      overview
+                        ? "font-semibold text-primary-foreground"
+                        : "font-medium text-foreground"
+                    }
+                  >
+                    Overview
+                  </Text>
                 </TabsTrigger>
-                <TabsTrigger value="all" className="flex-1 rounded-lg">
-                  <Text>All boards ({boards.data?.length ?? 0})</Text>
+                <TabsTrigger
+                  value="all"
+                  className={cn(
+                    "flex-1 rounded-full",
+                    !overview && "bg-brand-navy dark:bg-brand-navy",
+                  )}
+                >
+                  <Text
+                    className={
+                      !overview
+                        ? "font-semibold text-primary-foreground"
+                        : "font-medium text-foreground"
+                    }
+                  >
+                    All boards ({boards.data?.length ?? 0})
+                  </Text>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -553,6 +595,7 @@ function BoardsWorkspace({
                     <ApiFeedback
                       error={summary.error}
                       loading={summary.isLoading}
+                      skeleton={<CompactRowSkeleton count={2} />}
                     />
                     {summary.data?.length ? (
                       <ScrollView
@@ -646,6 +689,13 @@ function BoardsWorkspace({
 
             <ApiFeedback
               loading={loading}
+              skeleton={
+                <CardListSkeleton
+                  count={3}
+                  showProgress={!overview}
+                  showAvatars
+                />
+              }
               error={
                 error ?? stats.error ?? favorite.error ?? permissions.error
               }
@@ -944,24 +994,38 @@ function BoardCard({
 }) {
   const progress = boardProgress(board.columns ?? []);
   return (
-    <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
-      <View className="h-1 bg-primary/70" />
-      <View className="flex-row items-center gap-2 px-4 pt-3">
-        <View className="size-10 items-center justify-center rounded-xl bg-primary/10">
+    <Card className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-sm shadow-black/5">
+      <View className="flex-row items-center gap-3 px-4 pt-3.5">
+        <View className="size-11 items-center justify-center rounded-xl bg-pastel-info">
           <Icon as={Kanban} size={20} className="text-primary" />
         </View>
         <Button
           variant="ghost"
-          className="h-auto flex-1 items-start px-1 py-2"
+          className="h-auto flex-1 flex-col items-start gap-0.5 px-0 py-1"
           onPress={onOpen}
         >
-          <Text className="flex-1 text-base font-semibold" numberOfLines={2}>
+          <Text
+            className="text-subhead font-bold text-foreground"
+            numberOfLines={1}
+          >
             {board.name}
           </Text>
+          {board.description ? (
+            <Text
+              numberOfLines={1}
+              className="text-xs text-muted-foreground"
+            >
+              {boardDescriptionPreview(board.description)}
+            </Text>
+          ) : null}
         </Button>
         <Button
           variant="ghost"
           size="icon"
+          className={cn(
+            "size-9 rounded-full",
+            board.is_favorite ? "bg-pastel-info" : "bg-muted/60",
+          )}
           accessibilityLabel={
             board.is_favorite ? `Unstar ${board.name}` : `Star ${board.name}`
           }
@@ -970,37 +1034,36 @@ function BoardCard({
         >
           <Icon
             as={Star}
-            size={18}
+            size={17}
             className={
-              board.is_favorite ? "text-warning" : "text-muted-foreground"
+              board.is_favorite ? "text-primary" : "text-muted-foreground"
             }
-            fill={board.is_favorite ? "#f59e0b" : "none"}
+            fill={board.is_favorite ? "currentColor" : "none"}
           />
         </Button>
       </View>
       <Button
         variant="ghost"
-        className="h-auto flex-col items-stretch gap-3 px-4 pb-4 pt-2"
+        className="h-auto flex-col items-stretch gap-3 px-4 pb-4 pt-3"
         onPress={onOpen}
         accessibilityLabel={`Open ${board.name}`}
       >
-        {board.description ? (
-          <Text
-            numberOfLines={2}
-            className="text-xs leading-5 text-muted-foreground"
-          >
-            {boardDescriptionPreview(board.description)}
-          </Text>
-        ) : null}
-        <View className="flex-row items-center justify-between">
-          <Text className="text-caption text-muted-foreground">
-            {progress.done} of {progress.total} tasks completed
-          </Text>
-          <Text className="text-xs font-semibold text-primary">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5">
+            <Icon
+              as={CheckCircle2}
+              size={14}
+              className="text-muted-foreground"
+            />
+            <Text className="text-caption text-muted-foreground">
+              {progress.done} of {progress.total} tasks completed
+            </Text>
+          </View>
+          <Text className="text-xs font-bold text-primary">
             {progress.percent}%
           </Text>
         </View>
-        <Progress value={progress.percent} />
+        <Progress value={progress.percent} className="h-2" />
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-1.5">
             <Icon
@@ -1013,10 +1076,12 @@ function BoardCard({
               {board.my_role}
             </Text>
           </View>
-          <BoardAvatars
-            people={(board.members ?? []).map((member) => member.user)}
-          />
-          <Icon as={ChevronRight} size={15} className="text-muted-foreground" />
+          <View className="flex-row items-center gap-2">
+            <BoardAvatars
+              people={(board.members ?? []).map((member) => member.user)}
+            />
+            <Icon as={ChevronRight} size={15} className="text-muted-foreground" />
+          </View>
         </View>
       </Button>
     </Card>

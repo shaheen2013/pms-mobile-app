@@ -12,6 +12,7 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -136,13 +137,7 @@ export default function ProjectsListScreen() {
               </Card>
             ) : null}
 
-            {isLoading && !data ? (
-              <View className="gap-3">
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              </View>
-            ) : null}
+            {isLoading && !data ? <CardListSkeleton count={3} /> : null}
 
             {projects.map((project) => (
               <Card

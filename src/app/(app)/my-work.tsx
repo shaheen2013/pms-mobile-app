@@ -12,6 +12,7 @@ import { RefreshControl, ScrollView, View } from "react-native";
 
 import { PageHeading } from "@/components/layout/page";
 import { LoadMore } from "@/components/ui/api-feedback";
+import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -164,11 +165,7 @@ export default function MyWorkScreen() {
         ) : null}
 
         {query.isLoading && allTasks.length === 0 ? (
-          <View className="gap-3">
-            <Card className="h-24 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            <Card className="h-24 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            <Card className="h-24 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-          </View>
+          <CardListSkeleton count={3} />
         ) : null}
 
         <View className="gap-3">

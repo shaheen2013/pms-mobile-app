@@ -180,7 +180,7 @@ describe("useInfiniteScroll and LoadMore", () => {
         fetchNextPage={fetchNextPage}
       />,
     );
-    expect(screen.getByText("Loading more...")).toBeTruthy();
+    expect(screen.getByLabelText("Loading more items")).toBeTruthy();
 
     await screen.rerender(
       <LoadMore
@@ -190,6 +190,6 @@ describe("useInfiniteScroll and LoadMore", () => {
       />,
     );
     expect(screen.queryByText("Load more")).toBeNull();
-    expect(screen.queryByText("Loading more...")).toBeNull();
+    expect(screen.queryByLabelText("Loading more items")).toBeNull();
   });
 });

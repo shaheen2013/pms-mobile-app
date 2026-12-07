@@ -68,7 +68,7 @@ export function AppTabBar({
                 <View
                   className={cn(
                     "h-8 w-14 items-center justify-center rounded-full",
-                    focused && "bg-primary/12",
+                    focused && "bg-pastel-info",
                   )}
                 >
                   <Icon

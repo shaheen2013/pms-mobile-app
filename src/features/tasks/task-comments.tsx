@@ -324,6 +324,7 @@ export function TaskComments({
       <ApiFeedback
         error={query.error ?? error ?? remove.error}
         loading={query.isLoading}
+        skeletonVariant="comments"
         onRetry={() => void query.refetch()}
       />
       {canAdd ? (

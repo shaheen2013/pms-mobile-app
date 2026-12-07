@@ -223,6 +223,7 @@ function BoardTaskContent({
                 favorite.error
               }
               loading={query.isLoading}
+              skeletonVariant="detail"
               onRetry={refresh}
             />
             {task ? (
@@ -492,6 +493,7 @@ function BoardTaskContent({
                   <View className="gap-3">
                     <ApiFeedback
                       loading={activity.isLoading}
+                      skeletonVariant="compact"
                       error={activity.error}
                     />
                     {activity.data?.pages

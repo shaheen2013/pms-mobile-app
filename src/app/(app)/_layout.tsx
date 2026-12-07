@@ -11,7 +11,8 @@ export default function AppLayout() {
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
         <AppHeader />
-        <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+        <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
+          <View className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-border" />
           <Tabs
             screenOptions={{ headerShown: false, tabBarHideOnKeyboard: true }}
             tabBar={(props) => <AppTabBar {...props} />}

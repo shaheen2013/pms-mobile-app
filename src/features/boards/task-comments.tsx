@@ -362,6 +362,7 @@ export function BoardTaskComments({
       <ApiFeedback
         error={error ?? query.error ?? remove.error ?? react.error}
         loading={query.isLoading}
+        skeletonVariant="comments"
         onRetry={() => void query.refetch()}
       />
       {canEdit ? (

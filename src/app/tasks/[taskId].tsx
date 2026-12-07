@@ -64,6 +64,7 @@ import {
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { TaskDetailSkeleton } from "@/components/ui/app-skeletons";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { TaskTools } from "@/features/tasks/task-tools";
@@ -327,6 +328,8 @@ export default function TaskDetailScreen() {
                 </CardContent>
               </Card>
             ) : null}
+
+            {taskQuery.isLoading && !task ? <TaskDetailSkeleton /> : null}
 
             {task ? (
               <Card className="rounded-2xl border-border/70 py-0 shadow-none">

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { BrandMark } from "@/components/brand/brand-mark";
+import { BrandMark, BrandWaves } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,35 +68,41 @@ export function AppHeader() {
   );
 
   return (
-    <SafeAreaView edges={["top"]} className="bg-brand-navy">
-      <View className="h-16 flex-row items-center gap-2 px-5">
-        <BrandMark size={30} variant="inverse" />
-        <Text className="ml-1 flex-1 text-subhead font-semibold tracking-tight text-white">
+    <SafeAreaView
+      edges={["top"]}
+      className="relative overflow-hidden bg-brand-navy"
+    >
+      <View pointerEvents="none" className="absolute inset-0">
+        <BrandWaves />
+      </View>
+      <View className="h-16 flex-row items-center gap-2.5 px-5">
+        <BrandMark size={34} variant="inverse" className="rounded-xl" />
+        <Text className="ml-0.5 flex-1 text-subhead font-semibold tracking-tight text-white">
           Mediusware PMS
         </Text>
         <Button
           variant="navyGhost"
           size="icon"
-          className="size-10 border-transparent bg-transparent active:border-white/20 active:bg-white/15 sm:size-10"
+          className="size-10 rounded-2xl sm:size-10"
           accessibilityLabel="Search workspace"
           onPress={() => setSearchOpen(true)}
         >
-          <Icon as={Search} size={21} className="text-white" />
+          <Icon as={Search} size={20} className="text-white" />
         </Button>
         <Button
           variant="navyGhost"
           size="icon"
-          className="relative size-10 border-transparent bg-transparent active:border-white/20 active:bg-white/15 sm:size-10"
+          className="relative size-10 rounded-2xl sm:size-10"
           accessibilityLabel={
             unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
           }
           onPress={() => router.push("/notifications")}
         >
-          <Icon as={Bell} size={21} className="text-white" />
+          <Icon as={Bell} size={20} className="text-white" />
           {unread > 0 && (
             <View
               pointerEvents="none"
-              className="absolute right-3 top-2 size-2 rounded-full border border-brand-navy bg-orange-500"
+              className="absolute right-2.5 top-2 size-2 rounded-full border border-brand-navy bg-warning"
             />
           )}
         </Button>
