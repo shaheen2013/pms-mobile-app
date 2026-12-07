@@ -26,6 +26,11 @@ import {
   doneRuleProblem,
 } from "@/features/boards/permissions";
 import { useBoardFavorite } from "@/features/boards/queries";
+import {
+  ScrollLoadMoreProvider,
+  useInfiniteScroll,
+  useScrollLoadMoreContainer,
+} from "@/hooks/use-infinite-scroll";
 import { BoardSubtasks } from "@/features/boards/subtasks";
 import { BoardTaskComments } from "@/features/boards/task-comments";
 import { BoardTaskProperties } from "@/features/boards/task-properties";
@@ -82,6 +87,10 @@ function BoardTaskContent({
   const [title, setTitle] = useState<string>();
   const [description, setDescription] = useState<string>();
   const [error, setError] = useState<unknown>();
+  const scrollContainer = useScrollLoadMoreContainer();
+  const activityInfinite = useInfiniteScroll(activity, {
+    enabled: tab === "activity",
+  });
   const task = query.data;
   const canEdit = canEditBoardTasks(board.data?.my_role);
   const canManage = canManageBoard(board.data?.my_role);
@@ -164,17 +173,23 @@ function BoardTaskContent({
           ) : null}
         </SafeAreaView>
         <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
-          <ScrollView
-            className="flex-1"
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-4 px-5 pb-10 pt-5"
-            refreshControl={
-              <RefreshControl
-                refreshing={query.isRefetching}
-                onRefresh={refresh}
-              />
-            }
-          >
+          <ScrollLoadMoreProvider register={scrollContainer.register}>
+            <ScrollView
+              className="flex-1"
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-4 px-5 pb-10 pt-5"
+              scrollEventThrottle={32}
+              onScroll={(event) => {
+                scrollContainer.handleScroll(event);
+                activityInfinite.handleScroll(event);
+              }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={query.isRefetching}
+                  onRefresh={refresh}
+                />
+              }
+            >
             <ApiFeedback
               error={
                 error ??
@@ -394,6 +409,7 @@ function BoardTaskContent({
               </>
             ) : null}
           </ScrollView>
+          </ScrollLoadMoreProvider>
         </View>
       </View>
     </View>

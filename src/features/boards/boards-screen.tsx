@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   useBoards,
   useBoardsOverviewStats,
@@ -132,6 +133,7 @@ function BoardsWorkspace({
       (a, b) => (newest ? -1 : 1) * a.created_at.localeCompare(b.created_at),
     );
   const overview = view === "overview";
+  const tasksInfinite = useInfiniteScroll(tasks, { enabled: overview });
   const activeFilterCount = overview
     ? [
         boardFilter !== undefined,
@@ -438,6 +440,7 @@ function BoardsWorkspace({
           ) : undefined
         }
         ListFooterComponent={overview ? <LoadMore {...tasks} /> : undefined}
+        {...tasksInfinite.flatListProps}
       />
       <FilterSheet
         open={filtersOpen}

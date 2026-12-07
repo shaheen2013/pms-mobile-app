@@ -25,6 +25,7 @@ import {
 import type { TaskScope } from "@/lib/api/tasks";
 import type { SprintTaskComment } from "@/lib/api/types";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
+import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
 
 export function TaskComments({
   scope,
@@ -38,6 +39,7 @@ export function TaskComments({
   canDelete: boolean;
 }) {
   const query = useTaskComments(scope);
+  useAttachInfiniteScroll(query);
   const people = useTaskMentionableUsers(scope);
   const add = useAddTaskComment(scope);
   const remove = useDeleteTaskComment(scope);

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
 import { PageHeading } from "@/components/layout/page";
+import { LoadMore } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +19,7 @@ import { Icon } from "@/components/ui/icon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { CreateTaskDialog } from "@/features/dashboard/components/create-task-dialog";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask, TaskPriority } from "@/lib/api/types";
@@ -67,6 +69,7 @@ export default function MyWorkScreen() {
   );
 
   const query = useMyTasks();
+  const tasksScroll = useInfiniteScroll(query);
   const allTasks = query.data?.pages.flatMap((p) => p.results) ?? [];
 
   const filtered = allTasks.filter((task) => {
@@ -90,6 +93,7 @@ export default function MyWorkScreen() {
             onRefresh={() => void query.refetch()}
           />
         }
+        {...tasksScroll.scrollViewProps}
       >
         <PageHeading
           title="My Work"
@@ -267,19 +271,7 @@ export default function MyWorkScreen() {
             );
           })}
 
-          {query.hasNextPage ? (
-            <Button
-              variant="outline"
-              disabled={query.isFetchingNextPage}
-              onPress={() => void query.fetchNextPage()}
-            >
-              <Text>
-                {query.isFetchingNextPage
-                  ? "Loading more..."
-                  : "Load more tasks"}
-              </Text>
-            </Button>
-          ) : null}
+          <LoadMore {...query} label="Load more tasks" />
 
           {!query.isLoading && !query.isError && filtered.length === 0 ? (
             <Card className="items-center gap-3 rounded-2xl px-6 py-12 shadow-none">

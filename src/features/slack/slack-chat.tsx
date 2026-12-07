@@ -21,6 +21,7 @@ import { slackApi } from "@/lib/api/slack";
 import type { SlackMessage } from "@/lib/api/types/slack";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
 import { shareDownloadedFile } from "@/lib/files";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { watchSlackConversation } from "@/lib/ws/slack-live";
 import { newDraftId } from "@/store/use-chat-store";
 
@@ -36,6 +37,7 @@ export function SlackChat({
   openThread: (id: number) => void;
 }) {
   const query = useSlackMessages(conversationId, threadOf);
+  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
   const send = useSlackSend();
   const action = useSlackAction();
   const [body, setBody] = useState("");
@@ -95,6 +97,7 @@ export function SlackChat({
         data={rows}
         keyExtractor={(m) => String(m.id)}
         contentContainerClassName="gap-3 p-4"
+        {...historyInfinite.flatListProps}
         ListHeaderComponent={
           <View className="gap-2">
             <LoadMore {...query} />

@@ -18,6 +18,7 @@ import {
   ScrollView,
   SectionList,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
@@ -45,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   BoardKanban,
   BoardTaskCardView,
@@ -134,7 +136,9 @@ function BoardWorkspace({
     baselineUpdatedAt: number;
   } | null>(null);
   const [width, setWidth] = useState(360);
+  const { height } = useWindowDimensions();
   const activity = useBoardActivity(unitId, boardId, activityOpen);
+  const activityScroll = useInfiniteScroll(activity, { enabled: activityOpen });
   const board = boardQuery.data;
   const columns = [...(columnsQuery.data ?? board?.columns ?? [])].sort(
     (a, b) => a.position - b.position,
@@ -648,7 +652,12 @@ function BoardWorkspace({
           <DialogHeader>
             <DialogTitle>Board activity</DialogTitle>
           </DialogHeader>
-          <ScrollView contentContainerClassName="gap-3">
+          <ScrollView
+            style={{ maxHeight: Math.max(260, height * 0.65) }}
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-3"
+            {...activityScroll.scrollViewProps}
+          >
             <ApiFeedback error={activity.error} loading={activity.isLoading} />
             {activity.data?.pages
               .flatMap((page) => page.results)
@@ -677,7 +686,12 @@ function BoardWorkspace({
           <DialogHeader>
             <DialogTitle>Members & access</DialogTitle>
           </DialogHeader>
-          <ScrollView contentContainerClassName="gap-3">
+          <ScrollView
+            style={{ maxHeight: Math.max(260, height * 0.65) }}
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-3"
+            {...activityScroll.scrollViewProps}
+          >
             <Text className="text-xs text-muted-foreground">
               {board?.visibility === "sbu"
                 ? "Public within SBU"

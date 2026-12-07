@@ -84,10 +84,12 @@ function SelectContent({
   position = "popper",
   portalHost,
   style,
+  onEndReached,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content> & {
   className?: string;
   portalHost?: string;
+  onEndReached?: () => void;
 }) {
   const { triggerPosition } = SelectPrimitive.useRootContext();
   return (
@@ -155,6 +157,26 @@ function SelectContent({
                       className="max-h-60 w-full"
                       keyboardShouldPersistTaps="handled"
                       nestedScrollEnabled
+                      scrollEventThrottle={32}
+                      onScroll={
+                        onEndReached
+                          ? (event) => {
+                              const {
+                                layoutMeasurement,
+                                contentOffset,
+                                contentSize,
+                              } = event.nativeEvent;
+                              if (
+                                layoutMeasurement.height > 0 &&
+                                contentSize.height -
+                                  (contentOffset.y + layoutMeasurement.height) <=
+                                  80
+                              ) {
+                                onEndReached();
+                              }
+                            }
+                          : undefined
+                      }
                     >
                       {children}
                     </ScrollView>

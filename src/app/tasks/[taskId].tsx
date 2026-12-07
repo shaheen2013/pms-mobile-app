@@ -68,6 +68,11 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { TaskTools } from "@/features/tasks/task-tools";
 import { TaskComments } from "@/features/tasks/task-comments";
+import {
+  ScrollLoadMoreProvider,
+  useInfiniteScroll,
+  useScrollLoadMoreContainer,
+} from "@/hooks/use-infinite-scroll";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
@@ -106,6 +111,10 @@ export default function TaskDetailScreen() {
   const checklistQuery = useTaskChecklist(scope);
   const timeQuery = useTaskTimeEntries(scope);
   const activityQuery = useTaskActivity(scope);
+  const scrollContainer = useScrollLoadMoreContainer();
+  const activityInfinite = useInfiniteScroll(activityQuery, {
+    enabled: tab === "time",
+  });
 
   const updateStatus = useUpdateTaskStatus(scope);
   const updateTask = useUpdateTask(scope);
@@ -266,9 +275,15 @@ export default function TaskDetailScreen() {
         </SafeAreaView>
 
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+          <ScrollLoadMoreProvider register={scrollContainer.register}>
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-12 pt-5"
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              scrollContainer.handleScroll(event);
+              activityInfinite.handleScroll(event);
+            }}
             refreshControl={
               <RefreshControl
                 refreshing={taskQuery.isRefetching}
@@ -771,7 +786,6 @@ export default function TaskDetailScreen() {
                 <Text className="pt-2 text-xs font-semibold text-muted-foreground">
                   Activity Log ({activities.length})
                 </Text>
-                <LoadMore {...activityQuery} />
                 {activities.map((act) => (
                   <Card key={act.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-1 p-3">
@@ -791,9 +805,11 @@ export default function TaskDetailScreen() {
                     </CardContent>
                   </Card>
                 ))}
+                <LoadMore {...activityQuery} />
               </View>
             ) : null}
           </ScrollView>
+          </ScrollLoadMoreProvider>
         </KeyboardAvoidingView>
       </View>
 

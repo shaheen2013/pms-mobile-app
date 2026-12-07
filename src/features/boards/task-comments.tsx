@@ -28,7 +28,8 @@ import {
   type SprintTaskComment,
 } from "@/lib/api/types";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
-import { useBoardCommentAction, useBoardMentionableUsers } from "./queries";
+import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { useBoardMentionableUsers, useBoardCommentAction } from "./queries";
 
 export function BoardTaskComments({
   unitId,
@@ -46,6 +47,7 @@ export function BoardTaskComments({
   canManage: boolean;
 }) {
   const query = useBoardTaskComments(unitId, boardId, columnId, taskId);
+  useAttachInfiniteScroll(query);
   const people = useBoardMentionableUsers(unitId, boardId, columnId, taskId);
   const me = useCurrentEmployee();
   const add = useCreateBoardTaskComment(unitId, boardId, columnId, taskId);

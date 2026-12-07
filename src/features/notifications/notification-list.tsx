@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   useNotifications,
   useReadNotifications,
@@ -18,6 +19,7 @@ export function NotificationList() {
   const [filter, setFilter] = useState("all");
   const query = useNotifications(filter === "unread");
   const read = useReadNotifications();
+  const infinite = useInfiniteScroll(query);
   const rows =
     query.data?.pages
       .flatMap((page) => page.results)
@@ -115,11 +117,7 @@ export function NotificationList() {
         ) : undefined
       }
       ListFooterComponent={<LoadMore {...query} />}
-      onEndReached={() => {
-        if (query.hasNextPage && !query.isFetchingNextPage)
-          void query.fetchNextPage();
-      }}
-      onEndReachedThreshold={0.3}
+      {...infinite.flatListProps}
     />
   );
 }

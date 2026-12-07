@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
-import { ApiFeedback } from "@/components/ui/api-feedback";
+import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { useRunBlockerAction } from "@/lib/api/hooks/use-boards-blockers";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import { requestAll } from "@/lib/api/pages";
@@ -39,6 +40,7 @@ export function BlockerActions({
   const [mode, setMode] = useState<
     "owner" | "escalate" | "decision" | "link" | null
   >(null);
+  const tasksInfinite = useInfiniteScroll(tasks, { enabled: mode === "link" });
   const [owner, setOwner] = useState<number>();
   const [note, setNote] = useState("");
   const [due, setDue] = useState("");
@@ -215,7 +217,7 @@ export function BlockerActions({
             <SelectTrigger>
               <SelectValue placeholder="Choose an assigned task" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent onEndReached={tasksInfinite.loadMore}>
               {tasks.data?.pages
                 .flatMap((p) => p.results)
                 .filter((t) => t.unit_id === unitId)
@@ -224,14 +226,7 @@ export function BlockerActions({
                 ))}
             </SelectContent>
           </Select>
-          {tasks.hasNextPage ? (
-            <Button
-              variant="outline"
-              onPress={() => void tasks.fetchNextPage()}
-            >
-              <Text>More tasks</Text>
-            </Button>
-          ) : null}
+          <LoadMore {...tasks} label="More tasks" />
           <ApiFeedback error={tasks.error} />
         </>
       ) : null}

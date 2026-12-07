@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Button } from "./button";
 import { Text } from "./text";
 import { getApiErrorMessage } from "@/lib/api/config";
@@ -42,20 +42,36 @@ export function LoadMore({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  label = "Load more",
 }: {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => unknown;
+  label?: string;
 }) {
-  return hasNextPage ? (
+  if (!hasNextPage && !isFetchingNextPage) return null;
+
+  if (isFetchingNextPage) {
+    return (
+      <View className="flex-row items-center justify-center gap-2 py-3">
+        <ActivityIndicator size="small" />
+        <Text className="text-xs font-medium text-muted-foreground">
+          Loading more...
+        </Text>
+      </View>
+    );
+  }
+
+  return (
     <Button
       variant="outline"
-      disabled={isFetchingNextPage}
+      size="sm"
+      className="self-center rounded-full px-5"
       onPress={() => {
         void fetchNextPage();
       }}
     >
-      <Text>{isFetchingNextPage ? "Loading..." : "Load more"}</Text>
+      <Text className="text-xs">{label}</Text>
     </Button>
-  ) : null;
+  );
 }
