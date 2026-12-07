@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
 import type { PropsWithChildren } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { router } from "expo-router";
 import BoardScreen from "@/app/boards/[boardId]";
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
@@ -32,6 +33,11 @@ import { BoardForm } from "@/features/boards/board-form";
 import { BoardsScreen } from "@/features/boards/boards-screen";
 import { BoardTaskProperties } from "@/features/boards/task-properties";
 import { BoardTaskForm } from "@/features/boards/task-form";
+import {
+  applyOptimisticMove,
+  computeBackendPosition,
+  computeDropTarget,
+} from "@/features/boards/kanban-dnd";
 import {
   boardProgress,
   DEFAULT_BOARD_COLUMNS,
@@ -115,10 +121,12 @@ function task(id: number, title: string, assignee: number): BoardTask {
 }
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <QueryClientProvider client={client}>
-      {children}
-      <PortalHost />
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={client}>
+        {children}
+        <PortalHost />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
 beforeEach(() => {
@@ -745,5 +753,83 @@ describe("Mobile Board matches the web workflow", () => {
     await fireEvent.press(screen.getByLabelText("Clear search"));
     expect(await screen.findByLabelText("Assign Alan Turing")).toBeTruthy();
     await fireEvent.press(screen.getByText("Done"));
+  });
+
+  test("kanban DnD helpers compute drop targets, backend positions, and optimistic moves", () => {
+    const t1 = { ...task(1, "First", 55), column: 1, position: 0 };
+    const t2 = { ...task(2, "Second", 55), column: 1, position: 1 };
+    const t3 = { ...task(3, "Third", 55), column: 2, position: 0 };
+    const all = [t1, t2, t3];
+
+    expect(computeBackendPosition(all, 1, 2, [t3], 1)).toBe(1);
+    expect(computeBackendPosition(all, 1, 2, [t3], 0)).toBe(0);
+
+    const moved = applyOptimisticMove(all, 1, 2, 1);
+    expect(moved.find((t) => t.id === 1)).toMatchObject({
+      column: 2,
+      position: 1,
+    });
+    expect(moved.find((t) => t.id === 3)).toMatchObject({
+      column: 2,
+      position: 0,
+    });
+
+    const barDrop = computeDropTarget({
+      localX: 150,
+      localY: 20,
+      draggedTaskId: 1,
+      columns,
+      visibleByColumn: { 1: [t1, t2], 2: [t3], 3: [], 4: [] },
+      columnWidth: 280,
+      columnGap: 12,
+      horizontalPadding: 16,
+      horizontalScrollX: 0,
+      columnsAreaY: 60,
+      listTopByColumn: { 1: 48, 2: 48 },
+      colScrollY: {},
+      cardLayouts: {},
+      barRect: { y: 0, height: 48 },
+      barScrollX: 0,
+      barPillLayouts: {
+        1: { x: 16, width: 80 },
+        2: { x: 104, width: 110 },
+      },
+    });
+    expect(barDrop).toEqual({ columnId: 2, slotIndex: 1, viaBar: true });
+
+    const slotDrop = computeDropTarget({
+      localX: 120,
+      localY: 220,
+      draggedTaskId: 1,
+      columns,
+      visibleByColumn: { 1: [t1, t2], 2: [t3], 3: [], 4: [] },
+      columnWidth: 280,
+      columnGap: 12,
+      horizontalPadding: 16,
+      horizontalScrollX: 0,
+      columnsAreaY: 60,
+      listTopByColumn: { 1: 48 },
+      colScrollY: { 1: 0 },
+      cardLayouts: {
+        2: { columnId: 1, y: 12, height: 90 },
+      },
+      barRect: { y: 0, height: 48 },
+      barScrollX: 0,
+      barPillLayouts: {},
+    });
+    expect(slotDrop).toEqual({ columnId: 1, slotIndex: 1, viaBar: false });
+  });
+
+  test("kanban board renders column quick-jump bar and drag handles only for editors", async () => {
+    const screen = await render(<BoardScreen />, { wrapper: Wrapper });
+    expect(await screen.findByLabelText("Jump to To do")).toBeTruthy();
+    expect(screen.getByLabelText("Jump to In progress")).toBeTruthy();
+    expect(screen.getByLabelText("Drag My assigned task")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("List"));
+    expect(
+      await screen.findByLabelText("Open task My assigned task"),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Drag My assigned task")).toBeNull();
   });
 });

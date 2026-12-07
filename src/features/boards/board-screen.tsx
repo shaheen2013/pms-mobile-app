@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUp,
   History,
-  Ellipsis,
   Kanban,
   List,
   Plus,
@@ -13,9 +12,8 @@ import {
   Star,
   Users,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  FlatList,
   RefreshControl,
   ScrollView,
   SectionList,
@@ -24,7 +22,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
   Dialog,
@@ -48,12 +45,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { BoardSettings } from "@/features/boards/board-settings";
 import {
-  BoardAvatars,
-  BoardPriorityBadge,
-  BoardTaskMeta,
-} from "@/features/boards/board-ui";
+  BoardKanban,
+  BoardTaskCardView,
+} from "@/features/boards/board-kanban";
+import { BoardSettings } from "@/features/boards/board-settings";
+import { BoardAvatars } from "@/features/boards/board-ui";
+import { applyOptimisticMove } from "@/features/boards/kanban-dnd";
 import {
   canEditBoardTasks,
   canManageBoard,
@@ -129,15 +127,34 @@ function BoardWorkspace({
   );
   const [actionError, setActionError] = useState<unknown>();
   const [taskActionsId, setTaskActionsId] = useState<number>();
+  const [optimisticMove, setOptimisticMove] = useState<{
+    taskId: number;
+    columnId: number;
+    position: number;
+    baselineUpdatedAt: number;
+  } | null>(null);
   const [width, setWidth] = useState(360);
   const activity = useBoardActivity(unitId, boardId, activityOpen);
   const board = boardQuery.data;
   const columns = [...(columnsQuery.data ?? board?.columns ?? [])].sort(
     (a, b) => a.position - b.position,
   );
-  const tasks = [...(tasksQuery.data ?? [])].sort(
+  const rawTasks = [...(tasksQuery.data ?? [])].sort(
     (a, b) => a.position - b.position,
   );
+  const useOptimistic =
+    optimisticMove !== null &&
+    (update.isPending ||
+      tasksQuery.dataUpdatedAt === optimisticMove.baselineUpdatedAt);
+  const tasks = useMemo(() => {
+    if (!useOptimistic || !optimisticMove) return rawTasks;
+    return applyOptimisticMove(
+      rawTasks,
+      optimisticMove.taskId,
+      optimisticMove.columnId,
+      optimisticMove.position,
+    ).sort((a, b) => a.position - b.position);
+  }, [optimisticMove, rawTasks, useOptimistic]);
   const members = board?.members ?? [];
   const canEdit = canEditBoardTasks(board?.my_role);
   const canManage = canManageBoard(board?.my_role);
@@ -169,7 +186,7 @@ function BoardWorkspace({
       columns.find((column) => column.id === task.column)?.category ===
         DONE_COLUMN_CATEGORY,
   ).length;
-  const columnWidth = Math.min(320, Math.max(250, width - 48));
+  const columnWidth = Math.min(324, Math.max(272, width - 52));
   const activeFilterCount = [
     category !== "all",
     priority !== "all",
@@ -213,67 +230,24 @@ function BoardWorkspace({
       return;
     }
     setActionError(undefined);
+    setOptimisticMove({
+      taskId: task.id,
+      columnId: target,
+      position,
+      baselineUpdatedAt: tasksQuery.dataUpdatedAt,
+    });
     update.mutate(
       {
         columnId: task.column,
         taskId: task.id,
         input: { column: target, position },
       },
-      { onError: setActionError },
-    );
-  }
-  function taskCard(task: BoardTask) {
-    const column = columns.find((column) => column.id === task.column);
-    const overdue = Boolean(
-      task.due_date &&
-      task.due_date < new Date().toLocaleDateString("en-CA") &&
-      column?.category !== DONE_COLUMN_CATEGORY,
-    );
-    return (
-      <Card
-        key={task.id}
-        className="gap-0 rounded-2xl border-border/70 py-0 shadow-none"
-      >
-        <View className="flex-row items-center gap-2 pl-3.5 pr-1 pt-1.5">
-          <Text className="flex-1 text-[10px] font-medium text-muted-foreground">
-            #{task.id}
-          </Text>
-          <BoardPriorityBadge priority={task.priority} />
-          {canEdit ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-10"
-              accessibilityLabel={`Actions for ${task.title}`}
-              onPress={() => {
-                setTaskActionsId(task.id);
-                setActionError(undefined);
-              }}
-            >
-              <Icon as={Ellipsis} size={18} />
-            </Button>
-          ) : null}
-        </View>
-        <Button
-          variant="ghost"
-          className="h-auto flex-col items-stretch gap-3 rounded-2xl p-3.5"
-          onPress={() => openTask(task)}
-          accessibilityLabel={`Open task ${task.title}`}
-        >
-          <Text className="text-sm font-semibold leading-5">{task.title}</Text>
-          <BoardTaskMeta
-            due={task.due_date}
-            overdue={overdue}
-            minutes={task.tracked_time}
-            subtasks={task.subtask_count}
-          />
-          <BoardAvatars
-            people={members
-              .filter((member) => task.assignee_ids.includes(member.id))
-              .map((member) => ({ ...member.user, id: member.id }))}
-          />
-        </Button>
-      </Card>
+      {
+        onError: (err) => {
+          setOptimisticMove(null);
+          setActionError(err);
+        },
+      },
     );
   }
   return (
@@ -437,74 +411,30 @@ function BoardWorkspace({
             ) : null}
           </View>
           {view === "board" ? (
-            <FlatList
-              horizontal
-              data={columns}
-              keyExtractor={(column) => String(column.id)}
-              snapToInterval={columnWidth + 12}
-              decelerationRate="fast"
-              contentContainerClassName="gap-3 px-4 py-4"
-              showsHorizontalScrollIndicator={false}
-              renderItem={({ item: column }) => (
-                <View
-                  style={{ width: columnWidth }}
-                  className="flex-1 rounded-2xl border border-border/50 bg-muted/50"
-                >
-                  <View className="flex-row items-center gap-2 border-b border-border/40 p-3">
-                    <View
-                      className="size-2.5 rounded-full"
-                      style={{ backgroundColor: column.color }}
-                    />
-                    <Text
-                      className="flex-1 text-sm font-semibold"
-                      numberOfLines={1}
-                    >
-                      {column.name}
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">
-                      {
-                        visible.filter((task) => task.column === column.id)
-                          .length
-                      }
-                    </Text>
-                    {canEdit ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-10"
-                        accessibilityLabel={`Add task to ${column.name}`}
-                        onPress={() => setCreateColumn(column.id)}
-                      >
-                        <Icon as={Plus} size={17} />
-                      </Button>
-                    ) : null}
-                  </View>
-                  <FlatList
-                    data={visible.filter((task) => task.column === column.id)}
-                    keyExtractor={(task) => String(task.id)}
-                    contentContainerClassName="gap-3 p-3 pb-6"
-                    renderItem={({ item }) => taskCard(item)}
-                    refreshControl={
-                      <RefreshControl
-                        refreshing={tasksQuery.isRefetching}
-                        onRefresh={refresh}
-                      />
-                    }
-                    ListEmptyComponent={
-                      <Text className="px-2 py-8 text-center text-xs leading-5 text-muted-foreground">
-                        No tasks here
-                        {search ||
-                        category !== "all" ||
-                        priority !== "all" ||
-                        meOnly ||
-                        assignee !== "all"
-                          ? " match your filters."
-                          : ". Add a task to get started."}
-                      </Text>
-                    }
-                  />
-                </View>
+            <BoardKanban
+              columns={columns}
+              tasks={tasks}
+              visibleTasks={visible}
+              members={members}
+              columnWidth={columnWidth}
+              canEdit={canEdit}
+              pending={pending}
+              refreshing={tasksQuery.isRefetching}
+              hasActiveFilters={Boolean(
+                search ||
+                  category !== "all" ||
+                  priority !== "all" ||
+                  meOnly ||
+                  assignee !== "all",
               )}
+              onRefresh={refresh}
+              onOpenTask={openTask}
+              onTaskActions={(item) => {
+                setTaskActionsId(item.id);
+                setActionError(undefined);
+              }}
+              onCreateTask={(columnId) => setCreateColumn(columnId)}
+              onMoveTask={move}
             />
           ) : (
             <SectionList
@@ -521,7 +451,19 @@ function BoardWorkspace({
                   onRefresh={refresh}
                 />
               }
-              renderItem={({ item }) => taskCard(item)}
+              renderItem={({ item, section }) => (
+                <BoardTaskCardView
+                  task={item}
+                  columnCategory={section.category}
+                  members={members}
+                  canEdit={canEdit}
+                  onOpenTask={openTask}
+                  onTaskActions={(entry) => {
+                    setTaskActionsId(entry.id);
+                    setActionError(undefined);
+                  }}
+                />
+              )}
               renderSectionHeader={({ section: column }) => (
                 <View className="flex-row items-center gap-2 py-2">
                   <View
