@@ -8,6 +8,7 @@ import {
   PencilLine,
   Send,
   SmilePlus,
+  Users,
   X,
   ZoomIn,
 } from "lucide-react-native";
@@ -495,6 +496,35 @@ export function buildCommentInput(
   };
 }
 
+export interface CommentMentionOption {
+  id: number;
+  label: string;
+  image?: string | null;
+  email?: string | null;
+}
+
+/**
+ * Detects an active `@query` mention token immediately before `cursorPos`.
+ * Ignores email addresses like `user@example.com` by requiring `@` to be at
+ * the start of the text or preceded by whitespace.
+ */
+export function detectActiveMention(
+  text: string,
+  cursorPos: number,
+): { query: string; start: number; end: number } | null {
+  const safeEnd = Math.max(0, Math.min(cursorPos, text.length));
+  const before = text.slice(0, safeEnd);
+  const match = /(?:^|\s)(@[^\s@]*)$/.exec(before);
+  if (!match) return null;
+  const token = match[1];
+  const start = safeEnd - token.length;
+  return {
+    query: token.slice(1),
+    start,
+    end: safeEnd,
+  };
+}
+
 export function CommentComposerCard({
   title,
   inputLabel,
@@ -523,7 +553,7 @@ export function CommentComposerCard({
   autoFocus?: boolean;
   body: string;
   onChangeBody: (next: string | ((prev: string) => string)) => void;
-  mentionOptions: readonly { id: number; label: string }[];
+  mentionOptions: readonly CommentMentionOption[];
   mentionError?: unknown;
   submitError?: unknown;
   files: readonly UploadFile[];
@@ -536,6 +566,8 @@ export function CommentComposerCard({
   onCancelContext: () => void;
   onSubmit: () => void;
 }) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const headerTitle =
     title ??
     (editing
@@ -550,6 +582,46 @@ export function CommentComposerCard({
     : replying
       ? CornerDownRight
       : MessageSquare;
+
+  const effectiveCursor = cursor === null ? body.length : Math.min(cursor, body.length);
+  const activeMention = detectActiveMention(body, effectiveCursor);
+  const mentionKey = activeMention
+    ? `${activeMention.start}:${activeMention.query}`
+    : null;
+  const showMentionTray = Boolean(activeMention && mentionKey !== dismissedKey);
+  const normalizedQuery = activeMention?.query.trim().toLowerCase() ?? "";
+  const showEveryoneSuggestion =
+    !normalizedQuery || "everyone".includes(normalizedQuery);
+  const filteredMentions = activeMention
+    ? mentionOptions.filter((person) => {
+        if (!normalizedQuery) return true;
+        return (
+          person.label.toLowerCase().includes(normalizedQuery) ||
+          (person.email ?? "").toLowerCase().includes(normalizedQuery)
+        );
+      })
+    : [];
+
+  function insertMentionToken(option: { value: string; label: string }) {
+    const token =
+      option.value === "everyone"
+        ? "@everyone "
+        : `@[${option.label}](membership:${option.value}) `;
+    if (activeMention) {
+      const nextText =
+        body.slice(0, activeMention.start) +
+        token +
+        body.slice(activeMention.end);
+      onChangeBody(nextText);
+      setCursor(activeMention.start + token.length);
+      setDismissedKey(null);
+      return;
+    }
+    onChangeBody(
+      (old) => `${old}${old && !old.endsWith(" ") ? " " : ""}${token}`,
+    );
+    setCursor(null);
+  }
 
   return (
     <Card
@@ -596,11 +668,137 @@ export function CommentComposerCard({
         accessibilityLabel={inputLabel}
         placeholder={placeholder}
         value={body}
-        onChangeText={onChangeBody}
+        onChangeText={(next) => {
+          setDismissedKey(null);
+          if (cursor === null || cursor === body.length) {
+            setCursor(next.length);
+          }
+          onChangeBody(next);
+        }}
+        onSelectionChange={(event) => {
+          setCursor(event.nativeEvent.selection.end);
+        }}
         autoFocus={autoFocus}
         multiline
         className="min-h-20 rounded-xl border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm leading-5"
       />
+
+      {showMentionTray ? (
+        <View className="overflow-hidden rounded-2xl border border-pastel-info-border bg-card shadow-md shadow-black/5">
+          <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/50 px-3 py-2">
+            <View className="flex-row items-center gap-1.5">
+              <Icon as={AtSign} size={13} className="text-primary" />
+              <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
+                Mention someone
+              </Text>
+              <View className="rounded-xl bg-pastel-info px-1.5 py-0.5">
+                <Text className="text-micro font-bold leading-none text-primary">
+                  {filteredMentions.length + (showEveryoneSuggestion ? 1 : 0)}
+                </Text>
+              </View>
+            </View>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 rounded-full"
+              accessibilityLabel="Close mention suggestions"
+              onPress={() => setDismissedKey(mentionKey)}
+            >
+              <Icon as={X} size={13} className="text-muted-foreground" />
+            </Button>
+          </View>
+          <ScrollView
+            className="max-h-52"
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+          >
+            {showEveryoneSuggestion ? (
+              <Button
+                variant="ghost"
+                accessibilityLabel="Mention everyone"
+                className="h-auto w-full flex-row items-center justify-between gap-2.5 rounded-none border-b border-border/40 px-3 py-2.5"
+                onPress={() =>
+                  insertMentionToken({ value: "everyone", label: "everyone" })
+                }
+              >
+                <View className="flex-1 flex-row items-center gap-2.5">
+                  <View className="size-7 items-center justify-center rounded-full bg-pastel-info">
+                    <Icon as={Users} size={14} className="text-primary" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xs font-semibold text-foreground">
+                      @everyone
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-micro text-muted-foreground"
+                    >
+                      Notify everyone on this task
+                    </Text>
+                  </View>
+                </View>
+              </Button>
+            ) : null}
+            {filteredMentions.map((person, index) => {
+              const avatarUri = resolveMediaUrl(person.image);
+              const isLast = index === filteredMentions.length - 1;
+              return (
+                <Button
+                  key={person.id}
+                  variant="ghost"
+                  accessibilityLabel={`Mention ${person.label}`}
+                  className={cn(
+                    "h-auto w-full flex-row items-center justify-between gap-2.5 rounded-none px-3 py-2.5",
+                    !isLast && "border-b border-border/40",
+                  )}
+                  onPress={() =>
+                    insertMentionToken({
+                      value: String(person.id),
+                      label: person.label,
+                    })
+                  }
+                >
+                  <View className="flex-1 flex-row items-center gap-2.5">
+                    <Avatar alt={person.label} className="size-7">
+                      {avatarUri ? (
+                        <AvatarImage source={{ uri: avatarUri }} />
+                      ) : null}
+                      <AvatarFallback className="bg-primary/12">
+                        <Text className="text-micro font-bold text-primary">
+                          {authorInitials(person.label)}
+                        </Text>
+                      </AvatarFallback>
+                    </Avatar>
+                    <View className="flex-1">
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        {person.label}
+                      </Text>
+                      {person.email ? (
+                        <Text
+                          numberOfLines={1}
+                          className="text-micro text-muted-foreground"
+                        >
+                          {person.email}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <Icon as={AtSign} size={13} className="text-muted-foreground" />
+                </Button>
+              );
+            })}
+            {!showEveryoneSuggestion && filteredMentions.length === 0 ? (
+              <Text className="px-3 py-3 text-center text-xs text-muted-foreground">
+                No matching teammates
+              </Text>
+            ) : null}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {files.length > 0 ? (
         <ScrollView
@@ -660,11 +858,7 @@ export function CommentComposerCard({
           <Select
             value={undefined}
             onValueChange={(option) => {
-              if (option)
-                onChangeBody(
-                  (old) =>
-                    `${old}${old && !old.endsWith(" ") ? " " : ""}@${option.value === "everyone" ? "everyone" : `[${option.label}](membership:${option.value})`} `,
-                );
+              if (option) insertMentionToken(option);
             }}
           >
             <SelectTrigger

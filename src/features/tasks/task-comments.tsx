@@ -67,6 +67,8 @@ export function TaskComments({
     people.data?.map((person) => ({
       id: person.id,
       label: person.name,
+      image: person.image,
+      email: person.email,
     })) ?? [];
 
   function closeReply() {

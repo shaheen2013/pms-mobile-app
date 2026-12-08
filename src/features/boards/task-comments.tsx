@@ -76,6 +76,8 @@ export function BoardTaskComments({
     people.data?.map((person) => ({
       id: person.id,
       label: person.full_name ?? person.name ?? "Member",
+      image: person.image,
+      email: person.email,
     })) ?? [];
 
   function closeReply() {

@@ -1154,4 +1154,49 @@ describe("Mobile Board matches the web workflow", () => {
     const editInput = await screen.findByLabelText("Edit board comment");
     expect(editInput.props.value).toBe("Parent note");
   });
+
+  test("typing @ in board comment opens live mention suggestions and inserts token", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.includes("mentionable-users")) {
+        return [
+          { id: 7, full_name: "Ada Lovelace", email: "ada@example.test", image: null },
+          { id: 8, full_name: "Grace Hopper", email: "grace@example.test", image: null },
+        ];
+      }
+      if (op.method === "GET" && op.path.endsWith("/comments/")) {
+        return { results: [], next: null, previous: null };
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(
+      <BoardTaskComments
+        unitId={1}
+        boardId={4}
+        columnId={1}
+        taskId={8}
+        canEdit
+        canManage
+      />,
+      { wrapper: Wrapper },
+    );
+
+    const input = await screen.findByLabelText("Board comment");
+    await fireEvent.changeText(input, "@");
+
+    expect(await screen.findByLabelText("Mention everyone")).toBeTruthy();
+    expect(await screen.findByLabelText("Mention Ada Lovelace")).toBeTruthy();
+    expect(await screen.findByLabelText("Mention Grace Hopper")).toBeTruthy();
+
+    await fireEvent.changeText(input, "Please check @ada");
+    expect(screen.queryByLabelText("Mention Grace Hopper")).toBeNull();
+    expect(screen.getByLabelText("Mention Ada Lovelace")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Mention Ada Lovelace"));
+    expect(screen.getByLabelText("Board comment").props.value).toBe(
+      "Please check @[Ada Lovelace](membership:7) ",
+    );
+    expect(screen.queryByLabelText("Mention Ada Lovelace")).toBeNull();
+  });
 });
