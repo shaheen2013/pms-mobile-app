@@ -1,4 +1,4 @@
-import { Check, SlidersHorizontal } from "lucide-react-native";
+import { Check, RotateCcw, SlidersHorizontal } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,9 +22,140 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
+export type FilterTone =
+  | "default"
+  | "info"
+  | "success"
+  | "warning"
+  | "destructive"
+  | "planning";
+
 export interface FilterOption {
   value: string;
   label: string;
+  tone?: FilterTone;
+}
+
+const OPTION_TONE_STYLES: Record<
+  FilterTone,
+  {
+    dot: string;
+    activeSurface: string;
+    activeText: string;
+    idleBorder: string;
+  }
+> = {
+  default: {
+    dot: "bg-muted-foreground/60",
+    activeSurface: "border-brand-navy bg-brand-navy",
+    activeText: "text-white",
+    idleBorder: "border-border/80 bg-card",
+  },
+  info: {
+    dot: "bg-primary",
+    activeSurface: "border-primary/45 bg-pastel-info",
+    activeText: "text-primary",
+    idleBorder: "border-pastel-info-border/75 bg-card",
+  },
+  success: {
+    dot: "bg-success",
+    activeSurface: "border-success/45 bg-pastel-success",
+    activeText: "text-success",
+    idleBorder: "border-success/25 bg-card",
+  },
+  warning: {
+    dot: "bg-warning",
+    activeSurface: "border-warning/50 bg-pastel-warning",
+    activeText: "text-warning",
+    idleBorder: "border-warning/25 bg-card",
+  },
+  destructive: {
+    dot: "bg-destructive",
+    activeSurface: "border-destructive/45 bg-destructive/12",
+    activeText: "text-destructive",
+    idleBorder: "border-destructive/25 bg-card",
+  },
+  planning: {
+    dot: "bg-planning",
+    activeSurface: "border-planning/40 bg-pastel-planning",
+    activeText: "text-planning",
+    idleBorder: "border-planning/25 bg-card",
+  },
+};
+
+function inferOptionTone(option: FilterOption): FilterTone {
+  if (option.tone) return option.tone;
+  const key = `${option.value} ${option.label}`.toLowerCase();
+  if (option.value === "all") return "default";
+  if (
+    key.includes("urgent") ||
+    key.includes("overdue") ||
+    key.includes("blocked")
+  ) {
+    return "destructive";
+  }
+  if (
+    key.includes("high") ||
+    key.includes("review") ||
+    key.includes("today") ||
+    key.includes("pending")
+  ) {
+    return "warning";
+  }
+  if (
+    key.includes("done") ||
+    key.includes("completed") ||
+    key.includes("resolved")
+  ) {
+    return "success";
+  }
+  if (
+    key.includes("other") ||
+    key.includes("private") ||
+    key.includes("planning")
+  ) {
+    return "planning";
+  }
+  if (
+    key.includes("progress") ||
+    key.includes("low") ||
+    key.includes("week") ||
+    key.includes("next_7") ||
+    key.includes("sbu")
+  ) {
+    return "info";
+  }
+  return "default";
+}
+
+function sectionToneClasses(label: string) {
+  const lower = label.toLowerCase();
+  if (lower.includes("priority")) {
+    return {
+      card: "border-warning/25 bg-pastel-warning/25",
+      dot: "bg-warning",
+    };
+  }
+  if (lower.includes("due") || lower.includes("date")) {
+    return {
+      card: "border-destructive/15 bg-destructive/[0.04]",
+      dot: "bg-destructive",
+    };
+  }
+  if (
+    lower.includes("assignee") ||
+    lower.includes("access") ||
+    lower.includes("visibility")
+  ) {
+    return {
+      card: "border-planning/20 bg-pastel-planning/35",
+      dot: "bg-planning",
+    };
+  }
+  return {
+    card: "border-pastel-info-border/65 bg-pastel-info/25",
+    dot: "bg-primary",
+  };
 }
 
 /**
@@ -57,8 +188,8 @@ export function FilterSheet({
       <DialogContent variant="sheet" className="gap-3.5 px-5 pb-5 pt-2.5">
         <View className="mx-auto h-1 w-10 rounded-full bg-border" />
         <DialogHeader className="flex-row items-center gap-3 pr-10 text-left">
-          <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
-            <Icon as={SlidersHorizontal} size={16} className="text-primary" />
+          <View className="size-9 items-center justify-center rounded-xl bg-brand-navy shadow-xs">
+            <Icon as={SlidersHorizontal} size={16} className="text-white" />
           </View>
           <View className="flex-1 gap-0.5">
             <View className="flex-row items-center gap-2">
@@ -97,18 +228,26 @@ export function FilterSheet({
             <Button
               variant="outline"
               className={cn(
-                "h-11 flex-1 rounded-xl border-border/80 bg-card",
+                "h-11 flex-1 gap-1.5 rounded-xl border-border/80 bg-card",
                 activeCount === 0 && "opacity-60",
               )}
               onPress={onReset}
             >
-              <Text className="font-semibold text-foreground">{resetLabel}</Text>
+              <Icon
+                as={RotateCcw}
+                size={14}
+                className="text-muted-foreground"
+              />
+              <Text className="font-semibold text-foreground">
+                {resetLabel}
+              </Text>
             </Button>
             <Button
               variant="navy"
-              className="h-11 flex-1 rounded-xl shadow-xs"
+              className="h-11 flex-[1.2] gap-1.5 rounded-xl shadow-xs"
               onPress={() => onOpenChange(false)}
             >
+              <Icon as={Check} size={15} className="text-white" />
               <Text className="font-semibold text-white">{applyLabel}</Text>
             </Button>
           </View>
@@ -121,16 +260,34 @@ export function FilterSheet({
 /** Labeled section wrapper inside a FilterSheet. */
 export function FilterSection({
   label,
+  activeValue,
   children,
 }: {
   label: string;
+  activeValue?: string;
   children: ReactNode;
 }) {
+  const tone = sectionToneClasses(label);
   return (
-    <View className="gap-2.5 rounded-2xl border border-border/70 bg-secondary/40 p-3.5">
-      <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
-        {label}
-      </Text>
+    <View className={cn("gap-2.5 rounded-2xl border p-3.5", tone.card)}>
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center gap-2">
+          <View className={cn("size-2 rounded-full", tone.dot)} />
+          <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
+            {label}
+          </Text>
+        </View>
+        {activeValue ? (
+          <View className="rounded-lg bg-card/90 px-2 py-0.5">
+            <Text
+              numberOfLines={1}
+              className="text-micro font-semibold text-foreground"
+            >
+              {activeValue}
+            </Text>
+          </View>
+        ) : null}
+      </View>
       {children}
     </View>
   );
@@ -155,49 +312,78 @@ export function FilterChipGroup({
   segmented?: boolean;
 }) {
   const items = allLabel
-    ? [{ value: "all", label: allLabel }, ...options]
+    ? [{ value: "all", label: allLabel, tone: "default" as const }, ...options]
     : options;
+  const activeOption =
+    value !== "all" ? items.find((item) => item.value === value) : undefined;
 
   return (
-    <FilterSection label={label}>
+    <FilterSection label={label} activeValue={activeOption?.label}>
       <View
         className={
           segmented
-            ? "flex-row gap-1 rounded-xl border border-border/70 bg-muted/70 p-1"
+            ? "flex-row gap-1 rounded-xl border border-border/70 bg-card/80 p-1"
             : "flex-row flex-wrap gap-2"
         }
       >
         {items.map((option) => {
           const selected = value === option.value;
+          const tone = inferOptionTone(option);
+          const style = OPTION_TONE_STYLES[tone];
+
+          if (segmented) {
+            return (
+              <Button
+                key={`${option.value}-${selected ? "on" : "off"}`}
+                variant={selected ? "navy" : "ghost"}
+                size="sm"
+                className={cn(
+                  "h-9 flex-1 rounded-lg px-2 shadow-none",
+                  !selected && "bg-transparent",
+                )}
+                accessibilityLabel={`${label}: ${option.label}`}
+                accessibilityState={{ selected }}
+                onPress={() => onChange(option.value)}
+              >
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "text-xs",
+                    selected
+                      ? "font-semibold text-white"
+                      : "font-medium text-foreground",
+                  )}
+                >
+                  {option.label}
+                </Text>
+              </Button>
+            );
+          }
+
           return (
             <Button
               key={`${option.value}-${selected ? "on" : "off"}`}
-              variant={selected ? "navy" : segmented ? "ghost" : "outline"}
+              variant="ghost"
               size="sm"
-              className={
-                segmented
-                  ? cn(
-                      "h-9 flex-1 rounded-lg px-2 shadow-none",
-                      !selected && "bg-transparent",
-                    )
-                  : cn(
-                      "h-9 gap-1.5 rounded-xl px-3 shadow-none",
-                      !selected && "border-border/80 bg-card",
-                    )
-              }
+              className={cn(
+                "h-9 gap-1.5 rounded-xl border px-3 shadow-none",
+                selected ? style.activeSurface : style.idleBorder,
+              )}
               accessibilityLabel={`${label}: ${option.label}`}
               accessibilityState={{ selected }}
               onPress={() => onChange(option.value)}
             >
-              {!segmented && selected ? (
-                <Icon as={Check} size={13} className="text-white" />
+              {selected ? (
+                <Icon as={Check} size={13} className={style.activeText} />
+              ) : option.value !== "all" ? (
+                <View className={cn("size-2 rounded-full", style.dot)} />
               ) : null}
               <Text
                 numberOfLines={1}
                 className={cn(
                   "text-xs",
                   selected
-                    ? "font-semibold text-white"
+                    ? cn("font-semibold", style.activeText)
                     : "font-medium text-foreground",
                 )}
               >
@@ -235,7 +421,10 @@ export function FilterSelect({
     options.find((option) => option.value === value)?.label ?? allLabel;
 
   return (
-    <FilterSection label={label}>
+    <FilterSection
+      label={label}
+      activeValue={value !== "all" ? selectedLabel : undefined}
+    >
       <Select
         value={{ value, label: selectedLabel }}
         onValueChange={(option) => {
