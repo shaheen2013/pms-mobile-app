@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { resolveMediaUrl } from "@/lib/api/config";
 import { cn } from "@/lib/utils";
 
@@ -93,6 +94,7 @@ export function AssigneePicker({
   disabled?: boolean;
 }) {
   const { height } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -223,7 +225,10 @@ export function AssigneePicker({
           else setOpen(true);
         }}
       >
-        <DialogContent variant="sheet" className="gap-3">
+        <DialogContent
+          variant="sheet"
+          className={cn("gap-3", keyboardHeight > 0 && "pb-3")}
+        >
           <View className="mx-auto mb-1 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
           <DialogHeader className="flex-row items-center gap-2 pr-8 text-left">
             <DialogTitle>{label}</DialogTitle>
@@ -262,9 +267,14 @@ export function AssigneePicker({
           </View>
 
           <ScrollView
-            style={{ maxHeight: Math.max(240, height * 0.5) }}
+            style={{
+              maxHeight:
+                keyboardHeight > 0
+                  ? Math.max(140, height - keyboardHeight - 280)
+                  : Math.max(240, height * 0.5),
+            }}
             showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             contentContainerClassName="gap-1.5 py-1"
           >
             {assignedMatches.length > 0 ? (
@@ -316,7 +326,7 @@ export function AssigneePicker({
             ) : null}
           </ScrollView>
 
-          <SafeAreaView edges={["bottom"]}>
+          <SafeAreaView edges={keyboardHeight > 0 ? [] : ["bottom"]}>
             <View className="flex-row gap-3 border-t border-border/60 pt-3">
               <Button
                 variant="outline"

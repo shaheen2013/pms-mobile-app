@@ -1,5 +1,6 @@
 import { Icon } from "@/components/ui/icon";
 import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { cn } from "@/lib/utils";
 import * as DialogPrimitive from "@rn-primitives/dialog";
 import { X } from "lucide-react-native";
@@ -7,6 +8,7 @@ import * as React from "react";
 import {
   Platform,
   Text,
+  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type ViewProps,
@@ -45,6 +47,8 @@ function DialogOverlay({
   variant?: "default" | "sheet";
 }) {
   const { onOpenChange } = DialogPrimitive.useRootContext();
+  const keyboardHeight = useKeyboardHeight();
+  const { height: windowHeight } = useWindowDimensions();
 
   function onOverlayPress(event: GestureResponderEvent) {
     onPress?.(event);
@@ -85,11 +89,21 @@ function DialogOverlay({
           entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOut.duration(180).reduceMotion(ReduceMotion.System)}
           as="Pressable"
+          style={
+            variant === "sheet" && keyboardHeight > 0
+              ? { paddingBottom: keyboardHeight }
+              : undefined
+          }
         >
           <NativeOnlyAnimatedView
             className={cn("w-full items-center", contentContainerClassName)}
             entering={contentEntering}
             exiting={contentExiting}
+            style={
+              variant === "sheet" && keyboardHeight > 0
+                ? { maxHeight: Math.max(240, windowHeight - keyboardHeight - 32) }
+                : undefined
+            }
           >
             <>{children}</>
           </NativeOnlyAnimatedView>

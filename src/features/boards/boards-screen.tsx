@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import {
   Activity,
   AlertCircle,
-  ArrowDownWideNarrow,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -110,7 +109,6 @@ function BoardsWorkspace({
   const [tab, setTab] = useState<BoardsOverviewTab>("all_open");
   const [scope, setScope] = useState<BoardScope>("all");
   const [visibility, setVisibility] = useState<BoardVisibility | "all">("all");
-  const [newest, setNewest] = useState(true);
   const [boardFilter, setBoardFilter] = useState<number>();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -153,11 +151,13 @@ function BoardsWorkspace({
           board.name.toLowerCase().includes(boardSearch) ||
           (board.description ?? "").toLowerCase().includes(boardSearch)),
     )
-    .sort(
-      (a, b) => (newest ? -1 : 1) * a.created_at.localeCompare(b.created_at),
-    );
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const assignedToMe = tab === "assigned_to_me";
   const assignedCount = tasks.data?.pages[0]?.counts?.assigned_to_me;
+  const myBoardsOnly = scope === "created";
+  const myBoardsCount = (boards.data ?? []).filter(
+    (board) => board.my_role === "owner",
+  ).length;
   const overview = view === "overview";
   const tasksInfinite = useInfiniteScroll(tasks, { enabled: overview });
   const activeFilterCount = overview
@@ -537,15 +537,65 @@ function BoardsWorkspace({
               />
               {!overview ? (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
-                  className="size-11 rounded-xl"
-                  accessibilityLabel={
-                    newest ? "Sort oldest first" : "Sort newest first"
-                  }
-                  onPress={() => setNewest(!newest)}
+                  role="switch"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: myBoardsOnly }}
+                  accessibilityLabel="Created by me"
+                  className={cn(
+                    "relative size-11 rounded-xl border p-0 shadow-xs",
+                    myBoardsOnly
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-input bg-card",
+                  )}
+                  onPress={() => setScope(myBoardsOnly ? "all" : "created")}
                 >
-                  <Icon as={ArrowDownWideNarrow} size={18} />
+                  <Avatar
+                    alt={displayName}
+                    className={cn(
+                      "size-7 border",
+                      myBoardsOnly
+                        ? "border-white/50"
+                        : "border-pastel-info-border",
+                    )}
+                  >
+                    {avatarUri ? (
+                      <AvatarImage source={{ uri: avatarUri }} />
+                    ) : null}
+                    <AvatarFallback
+                      className={
+                        myBoardsOnly ? "bg-white/20" : "bg-pastel-info"
+                      }
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold",
+                          myBoardsOnly ? "text-white" : "text-primary",
+                        )}
+                      >
+                        {initials}
+                      </Text>
+                    </AvatarFallback>
+                  </Avatar>
+                  {myBoardsCount > 0 ? (
+                    <View
+                      key={
+                        myBoardsOnly ? "my-boards-on" : "my-boards-off"
+                      }
+                      pointerEvents="none"
+                      className={cn(
+                        "absolute -right-1 -top-1 min-w-5 items-center justify-center rounded-xl border px-1 py-0.5",
+                        myBoardsOnly
+                          ? "border-brand-navy bg-primary"
+                          : "border-background bg-brand-navy",
+                      )}
+                    >
+                      <Text className="text-micro font-bold leading-none text-white">
+                        {myBoardsCount > 99 ? "99+" : myBoardsCount}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Button>
               ) : null}
             </View>
