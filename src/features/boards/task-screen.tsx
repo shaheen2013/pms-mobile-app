@@ -312,14 +312,14 @@ function BoardTaskContent({
                   </Select>
                 </View>
                 <Tabs value={tab} onValueChange={setTab}>
-                  <TabsList className="h-11 w-full rounded-xl">
+                  <TabsList className="w-full">
                     {["details", "comments", "activity"].map((value) => (
                       <TabsTrigger
                         key={value}
                         value={value}
-                        className="flex-1 rounded-lg"
+                        className="flex-1"
                       >
-                        <Text className="text-xs capitalize">{value}</Text>
+                        <Text className="capitalize">{value}</Text>
                       </TabsTrigger>
                     ))}
                   </TabsList>

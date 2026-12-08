@@ -46,7 +46,7 @@ export function AppTabBar({
         }}
       >
         <TabsList
-          className="h-auto w-full rounded-none bg-transparent p-0"
+          className="h-auto w-full rounded-none border-0 bg-transparent p-0"
           accessibilityLabel="Main navigation"
         >
           {state.routes.filter((route) => route.name !== "milestones").map((route) => {
