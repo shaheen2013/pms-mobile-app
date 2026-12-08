@@ -27,13 +27,6 @@ import {
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { messageText } from "@/lib/api/communication";
 import { resolveMediaUrl } from "@/lib/api/config";
@@ -144,7 +137,7 @@ export function CommentRichText({
         if (!part) return null;
         if (part === "@everyone") {
           return (
-            <Text key={index} className="font-semibold text-primary">
+            <Text key={index} className="font-bold text-planning">
               @everyone
             </Text>
           );
@@ -152,7 +145,7 @@ export function CommentRichText({
         const mentionMatch = /^@\[([^\]]+)\]\(membership:\d+\)$/.exec(part);
         if (mentionMatch) {
           return (
-            <Text key={index} className="font-semibold text-primary">
+            <Text key={index} className="font-bold text-primary">
               @{mentionMatch[1]}
             </Text>
           );
@@ -472,6 +465,38 @@ export function CommentReactionBar({
   );
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Encodes clean human-readable `@Full Name` mentions into the backend's
+ * `@[Full Name](membership:id)` format while preserving any already-encoded tokens.
+ */
+export function encodeCommentMentions(
+  body: string,
+  mentionOptions: readonly CommentMentionOption[] = [],
+): string {
+  if (!body || mentionOptions.length === 0) return body;
+  const sorted = [...mentionOptions]
+    .filter((person) => person.label.trim().length > 0)
+    .sort((a, b) => b.label.length - a.label.length);
+
+  let encoded = body;
+  for (const person of sorted) {
+    const label = person.label.trim();
+    const pattern = new RegExp(
+      `(^|\\s)@${escapeRegex(label)}(?=$|[\\s.,!?;:)])`,
+      "g",
+    );
+    encoded = encoded.replace(
+      pattern,
+      `$1@[${label}](membership:${person.id})`,
+    );
+  }
+  return encoded;
+}
+
 /**
  * Builds the `SprintTaskCommentInput` payload (body, parent_id, mentioned_ids,
  * mention_everyone, files) shared by top-level, inline reply, and edit forms.
@@ -480,19 +505,21 @@ export function buildCommentInput(
   body: string,
   files: readonly UploadFile[],
   parentId?: number,
+  mentionOptions: readonly CommentMentionOption[] = [],
 ) {
+  const encodedBody = encodeCommentMentions(body.trim(), mentionOptions);
   return {
-    body: body.trim(),
+    body: encodedBody,
     files: [...files],
     parent_id: parentId,
     mentioned_ids: [
       ...new Set(
-        [...body.matchAll(/@\[[^\]]+\]\(membership:(\d+)\)/g)].map((match) =>
-          Number(match[1]),
+        [...encodedBody.matchAll(/@\[[^\]]+\]\(membership:(\d+)\)/g)].map(
+          (match) => Number(match[1]),
         ),
       ),
     ],
-    mention_everyone: /(^|\s)@everyone\b/.test(body),
+    mention_everyone: /(^|\s)@everyone\b/.test(encodedBody),
   };
 }
 
@@ -576,7 +603,7 @@ export function CommentComposerCard({
         ? "Reply to comment"
         : "Add a comment");
   const actionLabel =
-    submitLabel ?? (editing ? "Save comment" : replying ? "Reply" : "Post comment");
+    submitLabel ?? (editing ? "Save comment" : replying ? "Reply" : "Comment");
   const ContextIcon = editing
     ? PencilLine
     : replying
@@ -602,11 +629,22 @@ export function CommentComposerCard({
       })
     : [];
 
+  const activeDraftMentions = mentionOptions.filter((person) => {
+    const label = person.label.trim();
+    if (!label) return false;
+    const cleanPattern = new RegExp(
+      `(^|\\s)@${escapeRegex(label)}(?=$|[\\s.,!?;:)])`,
+    );
+    return (
+      cleanPattern.test(body) ||
+      body.includes(`@[${label}](membership:${person.id})`)
+    );
+  });
+  const hasEveryoneInDraft = /(^|\s)@everyone(?=$|[\s.,!?;:)])/.test(body);
+
   function insertMentionToken(option: { value: string; label: string }) {
     const token =
-      option.value === "everyone"
-        ? "@everyone "
-        : `@[${option.label}](membership:${option.value}) `;
+      option.value === "everyone" ? "@everyone " : `@${option.label} `;
     if (activeMention) {
       const nextText =
         body.slice(0, activeMention.start) +
@@ -617,10 +655,45 @@ export function CommentComposerCard({
       setDismissedKey(null);
       return;
     }
-    onChangeBody(
-      (old) => `${old}${old && !old.endsWith(" ") ? " " : ""}${token}`,
+    const nextText = `${body}${body && !body.endsWith(" ") ? " " : ""}${token}`;
+    onChangeBody(nextText);
+    setCursor(nextText.length);
+  }
+
+  function removeDraftMention(target: "everyone" | CommentMentionOption) {
+    if (target === "everyone") {
+      onChangeBody((old) =>
+        old.replace(/(^|\s)@everyone(?=$|[\s.,!?;:)])\s?/g, "$1").trimStart(),
+      );
+      return;
+    }
+    const label = target.label.trim();
+    const cleanPattern = new RegExp(
+      `(^|\\s)@${escapeRegex(label)}(?=$|[\\s.,!?;:])\\s?`,
+      "g",
     );
-    setCursor(null);
+    const encodedPattern = new RegExp(
+      `(^|\\s)@\\[${escapeRegex(label)}\\]\\(membership:${target.id}\\)\\s?`,
+      "g",
+    );
+    onChangeBody((old) =>
+      old
+        .replace(cleanPattern, "$1")
+        .replace(encodedPattern, "$1")
+        .trimStart(),
+    );
+  }
+
+  function triggerMentionAtCursor() {
+    setDismissedKey(null);
+    if (activeMention) return;
+    const pos = effectiveCursor;
+    const before = body.slice(0, pos);
+    const after = body.slice(pos);
+    const prefix = before && !/\s$/.test(before) ? " @" : "@";
+    const nextText = `${before}${prefix}${after}`;
+    onChangeBody(nextText);
+    setCursor(before.length + prefix.length);
   }
 
   return (
@@ -800,6 +873,38 @@ export function CommentComposerCard({
         </View>
       ) : null}
 
+      {hasEveryoneInDraft || activeDraftMentions.length > 0 ? (
+        <View className="flex-row flex-wrap items-center gap-1.5">
+          {hasEveryoneInDraft ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 rounded-xl border border-planning/30 bg-pastel-planning px-2.5 shadow-none"
+              accessibilityLabel="Remove mention everyone"
+              onPress={() => removeDraftMention("everyone")}
+            >
+              <Text className="text-xs font-bold text-planning">@everyone</Text>
+              <Icon as={X} size={11} className="text-planning" />
+            </Button>
+          ) : null}
+          {activeDraftMentions.map((person) => (
+            <Button
+              key={person.id}
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 rounded-xl border border-pastel-info-border bg-pastel-info px-2.5 shadow-none"
+              accessibilityLabel={`Remove mention ${person.label}`}
+              onPress={() => removeDraftMention(person)}
+            >
+              <Text className="text-xs font-bold text-primary">
+                @{person.label}
+              </Text>
+              <Icon as={X} size={11} className="text-primary" />
+            </Button>
+          ))}
+        </View>
+      ) : null}
+
       {files.length > 0 ? (
         <ScrollView
           horizontal
@@ -855,32 +960,19 @@ export function CommentComposerCard({
 
       <View className="flex-row items-center justify-between gap-2">
         <View className="flex-row items-center gap-1.5">
-          <Select
-            value={undefined}
-            onValueChange={(option) => {
-              if (option) insertMentionToken(option);
-            }}
+          <Button
+            variant="outline"
+            size="icon"
+            className={cn(
+              "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
+              showMentionTray && "border-primary bg-pastel-info",
+            )}
+            accessibilityLabel="Mention a teammate"
+            disabled={busy}
+            onPress={triggerMentionAtCursor}
           >
-            <SelectTrigger
-              accessibilityLabel="Mention a teammate"
-              className="h-9 rounded-xl border-border/80 bg-muted/40 px-3 shadow-none"
-            >
-              <View className="flex-row items-center gap-1.5">
-                <Icon as={AtSign} size={13} className="text-primary" />
-                <SelectValue placeholder="Mention" className="text-xs font-medium" />
-              </View>
-            </SelectTrigger>
-            <SelectContent className="rounded-xl">
-              <SelectItem value="everyone" label="everyone" />
-              {mentionOptions.map((person) => (
-                <SelectItem
-                  key={person.id}
-                  value={String(person.id)}
-                  label={person.label}
-                />
-              ))}
-            </SelectContent>
-          </Select>
+            <Icon as={AtSign} size={15} className="text-primary" />
+          </Button>
 
           {onPickImages ? (
             <Button

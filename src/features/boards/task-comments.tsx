@@ -101,7 +101,9 @@ export function BoardTaskComments({
     }
     setError(undefined);
     try {
-      await add.mutateAsync(buildCommentInput(body, files));
+      await add.mutateAsync(
+        buildCommentInput(body, files, undefined, mentionOptions),
+      );
       setBody("");
       setFiles([]);
     } catch (err) {
@@ -116,7 +118,9 @@ export function BoardTaskComments({
     }
     setReplyError(undefined);
     try {
-      await add.mutateAsync(buildCommentInput(replyBody, replyFiles, parentId));
+      await add.mutateAsync(
+        buildCommentInput(replyBody, replyFiles, parentId, mentionOptions),
+      );
       closeReply();
     } catch (err) {
       setReplyError(err);
@@ -133,7 +137,7 @@ export function BoardTaskComments({
       await extra.mutateAsync({
         kind: "edit",
         commentId,
-        input: buildCommentInput(editBody, editFiles),
+        input: buildCommentInput(editBody, editFiles, undefined, mentionOptions),
       });
       closeEdit();
     } catch (err) {

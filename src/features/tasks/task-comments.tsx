@@ -92,7 +92,9 @@ export function TaskComments({
     }
     setError(undefined);
     try {
-      await add.mutateAsync(buildCommentInput(body, files));
+      await add.mutateAsync(
+        buildCommentInput(body, files, undefined, mentionOptions),
+      );
       setBody("");
       setFiles([]);
     } catch (err) {
@@ -107,7 +109,9 @@ export function TaskComments({
     }
     setReplyError(undefined);
     try {
-      await add.mutateAsync(buildCommentInput(replyBody, replyFiles, parentId));
+      await add.mutateAsync(
+        buildCommentInput(replyBody, replyFiles, parentId, mentionOptions),
+      );
       closeReply();
     } catch (err) {
       setReplyError(err);
@@ -124,7 +128,7 @@ export function TaskComments({
       await extra.mutateAsync({
         kind: "edit-comment",
         commentId,
-        input: buildCommentInput(editBody, editFiles),
+        input: buildCommentInput(editBody, editFiles, undefined, mentionOptions),
       });
       closeEdit();
     } catch (err) {

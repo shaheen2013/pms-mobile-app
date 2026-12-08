@@ -1167,6 +1167,9 @@ describe("Mobile Board matches the web workflow", () => {
       if (op.method === "GET" && op.path.endsWith("/comments/")) {
         return { results: [], next: null, previous: null };
       }
+      if (op.method === "POST" && op.path.endsWith("/comments/")) {
+        return { id: 99 };
+      }
       return base(op, options);
     });
 
@@ -1195,8 +1198,24 @@ describe("Mobile Board matches the web workflow", () => {
 
     await fireEvent.press(screen.getByLabelText("Mention Ada Lovelace"));
     expect(screen.getByLabelText("Board comment").props.value).toBe(
-      "Please check @[Ada Lovelace](membership:7) ",
+      "Please check @Ada Lovelace ",
     );
+    expect(screen.getByLabelText("Remove mention Ada Lovelace")).toBeTruthy();
     expect(screen.queryByLabelText("Mention Ada Lovelace")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op]) => op.method === "POST" && op.path.endsWith("/comments/"),
+        ),
+      ).toBe(true),
+    );
+    const postCall = request.mock.calls.find(
+      ([op]) => op.method === "POST" && op.path.endsWith("/comments/"),
+    )!;
+    const form = postCall[1]?.body as FormData;
+    expect(form.get("body")).toBe("Please check @[Ada Lovelace](membership:7)");
+    expect(form.getAll("mentioned_ids")).toEqual(["7"]);
   });
 });
