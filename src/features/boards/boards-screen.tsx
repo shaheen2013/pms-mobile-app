@@ -24,6 +24,7 @@ import {
   CardListSkeleton,
   CompactRowSkeleton,
 } from "@/components/ui/app-skeletons";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,6 +45,7 @@ import {
   useBoards,
   useBoardsOverviewStats,
 } from "@/lib/api/hooks/use-boards-blockers";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type {
   Board,
   BoardsOverviewTab,
@@ -52,6 +54,7 @@ import type {
   BoardScope,
   BoardsOverviewQuery,
 } from "@/lib/api/types";
+import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 import { BoardForm } from "./board-form";
@@ -66,12 +69,12 @@ import {
   useBoardPermissions,
 } from "./queries";
 
-const ATTENTION_TABS: { value: BoardsOverviewTab; label: string }[] = [
-  { value: "all_open", label: "Open" },
-  { value: "overdue", label: "Overdue" },
-  { value: "blocked", label: "Blocked" },
-  { value: "assigned_to_me", label: "Assigned to me" },
-];
+const TASK_SECTION_LABELS: Record<BoardsOverviewTab, string> = {
+  all_open: "Open tasks",
+  overdue: "Overdue tasks",
+  blocked: "Blocked tasks",
+  assigned_to_me: "Assigned to me",
+};
 
 export function BoardsScreen() {
   const workspace = useAuthStore((state) => state.selectedWorkspace);
@@ -95,6 +98,15 @@ function BoardsWorkspace({
   const stats = useBoardsOverviewStats(unitId);
   const permissions = useBoardPermissions(unitId);
   const favorite = useBoardFavorite(unitId);
+  const access = useAuthStore((state) => state.access);
+  const email = useAuthStore((state) => state.email);
+  const storedUser = useAuthStore((state) => state.user);
+  const { data: liveProfile } = useCurrentEmployee();
+  const { displayName, initials, avatarUri } = resolveUserProfile(
+    liveProfile ?? storedUser,
+    access,
+    email,
+  );
   const [view, setView] = useState("overview");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -147,6 +159,8 @@ function BoardsWorkspace({
     .sort(
       (a, b) => (newest ? -1 : 1) * a.created_at.localeCompare(b.created_at),
     );
+  const assignedToMe = tab === "assigned_to_me";
+  const assignedCount = tasks.data?.pages[0]?.counts?.assigned_to_me;
   const overview = view === "overview";
   const tasksInfinite = useInfiniteScroll(tasks, { enabled: overview });
   const activeFilterCount = overview
@@ -474,56 +488,98 @@ function BoardsWorkspace({
               ) : null}
             </View>
 
-            {/* Single-row Scrollable Attention Pills */}
+            {/* Compact Assigned-to-me Avatar Chip */}
             {overview ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2"
-              >
-                {ATTENTION_TABS.map((entry) => {
-                  const active = tab === entry.value;
-                  const count = tasks.data?.pages[0]?.counts?.[entry.value];
-                  return (
-                    <Button
-                      key={entry.value}
-                      variant={active ? "navy" : "outline"}
-                      size="sm"
-                      className={cn(
-                        "h-9 gap-1.5 rounded-full px-3.5",
-                        !active && "border-border/80 bg-card",
-                      )}
-                      onPress={() => setTab(entry.value)}
+              <View className="flex-row items-center">
+                <Button
+                  variant="ghost"
+                  role="switch"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: assignedToMe }}
+                  accessibilityLabel="Assigned to me"
+                  className={cn(
+                    "relative h-9 flex-row items-center gap-2 overflow-hidden rounded-2xl border pl-1.5 shadow-xs",
+                    assignedToMe
+                      ? "border-brand-navy pr-2.5"
+                      : "border-border/80 pr-3",
+                  )}
+                  onPress={() =>
+                    setTab(assignedToMe ? "all_open" : "assigned_to_me")
+                  }
+                >
+                  {assignedToMe ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-2xl bg-brand-navy"
+                    />
+                  ) : (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-2xl bg-card"
+                    />
+                  )}
+                  <Avatar
+                    alt={displayName}
+                    className={cn(
+                      "size-6 border",
+                      assignedToMe
+                        ? "border-white/40"
+                        : "border-pastel-info-border",
+                    )}
+                  >
+                    {avatarUri ? (
+                      <AvatarImage source={{ uri: avatarUri }} />
+                    ) : null}
+                    <AvatarFallback
+                      className={
+                        assignedToMe ? "bg-white/20" : "bg-pastel-info"
+                      }
                     >
                       <Text
                         className={cn(
-                          "text-xs",
-                          active ? "font-semibold text-white" : "text-foreground",
+                          "text-micro font-bold",
+                          assignedToMe ? "text-white" : "text-primary",
                         )}
                       >
-                        {entry.label}
+                        {initials}
                       </Text>
-                      {count !== undefined ? (
-                        <View
-                          className={cn(
-                            "rounded-full px-1.5 py-0.5",
-                            active ? "bg-white/20" : "bg-muted",
-                          )}
-                        >
-                          <Text
-                            className={cn(
-                              "text-micro font-bold leading-none",
-                              active ? "text-white" : "text-muted-foreground",
-                            )}
-                          >
-                            {count}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </Button>
-                  );
-                })}
-              </ScrollView>
+                    </AvatarFallback>
+                  </Avatar>
+                  <Text
+                    className={cn(
+                      "text-xs",
+                      assignedToMe
+                        ? "font-semibold text-white"
+                        : "font-medium text-foreground",
+                    )}
+                  >
+                    Assigned to me
+                  </Text>
+                  {assignedCount !== undefined ? (
+                    <View
+                      key={assignedToMe ? "count-on" : "count-off"}
+                      className={cn(
+                        "rounded-xl px-1.5 py-0.5",
+                        assignedToMe ? "bg-white/20" : "bg-muted",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          assignedToMe
+                            ? "text-white"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {assignedCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {assignedToMe ? (
+                    <Icon as={X} size={13} className="text-white/85" />
+                  ) : null}
+                </Button>
+              </View>
             ) : null}
 
             {/* Active Filter Quick-Clear Chips */}
@@ -715,9 +771,7 @@ function BoardsWorkspace({
             {!loading && !error && rows.length > 0 ? (
               <View className="flex-row items-center justify-between pt-1">
                 <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {overview
-                    ? `${ATTENTION_TABS.find((t) => t.value === tab)?.label ?? "Tasks"} tasks`
-                    : "Boards"}
+                  {overview ? TASK_SECTION_LABELS[tab] : "Boards"}
                 </Text>
                 <Text className="text-xs text-muted-foreground">
                   {rows.length} shown

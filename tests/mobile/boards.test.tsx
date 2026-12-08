@@ -878,6 +878,61 @@ describe("Mobile Board matches the web workflow", () => {
     ).toBeNull();
   });
 
+  test("overview replaces duplicate pills with Assigned to me toggle below search bar", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.includes("overview/tasks")) {
+        return {
+          results: [
+            {
+              id: 38,
+              title: "Review release notes",
+              board: { id: 4, name: "Product delivery" },
+              column: { id: 3, name: "Review", color: "#f59e0b" },
+              priority: { value: "high", label: "High" },
+              assignees: [member.user],
+              due_date: "2026-11-07",
+              is_overdue: true,
+            },
+          ],
+          next: null,
+          previous: null,
+          count: 1,
+          counts: { all_open: 7, overdue: 2, blocked: 1, assigned_to_me: 3 },
+        };
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    expect(await screen.findByLabelText("Open task Review release notes")).toBeTruthy();
+
+    // Redundant Open filter pill below search is removed (KPI card still says "Open tasks").
+    expect(screen.queryByText("Open")).toBeNull();
+
+    const assignedToggle = screen.getByRole("switch", { name: "Assigned to me" });
+    expect(assignedToggle.props.accessibilityState).toEqual({ checked: false });
+    expect(screen.getByText("3")).toBeTruthy();
+
+    await fireEvent.press(assignedToggle);
+    await waitFor(() => {
+      const calls = request.mock.calls.filter(([op]) =>
+        op.path.includes("overview/tasks"),
+      );
+      const latest = calls[calls.length - 1];
+      expect(latest[1]?.query?.tab).toBe("assigned_to_me");
+    });
+
+    await fireEvent.press(screen.getByRole("switch", { name: "Assigned to me" }));
+    await waitFor(() => {
+      const calls = request.mock.calls.filter(([op]) =>
+        op.path.includes("overview/tasks"),
+      );
+      const latest = calls[calls.length - 1];
+      expect(latest[1]?.query?.tab).toBe("all_open");
+    });
+  });
+
   test("task properties use 1-tap priority pills, duration presets, and collapsible end time", async () => {
     const base = request.getMockImplementation()!;
     request.mockImplementation(async (op, options) => {
