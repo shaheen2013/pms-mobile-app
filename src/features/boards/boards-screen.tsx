@@ -528,14 +528,7 @@ function BoardsWorkspace({
                     </View>
                   ) : null}
                 </Button>
-              ) : null}
-              <FilterTriggerButton
-                activeCount={activeFilterCount}
-                accessibilityLabel="Board filters"
-                className="size-11 rounded-xl"
-                onPress={() => setFiltersOpen(true)}
-              />
-              {!overview ? (
+              ) : (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -597,7 +590,13 @@ function BoardsWorkspace({
                     </View>
                   ) : null}
                 </Button>
-              ) : null}
+              )}
+              <FilterTriggerButton
+                activeCount={activeFilterCount}
+                accessibilityLabel="Board filters"
+                className="size-11 rounded-xl"
+                onPress={() => setFiltersOpen(true)}
+              />
             </View>
 
             {/* Active Filter Quick-Clear Chips */}
