@@ -11,8 +11,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -496,51 +496,14 @@ function BoardTaskContent({
                       skeletonVariant="compact"
                       error={activity.error}
                     />
-                    {activity.data?.pages
-                      .flatMap((page) => page.results)
-                      .map((entry) => {
-                        const text = (
-                          entry.description ??
-                          entry.message ??
-                          entry.action ??
-                          "Updated"
-                        ).replace(/\*\*/g, "");
-                        return (
-                          <Card
-                            key={entry.id}
-                            className="gap-1.5 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5"
-                          >
-                            <View className="flex-row items-center justify-between gap-2">
-                              <Badge
-                                variant="secondary"
-                                className="rounded-full px-2.5 py-0.5"
-                              >
-                                <Text className="text-caption font-semibold text-primary">
-                                  {entry.actor?.full_name ??
-                                    entry.actor?.name ??
-                                    "Member"}
-                                </Text>
-                              </Badge>
-                              <Text className="text-micro text-muted-foreground">
-                                {new Date(entry.created_at).toLocaleString()}
-                              </Text>
-                            </View>
-                            <Text className="text-sm leading-5 text-foreground">
-                              {text}
-                            </Text>
-                          </Card>
-                        );
-                      })}
+                    <ActivityGroupList
+                      items={
+                        activity.data?.pages.flatMap((page) => page.results) ??
+                        []
+                      }
+                      showEmpty={!activity.isLoading && !activity.isError}
+                    />
                     <LoadMore {...activity} />
-                    {!activity.isLoading &&
-                    !activity.isError &&
-                    !activity.data?.pages.some(
-                      (page) => page.results.length,
-                    ) ? (
-                      <Text className="p-4 text-center text-xs text-muted-foreground">
-                        No activity recorded yet.
-                      </Text>
-                    ) : null}
                   </View>
                 ) : null}
               </>

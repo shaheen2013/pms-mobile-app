@@ -21,6 +21,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import {
   CardListSkeleton,
@@ -659,35 +660,30 @@ function BoardWorkspace({
         />
       </FilterSheet>
       <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
-        <DialogContent className="max-h-[85%] rounded-3xl">
-          <DialogHeader>
-            <DialogTitle>Board activity</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3 px-5 pb-5 pt-2.5">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold tracking-tight">
+              Board activity
+            </DialogTitle>
           </DialogHeader>
           <ScrollView
-            style={{ maxHeight: Math.max(260, height * 0.65) }}
+            style={{ maxHeight: Math.max(260, height * 0.62) }}
             showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3"
+            contentContainerClassName="gap-3 py-1"
             {...activityScroll.scrollViewProps}
           >
-            <ApiFeedback error={activity.error} loading={activity.isLoading} />
-            {activity.data?.pages
-              .flatMap((page) => page.results)
-              .map((entry) => (
-                <View
-                  key={entry.id}
-                  className="gap-1 rounded-xl bg-muted/50 p-3"
-                >
-                  <Text className="text-xs font-semibold">
-                    {entry.actor?.full_name ?? entry.actor?.name ?? "Member"}
-                  </Text>
-                  <Text className="text-sm">
-                    {entry.description ??
-                      entry.message ??
-                      entry.action ??
-                      "Updated"}
-                  </Text>
-                </View>
-              ))}
+            <ApiFeedback
+              error={activity.error}
+              loading={activity.isLoading}
+              skeletonVariant="compact"
+            />
+            <ActivityGroupList
+              items={
+                activity.data?.pages.flatMap((page) => page.results) ?? []
+              }
+              showEmpty={!activity.isLoading && !activity.isError}
+            />
             <LoadMore {...activity} />
           </ScrollView>
         </DialogContent>
