@@ -491,7 +491,9 @@ export function DateTimePickerField({
         disabled={disabled}
         onPress={openSheet}
         className={cn(
-          "min-h-12 flex-row items-center justify-between gap-2.5 rounded-xl border bg-background px-3 py-2",
+          compact
+            ? "min-h-11 flex-row items-center justify-between gap-1.5 rounded-xl border bg-background px-2.5 py-1.5"
+            : "min-h-12 flex-row items-center justify-between gap-2.5 rounded-xl border bg-background px-3 py-2",
           parsedValue
             ? overdue
               ? "border-destructive/40 bg-destructive/5"
@@ -503,10 +505,17 @@ export function DateTimePickerField({
           className,
         )}
       >
-        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+        <View
+          className={cn(
+            "min-w-0 flex-1 flex-row items-center",
+            compact ? "gap-1.5" : "gap-2.5",
+          )}
+        >
           <View
             className={cn(
-              "size-8 shrink-0 items-center justify-center rounded-lg",
+              compact
+                ? "size-6 shrink-0 items-center justify-center rounded-lg"
+                : "size-8 shrink-0 items-center justify-center rounded-lg",
               parsedValue
                 ? overdue
                   ? "bg-destructive/12"
@@ -516,7 +525,7 @@ export function DateTimePickerField({
           >
             <Icon
               as={mode === "datetime" ? Clock3 : CalendarDays}
-              size={15}
+              size={compact ? 13 : 15}
               className={
                 parsedValue
                   ? overdue
@@ -528,11 +537,11 @@ export function DateTimePickerField({
           </View>
           <View className="min-w-0 flex-1">
             {parsedValue ? (
-              <View className="flex-row flex-wrap items-center gap-1.5">
+              <View className="flex-row flex-wrap items-center gap-1">
                 <Text
                   numberOfLines={1}
                   className={cn(
-                    "text-sm font-medium",
+                    compact ? "text-xs font-semibold" : "text-sm font-medium",
                     overdue ? "text-destructive" : "text-foreground",
                   )}
                 >
@@ -557,7 +566,10 @@ export function DateTimePickerField({
             ) : (
               <Text
                 numberOfLines={1}
-                className="text-sm text-muted-foreground"
+                className={cn(
+                  compact ? "text-xs" : "text-sm",
+                  "text-muted-foreground",
+                )}
               >
                 {placeholder}
               </Text>
@@ -574,14 +586,21 @@ export function DateTimePickerField({
               event.stopPropagation?.();
               onChange("");
             }}
-            className="size-7 items-center justify-center rounded-full bg-muted/60 active:bg-muted"
+            className={cn(
+              compact ? "size-6" : "size-7",
+              "items-center justify-center rounded-full bg-muted/60 active:bg-muted",
+            )}
           >
-            <Icon as={X} size={13} className="text-muted-foreground" />
+            <Icon
+              as={X}
+              size={compact ? 12 : 13}
+              className="text-muted-foreground"
+            />
           </Pressable>
         ) : (
           <Icon
             as={ChevronDown}
-            size={16}
+            size={compact ? 14 : 16}
             className="shrink-0 text-muted-foreground"
           />
         )}

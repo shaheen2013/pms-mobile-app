@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, SlidersHorizontal } from "lucide-react-native";
+import {
+  CalendarDays,
+  Check,
+  Clock3,
+  SlidersHorizontal,
+} from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
@@ -170,21 +175,27 @@ export function BoardTaskProperties({
 
   return (
     <View className="gap-4">
-      <Card className="gap-4 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5">
+      <Card className="gap-4 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
-            <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
-              <Icon as={SlidersHorizontal} size={15} className="text-primary" />
+            <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+              <Icon as={SlidersHorizontal} size={16} className="text-primary" />
             </View>
-            <Text className="text-sm font-semibold text-foreground">
-              Properties
-            </Text>
+            <View className="gap-0.5">
+              <Text className="text-sm font-semibold text-foreground">
+                Properties
+              </Text>
+              <Text className="text-micro text-muted-foreground">
+                Priority, schedule & owners
+              </Text>
+            </View>
           </View>
           {canEdit && isDirty ? (
-            <Badge variant="secondary" className="rounded-full px-2.5 py-0.5">
-              <Text className="text-micro font-semibold text-primary">
-                Unsaved
-              </Text>
+            <Badge
+              variant="secondary"
+              className="rounded-xl bg-pastel-warning px-2.5 py-0.5"
+            >
+              <Text className="text-micro font-bold text-warning">Unsaved</Text>
             </Badge>
           ) : null}
         </View>
@@ -194,20 +205,32 @@ export function BoardTaskProperties({
         {canEdit ? (
           <>
             <View className="gap-2">
-              <Text className="text-xs font-semibold text-muted-foreground">
+              <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                 Priority
               </Text>
               <View className="flex-row gap-2">
                 {priorityOptions.map((item) => {
                   const active = priority === item.value;
+                  const activeTone =
+                    item.value === "urgent"
+                      ? "border-destructive/45 bg-destructive/12"
+                      : item.value === "high"
+                        ? "border-warning/50 bg-pastel-warning"
+                        : "border-primary/45 bg-pastel-info";
+                  const activeText =
+                    item.value === "urgent"
+                      ? "text-destructive"
+                      : item.value === "high"
+                        ? "text-warning"
+                        : "text-primary";
                   return (
                     <Button
-                      key={item.value}
-                      variant={active ? "navy" : "outline"}
+                      key={`${item.value}-${active ? "on" : "off"}`}
+                      variant="ghost"
                       size="sm"
                       className={cn(
-                        "h-10 flex-1 gap-2 rounded-xl",
-                        !active && "border-border/80 bg-background",
+                        "h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 shadow-none",
+                        active ? activeTone : "border-border/80 bg-card",
                       )}
                       accessibilityLabel={`Priority ${item.label}`}
                       accessibilityState={{ selected: active }}
@@ -218,8 +241,8 @@ export function BoardTaskProperties({
                         className={cn(
                           "text-xs",
                           active
-                            ? "font-semibold text-white"
-                            : "text-foreground",
+                            ? cn("font-semibold", activeText)
+                            : "font-medium text-foreground",
                         )}
                       >
                         {item.label}
@@ -230,45 +253,46 @@ export function BoardTaskProperties({
               </View>
             </View>
 
-            <View className="flex-row gap-2.5">
-              <View className="flex-1 gap-1.5">
+            <View className="flex-row gap-2">
+              <View className="min-w-0 flex-1 gap-1.5">
                 <View className="flex-row items-center gap-1">
                   <Icon
                     as={CalendarDays}
                     size={12}
-                    className="text-muted-foreground"
+                    className="text-primary"
                   />
-                  <Text className="text-xs font-semibold text-muted-foreground">
+                  <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                     Start date
                   </Text>
                 </View>
                 <DateTimePickerField
                   compact
                   label="Start date"
-                  placeholder="Select start"
+                  placeholder="Start date"
                   accessibilityLabel="Start date"
                   value={start}
                   onChange={setStart}
                   maxDate={due || undefined}
                   rangeStart={start}
                   rangeEnd={due}
+                  className="border-pastel-info-border/80 bg-pastel-info/20"
                 />
               </View>
-              <View className="flex-1 gap-1.5">
+              <View className="min-w-0 flex-1 gap-1.5">
                 <View className="flex-row items-center gap-1">
                   <Icon
                     as={CalendarDays}
                     size={12}
-                    className="text-muted-foreground"
+                    className="text-warning"
                   />
-                  <Text className="text-xs font-semibold text-muted-foreground">
+                  <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                     Due date
                   </Text>
                 </View>
                 <DateTimePickerField
                   compact
                   label="Due date"
-                  placeholder="Select due"
+                  placeholder="Due date"
                   accessibilityLabel="Due date"
                   value={due}
                   onChange={setDue}
@@ -276,6 +300,7 @@ export function BoardTaskProperties({
                   rangeStart={start}
                   rangeEnd={due}
                   isDue
+                  className="border-warning/35 bg-pastel-warning/25"
                 />
               </View>
             </View>
@@ -295,7 +320,10 @@ export function BoardTaskProperties({
 
             <Button
               variant={isDirty ? "navy" : "outline"}
-              className="rounded-xl"
+              className={cn(
+                "h-11 gap-2 rounded-xl",
+                !isDirty && "border-border/80 bg-muted/30 opacity-75 shadow-none",
+              )}
               disabled={update.isPending}
               onPress={() => {
                 const problem = validTaskDates(start, due);
@@ -327,7 +355,17 @@ export function BoardTaskProperties({
                 });
               }}
             >
-              <Text>
+              <Icon
+                as={Check}
+                size={15}
+                className={isDirty ? "text-white" : "text-muted-foreground"}
+              />
+              <Text
+                className={cn(
+                  "font-semibold",
+                  isDirty ? "text-white" : "text-foreground",
+                )}
+              >
                 {update.isPending ? "Saving..." : "Save properties"}
               </Text>
             </Button>
@@ -357,18 +395,38 @@ export function BoardTaskProperties({
         )}
       </Card>
 
-      <Card className="gap-3.5 rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5">
+      <Card className="gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
-            <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
-              <Icon as={Clock3} size={15} className="text-primary" />
+            <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+              <Icon as={Clock3} size={16} className="text-primary" />
             </View>
-            <Text className="text-sm font-semibold text-foreground">
-              Time tracking
-            </Text>
+            <View className="gap-0.5">
+              <Text className="text-sm font-semibold text-foreground">
+                Time tracking
+              </Text>
+              <Text className="text-micro text-muted-foreground">
+                Quick log work duration
+              </Text>
+            </View>
           </View>
-          <Badge variant="secondary" className="rounded-full px-2.5 py-0.5">
-            <Text className="text-xs font-semibold text-primary">
+          <Badge
+            variant="secondary"
+            className={cn(
+              "rounded-xl px-2.5 py-1",
+              Number(task.tracked_time ?? 0) > 0
+                ? "bg-pastel-success"
+                : "bg-pastel-info",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-xs font-bold",
+                Number(task.tracked_time ?? 0) > 0
+                  ? "text-success"
+                  : "text-primary",
+              )}
+            >
               {Number(task.tracked_time ?? 0)}m logged
             </Text>
           </Badge>
@@ -379,24 +437,26 @@ export function BoardTaskProperties({
         {canEdit ? (
           canLog ? (
             <View className="gap-3">
-              <View className="flex-row gap-2">
+              <View className="flex-row gap-1 rounded-2xl border border-border/70 bg-secondary p-1">
                 {durationPresets.map((preset) => {
                   const selected = minutes === preset.value;
                   return (
                     <Button
-                      key={preset.value}
-                      variant={selected ? "secondary" : "outline"}
+                      key={`${preset.value}-${selected ? "on" : "off"}`}
+                      variant={selected ? "navy" : "ghost"}
                       size="sm"
                       className={cn(
-                        "h-8 flex-1 rounded-full",
-                        selected && "border-primary/40 bg-primary/10",
+                        "h-8 flex-1 rounded-xl px-1 shadow-none",
+                        !selected && "bg-transparent",
                       )}
                       onPress={() => setMinutes(preset.value)}
                     >
                       <Text
                         className={cn(
                           "text-xs",
-                          selected && "font-semibold text-primary",
+                          selected
+                            ? "font-semibold text-white"
+                            : "font-medium text-muted-foreground",
                         )}
                       >
                         {preset.label}
@@ -412,15 +472,16 @@ export function BoardTaskProperties({
                   value={minutes}
                   onChangeText={setMinutes}
                   placeholder="Min"
-                  className="h-11 w-24 rounded-xl text-center"
+                  className="h-11 w-24 rounded-xl border-border/80 bg-muted/30 text-center font-bold shadow-none"
                 />
                 <Button
                   variant="navy"
-                  className="h-11 flex-1 rounded-xl"
+                  className="h-11 flex-1 gap-1.5 rounded-xl shadow-xs"
                   disabled={timeAction.isPending}
                   onPress={() => timeAction.mutate(undefined)}
                 >
-                  <Text>
+                  <Icon as={Clock3} size={15} className="text-white" />
+                  <Text className="font-semibold text-white">
                     {timeAction.isPending ? "Logging..." : "Log minutes"}
                   </Text>
                 </Button>
@@ -430,16 +491,16 @@ export function BoardTaskProperties({
                 placeholder="What did you work on?"
                 value={note}
                 onChangeText={setNote}
-                className="h-11 rounded-xl"
+                className="h-11 rounded-xl border-border/80 bg-muted/30 px-3.5 shadow-none"
               />
               <View className="gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-auto self-start px-0 py-1"
+                  className="h-8 self-start rounded-xl bg-pastel-info/55 px-3"
                   onPress={() => setShowCustomEnd((prev) => !prev)}
                 >
-                  <Text className="text-xs font-medium text-primary">
+                  <Text className="text-xs font-semibold text-primary">
                     {showCustomEnd
                       ? "Hide custom end time"
                       : "+ Add custom end time"}
@@ -458,7 +519,7 @@ export function BoardTaskProperties({
               </View>
             </View>
           ) : (
-            <View className="rounded-xl bg-muted/45 p-3">
+            <View className="rounded-xl border border-dashed border-border/80 bg-muted/25 p-3">
               <Text className="text-xs leading-5 text-muted-foreground">
                 Only assigned board members can log time on this task.
               </Text>
@@ -467,17 +528,17 @@ export function BoardTaskProperties({
         ) : null}
 
         {(time.data?.length ?? 0) > 0 ? (
-          <View className="gap-2 border-t border-border/50 pt-3">
+          <View className="gap-2 border-t border-border/60 pt-3">
             {time.data?.map((entry) => (
               <View
                 key={entry.id}
-                className="flex-row items-center gap-3 rounded-xl bg-muted/40 px-3 py-2.5"
+                className="flex-row items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-3 py-2.5"
               >
                 <Badge
                   variant="secondary"
-                  className="rounded-full bg-primary/10 px-2.5 py-0.5"
+                  className="rounded-xl bg-pastel-success px-2.5 py-0.5"
                 >
-                  <Text className="text-xs font-semibold text-primary">
+                  <Text className="text-xs font-bold text-success">
                     {entry.working_time}m
                   </Text>
                 </Badge>
