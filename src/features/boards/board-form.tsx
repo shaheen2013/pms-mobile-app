@@ -16,6 +16,7 @@ import {
   Palette,
   Plus,
   Search,
+  UserPlus,
   Users,
   X,
 } from "lucide-react-native";
@@ -58,6 +59,7 @@ import {
   BOARD_DESCRIPTION_INLINE_EDIT_LIMIT,
   boardDescriptionPreview,
 } from "./board-description";
+import { BoardAvatars } from "./board-ui";
 
 type ColumnDraft = NonNullable<BoardInput["columns"]>[number];
 
@@ -109,8 +111,31 @@ export function BoardForm({
       ),
   );
   const [peopleSearch, setPeopleSearch] = useState("");
+  const [peopleFocused, setPeopleFocused] = useState(false);
   const [error, setError] = useState<unknown>();
   const pending = create.isPending || update.isPending;
+
+  const trimmedPeopleSearch = peopleSearch.trim().toLowerCase();
+  const availablePeople = (people.data ?? []).filter(
+    (person) =>
+      person.id !== board?.created_by?.id &&
+      !members.some((m) => m.user_id === person.id) &&
+      (!trimmedPeopleSearch ||
+        `${person.full_name} ${person.email}`
+          .toLowerCase()
+          .includes(trimmedPeopleSearch)),
+  );
+  const showSuggestions =
+    peopleFocused || trimmedPeopleSearch.length > 0;
+
+  function invitePerson(personId: number) {
+    setMembers((old) =>
+      old.some((m) => m.user_id === personId)
+        ? old
+        : [...old, { user_id: personId, role: "editor" }],
+    );
+    setPeopleSearch("");
+  }
 
   function changeColumn(index: number, changes: Partial<ColumnDraft>) {
     setColumns((old) =>
@@ -197,10 +222,13 @@ export function BoardForm({
         </DialogHeader>
 
         <ScrollView
-          style={{ maxHeight: Math.max(300, height * 0.62) }}
+          style={{
+            flexShrink: 1,
+            maxHeight: Math.max(240, height * 0.56),
+          }}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-3.5 py-3.5"
+          keyboardShouldPersistTaps="always"
+          contentContainerClassName="gap-3 py-3"
         >
           {/* Details card */}
           <View className="gap-3 rounded-2xl border border-border/70 bg-card p-3.5">
@@ -505,7 +533,7 @@ export function BoardForm({
                         >
                           <SelectTrigger
                             accessibilityLabel={`Column ${index + 1} category`}
-                            className="h-9 min-w-36 rounded-lg border-border/80 bg-secondary/35"
+                            className="h-9 min-w-36 rounded-lg border-border/80 bg-secondary/35 py-0 shadow-none"
                           >
                             <SelectValue placeholder="Category" />
                           </SelectTrigger>
@@ -578,133 +606,295 @@ export function BoardForm({
               ) : null}
             </View>
 
-            {board?.members
-              .filter((m) => m.role === "owner")
-              .map((m) => (
-                <View
-                  key={m.id}
-                  className="flex-row items-center justify-between rounded-xl border border-warning/30 bg-pastel-warning/45 px-3 py-2"
-                >
-                  <Text className="text-sm font-semibold text-foreground">
-                    {m.user.full_name}
-                  </Text>
-                  <View className="flex-row items-center gap-1 rounded-full bg-pastel-warning px-2 py-0.5">
-                    <Icon as={Crown} size={11} className="text-warning" />
-                    <Text className="text-xs font-semibold text-warning">
-                      Owner
-                    </Text>
-                  </View>
-                </View>
-              ))}
-
-            {members.map((member) => (
-              <View
-                key={member.user_id}
-                className="flex-row items-center gap-2 rounded-xl border border-border/70 bg-secondary/30 px-3 py-2"
-              >
-                <Text
-                  numberOfLines={1}
-                  className="flex-1 text-sm font-medium text-foreground"
-                >
-                  {people.data?.find((p) => p.id === member.user_id)
-                    ?.full_name ??
-                    board?.members.find((m) => m.user.id === member.user_id)
-                      ?.user.full_name ??
-                    "Member"}
-                </Text>
-                <Select
-                  value={{ value: member.role, label: member.role }}
-                  onValueChange={(option) => {
-                    if (option)
-                      setMembers((old) =>
-                        old.map((m) =>
-                          m.user_id === member.user_id
-                            ? {
-                                ...m,
-                                role: option.value as typeof member.role,
-                              }
-                            : m,
-                        ),
-                      );
-                  }}
-                >
-                  <SelectTrigger className="h-9 w-28 rounded-lg border-border/80 bg-background">
-                    <SelectValue placeholder="Role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {["admin", "editor", "viewer"].map((role) => (
-                      <SelectItem key={role} value={role} label={role} />
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 rounded-lg"
-                  accessibilityLabel={`Remove member ${member.user_id}`}
-                  onPress={() =>
-                    setMembers((old) =>
-                      old.filter((m) => m.user_id !== member.user_id),
-                    )
-                  }
-                >
-                  <Icon as={X} size={15} className="text-muted-foreground" />
-                </Button>
-              </View>
-            ))}
-
+            {/* Live-suggest invite search */}
             <View className="gap-2">
-              <View className="flex-row items-center rounded-xl border border-border/80 bg-background px-3">
-                <Icon as={Search} size={15} className="text-muted-foreground" />
+              <View
+                className={cn(
+                  "flex-row items-center rounded-xl border bg-background px-3",
+                  peopleFocused
+                    ? "border-brand-primary"
+                    : "border-border/80",
+                )}
+              >
+                <Icon
+                  as={Search}
+                  size={15}
+                  className={
+                    peopleFocused
+                      ? "text-brand-primary"
+                      : "text-muted-foreground"
+                  }
+                />
                 <Input
                   accessibilityLabel="Search people to invite"
-                  placeholder="Search people by name or email"
+                  placeholder="Type a name or email to invite..."
                   value={peopleSearch}
-                  onChangeText={setPeopleSearch}
-                  className="h-10 flex-1 border-0 bg-transparent px-2 shadow-none"
+                  onFocus={() => setPeopleFocused(true)}
+                  onChangeText={(value) => {
+                    setPeopleSearch(value);
+                    if (!peopleFocused) setPeopleFocused(true);
+                  }}
+                  className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
                 />
+                {peopleSearch.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear member search"
+                    onPress={() => setPeopleSearch("")}
+                    className="size-6 items-center justify-center rounded-full bg-secondary"
+                  >
+                    <Icon as={X} size={12} className="text-muted-foreground" />
+                  </Pressable>
+                ) : null}
               </View>
-              <Select
-                value={undefined}
-                onValueChange={(option) => {
-                  if (option)
-                    setMembers((old) =>
-                      old.some((m) => m.user_id === Number(option.value))
-                        ? old
-                        : [
-                            ...old,
-                            { user_id: Number(option.value), role: "editor" },
-                          ],
-                    );
-                }}
-              >
-                <SelectTrigger
-                  accessibilityLabel="Invite board member"
-                  className="h-10 rounded-xl border-border/80 bg-background"
-                >
-                  <SelectValue placeholder="Invite a member" />
-                </SelectTrigger>
-                <SelectContent>
-                  {people.data
-                    ?.filter(
-                      (person) =>
-                        person.id !== board?.created_by?.id &&
-                        !members.some((m) => m.user_id === person.id) &&
-                        `${person.full_name} ${person.email}`
-                          .toLowerCase()
-                          .includes(peopleSearch.trim().toLowerCase()),
-                    )
-                    .map((person) => (
-                      <SelectItem
-                        key={person.id}
-                        value={String(person.id)}
-                        label={person.full_name}
-                      />
-                    ))}
-                </SelectContent>
-              </Select>
+
+              {showSuggestions ? (
+                <View className="overflow-hidden rounded-2xl border border-border/80 bg-background">
+                  <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3 py-2">
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      {trimmedPeopleSearch
+                        ? `Matches (${availablePeople.length})`
+                        : `Suggested people (${availablePeople.length})`}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setPeopleFocused(false);
+                        setPeopleSearch("");
+                      }}
+                    >
+                      <Text className="text-xs font-semibold text-brand-primary">
+                        Done
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {people.isLoading ? (
+                    <View className="px-3.5 py-3">
+                      <Text className="text-xs text-muted-foreground">
+                        Loading team directory...
+                      </Text>
+                    </View>
+                  ) : availablePeople.length === 0 ? (
+                    <View className="px-3.5 py-3">
+                      <Text className="text-xs text-muted-foreground">
+                        {trimmedPeopleSearch
+                          ? `No people found for "${peopleSearch.trim()}"`
+                          : "Everyone available is already added."}
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {availablePeople.slice(0, 6).map((person, index) => (
+                        <Pressable
+                          key={person.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Invite ${person.full_name}`}
+                          onPress={() => invitePerson(person.id)}
+                          className={cn(
+                            "flex-row items-center gap-2.5 px-3 py-2.5 active:bg-secondary/60",
+                            index > 0 && "border-t border-border/60",
+                          )}
+                        >
+                          <BoardAvatars people={[person]} />
+                          <View className="min-w-0 flex-1 gap-0.5">
+                            <Text
+                              numberOfLines={1}
+                              className="text-sm font-semibold text-foreground"
+                            >
+                              {person.full_name}
+                            </Text>
+                            {person.email ? (
+                              <Text
+                                numberOfLines={1}
+                                className="text-xs text-muted-foreground"
+                              >
+                                {person.email}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <View className="flex-row items-center gap-1 rounded-full border border-pastel-info-border bg-pastel-info px-2.5 py-1">
+                            <Icon
+                              as={UserPlus}
+                              size={12}
+                              className="text-brand-primary"
+                            />
+                            <Text className="text-xs font-semibold text-brand-primary">
+                              Add
+                            </Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                      {availablePeople.length > 6 ? (
+                        <View className="border-t border-border/60 bg-secondary/30 px-3 py-2">
+                          <Text className="text-center text-xs text-muted-foreground">
+                            +{availablePeople.length - 6} more — keep typing to
+                            filter
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              ) : null}
             </View>
-            <ApiFeedback error={people.error} loading={people.isLoading} />
+
+            {board?.members.some((m) => m.role === "owner") ||
+            members.length > 0 ? (
+              <View className="overflow-hidden rounded-xl border border-border/60 bg-background">
+                {board?.members
+                  .filter((m) => m.role === "owner")
+                  .map((m, idx) => (
+                    <View
+                      key={m.id}
+                      className={cn(
+                        "flex-row items-center gap-2.5 bg-pastel-warning/25 px-3 py-2",
+                        idx > 0 && "border-t border-border/50",
+                      )}
+                    >
+                      <BoardAvatars people={[m.user]} />
+                      <View className="min-w-0 flex-1">
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-foreground"
+                        >
+                          {m.user.full_name}
+                        </Text>
+                        {m.user.email ? (
+                          <Text
+                            numberOfLines={1}
+                            className="text-xs text-muted-foreground"
+                          >
+                            {m.user.email}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View className="flex-row items-center gap-1 rounded-full bg-pastel-warning px-2.5 py-1">
+                        <Icon as={Crown} size={11} className="text-warning" />
+                        <Text className="text-xs font-semibold text-warning">
+                          Owner
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+
+                {members.map((member, index) => {
+                  const person =
+                    people.data?.find((p) => p.id === member.user_id) ??
+                    board?.members.find((m) => m.user.id === member.user_id)
+                      ?.user;
+                  const roleTone =
+                    member.role === "admin"
+                      ? "border-pastel-info-border bg-pastel-info"
+                      : member.role === "editor"
+                        ? "border-success/30 bg-pastel-success"
+                        : "border-border/80 bg-secondary/60";
+                  const roleTextTone =
+                    member.role === "admin"
+                      ? "text-brand-primary"
+                      : member.role === "editor"
+                        ? "text-success"
+                        : "text-muted-foreground";
+                  const showTopBorder =
+                    index > 0 ||
+                    Boolean(board?.members.some((m) => m.role === "owner"));
+                  return (
+                    <View
+                      key={member.user_id}
+                      className={cn(
+                        "flex-row items-center gap-2.5 px-3 py-2",
+                        showTopBorder && "border-t border-border/50",
+                      )}
+                    >
+                      {person ? <BoardAvatars people={[person]} /> : null}
+                      <View className="min-w-0 flex-1">
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-foreground"
+                        >
+                          {person?.full_name ?? "Member"}
+                        </Text>
+                        {person?.email ? (
+                          <Text
+                            numberOfLines={1}
+                            className="text-xs text-muted-foreground"
+                          >
+                            {person.email}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Select
+                        value={{
+                          value: member.role,
+                          label:
+                            member.role.charAt(0).toUpperCase() +
+                            member.role.slice(1),
+                        }}
+                        onValueChange={(option) => {
+                          if (option)
+                            setMembers((old) =>
+                              old.map((m) =>
+                                m.user_id === member.user_id
+                                  ? {
+                                      ...m,
+                                      role: option.value as typeof member.role,
+                                    }
+                                  : m,
+                              ),
+                            );
+                        }}
+                      >
+                        <SelectTrigger
+                          className={cn(
+                            "h-8 w-24 rounded-full px-2.5 py-0 shadow-none",
+                            roleTone,
+                          )}
+                        >
+                          <SelectValue
+                            placeholder="Role"
+                            className={cn(
+                              "text-xs font-semibold",
+                              roleTextTone,
+                            )}
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(["admin", "editor", "viewer"] as const).map(
+                            (role) => (
+                              <SelectItem
+                                key={role}
+                                value={role}
+                                label={
+                                  role.charAt(0).toUpperCase() + role.slice(1)
+                                }
+                              />
+                            ),
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove member ${member.user_id}`}
+                        onPress={() =>
+                          setMembers((old) =>
+                            old.filter((m) => m.user_id !== member.user_id),
+                          )
+                        }
+                        className="size-7 items-center justify-center rounded-full active:bg-secondary"
+                      >
+                        <Icon
+                          as={X}
+                          size={14}
+                          className="text-muted-foreground"
+                        />
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            <ApiFeedback error={people.error} loading={false} />
           </View>
 
           <ApiFeedback error={error} />

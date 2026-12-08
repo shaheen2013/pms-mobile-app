@@ -95,11 +95,18 @@ function DialogOverlay({
             entering={contentEntering}
             exiting={contentExiting}
             style={
-              variant === "sheet" && keyboardHeight > 0
-                ? {
-                    marginBottom: keyboardHeight,
-                    maxHeight: Math.max(240, windowHeight - keyboardHeight - 40),
-                  }
+              variant === "sheet"
+                ? keyboardHeight > 0
+                  ? {
+                      marginBottom: keyboardHeight,
+                      maxHeight: Math.max(
+                        240,
+                        windowHeight - keyboardHeight - 40,
+                      ),
+                    }
+                  : {
+                      maxHeight: Math.max(320, windowHeight * 0.88),
+                    }
                 : undefined
             }
           >
