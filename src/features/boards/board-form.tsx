@@ -1,6 +1,24 @@
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react-native";
+import {
+  Pressable,
+  ScrollView,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Crown,
+  Globe,
+  Kanban,
+  Lock,
+  Palette,
+  Plus,
+  Search,
+  Users,
+  X,
+} from "lucide-react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +47,7 @@ import type {
   BoardInput,
   BoardVisibility,
 } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import {
   BOARD_CATEGORIES,
   BOARD_COLORS,
@@ -53,6 +72,7 @@ export function BoardForm({
   onClose: () => void;
   onCreated?: (board: Board) => void;
 }) {
+  const { height } = useWindowDimensions();
   const create = useCreateBoard(unitId);
   const update = useUpdateBoard(unitId, board?.id ?? 0);
   const people = useBoardPeople(unitId);
@@ -77,6 +97,9 @@ export function BoardForm({
           }))
       : DEFAULT_BOARD_COLUMNS.map((column) => ({ ...column })),
   );
+  const [expandedColumnIndex, setExpandedColumnIndex] = useState<number | null>(
+    null,
+  );
   const [members, setMembers] = useState<NonNullable<BoardInput["members"]>>(
     () =>
       (board?.members ?? []).flatMap((member) =>
@@ -97,13 +120,16 @@ export function BoardForm({
     );
   }
   function reorder(index: number, direction: number) {
+    const nextIndex = index + direction;
     setColumns((old) => {
       const next = [...old];
-      [next[index], next[index + direction]] = [
-        next[index + direction],
-        next[index],
-      ];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
       return next;
+    });
+    setExpandedColumnIndex((current) => {
+      if (current === index) return nextIndex;
+      if (current === nextIndex) return index;
+      return current;
     });
   }
   async function save() {
@@ -139,6 +165,7 @@ export function BoardForm({
       setError(err);
     }
   }
+
   return (
     <Dialog
       open
@@ -146,25 +173,50 @@ export function BoardForm({
         if (!open && !pending) onClose();
       }}
     >
-      <DialogContent className="max-h-[88%] rounded-3xl p-5">
-        <DialogHeader>
-          <DialogTitle>{board ? "Board settings" : "Create board"}</DialogTitle>
+      <DialogContent
+        variant="sheet"
+        className="gap-0 px-5 pb-5 pt-2.5"
+      >
+        <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
+        <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
+          <View className="flex-row items-center gap-3">
+            <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
+              <Icon as={Kanban} size={18} className="text-white" />
+            </View>
+            <View className="flex-1 gap-0.5">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                {board ? "Board settings" : "Create board"}
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                {board
+                  ? "Update details, workflow stages, and team access"
+                  : "Set up a clean workspace for your team tasks"}
+              </Text>
+            </View>
+          </View>
         </DialogHeader>
+
         <ScrollView
+          style={{ maxHeight: Math.max(300, height * 0.62) }}
+          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-4 pb-4"
+          contentContainerClassName="gap-3.5 py-3.5"
         >
-          <View className="gap-2">
-            <Text className="text-sm font-semibold">Board name</Text>
+          {/* Details card */}
+          <View className="gap-3 rounded-2xl border border-border/70 bg-card p-3.5">
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Board details
+            </Text>
             <Input
               accessibilityLabel="Board name"
-              placeholder="e.g. Product launch"
+              placeholder="Board name (e.g. Product launch)"
               value={name}
               onChangeText={setName}
               maxLength={255}
+              className="h-11 rounded-xl border-border/80 bg-background font-medium"
             />
             {keepLongDescription ? (
-              <View className="gap-2 rounded-xl bg-muted/40 p-3">
+              <View className="gap-2 rounded-xl border border-border/70 bg-secondary/45 p-3">
                 <Text
                   numberOfLines={2}
                   className="text-sm text-muted-foreground"
@@ -177,18 +229,22 @@ export function BoardForm({
                 </Text>
                 <Button
                   variant="outline"
+                  size="sm"
+                  className="self-start rounded-lg"
                   onPress={() => {
                     setDescription("");
                     setDescriptionEdited(true);
                   }}
                 >
-                  <Text>Replace description</Text>
+                  <Text className="text-xs font-semibold">
+                    Replace description
+                  </Text>
                 </Button>
               </View>
             ) : (
               <Input
                 accessibilityLabel="Board description"
-                placeholder="What is this board for?"
+                placeholder="Short description (optional)"
                 value={description}
                 onChangeText={(value) => {
                   setDescription(value);
@@ -196,25 +252,81 @@ export function BoardForm({
                 }}
                 multiline
                 maxLength={BOARD_DESCRIPTION_INLINE_EDIT_LIMIT}
-                className="min-h-20"
+                className="min-h-16 rounded-xl border-border/80 bg-background py-2.5"
               />
             )}
           </View>
-          <View className="gap-2">
-            <Text className="text-sm font-semibold">Visibility</Text>
+
+          {/* Visibility card */}
+          <View className="gap-2.5 rounded-2xl border border-border/70 bg-card p-3.5">
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Visibility
+            </Text>
             <View className="flex-row gap-2">
-              {(["private", "sbu"] as const).map((value) => (
-                <Button
-                  key={value}
-                  className="flex-1"
-                  variant={visibility === value ? "secondary" : "outline"}
-                  onPress={() => setVisibility(value)}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: visibility === "private" }}
+                onPress={() => setVisibility("private")}
+                className={cn(
+                  "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                  visibility === "private"
+                    ? "border-planning/40 bg-pastel-planning"
+                    : "border-border/80 bg-secondary/40",
+                )}
+              >
+                <Icon
+                  as={Lock}
+                  size={15}
+                  className={
+                    visibility === "private"
+                      ? "text-planning"
+                      : "text-muted-foreground"
+                  }
+                />
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    visibility === "private"
+                      ? "text-planning"
+                      : "text-foreground",
+                  )}
                 >
-                  <Text className="text-xs">
-                    {value === "private" ? "Private" : "Public within SBU"}
-                  </Text>
-                </Button>
-              ))}
+                  Private
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: visibility === "sbu" }}
+                onPress={() => setVisibility("sbu")}
+                className={cn(
+                  "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                  visibility === "sbu"
+                    ? "border-pastel-info-border bg-pastel-info"
+                    : "border-border/80 bg-secondary/40",
+                )}
+              >
+                <Icon
+                  as={Globe}
+                  size={15}
+                  className={
+                    visibility === "sbu"
+                      ? "text-brand-primary"
+                      : "text-muted-foreground"
+                  }
+                />
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "text-xs font-semibold",
+                    visibility === "sbu"
+                      ? "text-brand-primary"
+                      : "text-foreground",
+                  )}
+                >
+                  Public within SBU
+                </Text>
+              </Pressable>
             </View>
             <Text className="text-xs text-muted-foreground">
               {visibility === "private"
@@ -222,229 +334,405 @@ export function BoardForm({
                 : "SBU members can view. Editing requires a board role."}
             </Text>
           </View>
-          <View className="gap-3">
-            <Text className="text-sm font-semibold">Workflow columns</Text>
-            {columns.map((column, index) => (
-              <View
-                key={column.id ?? `new-${index}`}
-                className="gap-2 rounded-2xl border border-border bg-muted/30 p-3"
-              >
-                <View className="flex-row items-center gap-1">
-                  <Input
-                    accessibilityLabel={`Column ${index + 1} name`}
-                    value={column.name}
-                    onChangeText={(name) => changeColumn(index, { name })}
-                    className="flex-1"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    accessibilityLabel={`Move ${column.name} left`}
-                    disabled={index === 0}
-                    onPress={() => reorder(index, -1)}
-                  >
-                    <Icon as={ArrowUp} size={16} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    accessibilityLabel={`Move ${column.name} right`}
-                    disabled={index === columns.length - 1}
-                    onPress={() => reorder(index, 1)}
-                  >
-                    <Icon as={ArrowDown} size={16} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    accessibilityLabel={`Remove ${column.name}`}
-                    disabled={columns.length === 1}
-                    onPress={() =>
-                      setColumns((old) => old.filter((_, i) => i !== index))
-                    }
-                  >
-                    <Icon as={X} size={16} className="text-destructive" />
-                  </Button>
-                </View>
-                <Select
-                  value={{
-                    value: String(column.category),
-                    label: BOARD_CATEGORIES[column.category],
-                  }}
-                  onValueChange={(option) => {
-                    if (option)
-                      changeColumn(index, {
-                        category: Number(option.value) as BoardColumnCategory,
-                      });
-                  }}
-                >
-                  <SelectTrigger
-                    accessibilityLabel={`Column ${index + 1} category`}
-                  >
-                    <SelectValue placeholder="Category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BOARD_CATEGORIES.map((label, i) => (
-                      <SelectItem key={label} value={String(i)} label={label} />
-                    ))}
-                  </SelectContent>
-                </Select>
-                <View className="flex-row flex-wrap gap-1">
-                  {BOARD_COLORS.map((color) => (
-                    <Button
-                      key={color}
-                      variant="ghost"
-                      size="icon"
-                      className="size-9"
-                      accessibilityLabel={`${column.name} color ${color}`}
-                      accessibilityState={{ selected: column.color === color }}
-                      onPress={() => changeColumn(index, { color })}
-                    >
-                      <View
-                        style={{
-                          backgroundColor: color,
-                          borderWidth: column.color === color ? 3 : 0,
-                          borderColor: "#0f172a",
-                        }}
-                        className="size-6 rounded-full"
-                      />
-                    </Button>
-                  ))}
+
+          {/* Workflow columns card */}
+          <View className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+            <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3.5 py-2.5">
+              <View className="flex-row items-center gap-2">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Workflow columns
+                </Text>
+                <View className="rounded-full bg-background px-2 py-0.5">
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {columns.length}
+                  </Text>
                 </View>
               </View>
-            ))}
-            <Button
-              variant="outline"
-              onPress={() =>
-                setColumns((old) => [
-                  ...old,
-                  { name: "", category: 4, color: "#8b5cf6" },
-                ])
-              }
-            >
-              <Icon as={Plus} size={16} />
-              <Text>Add column</Text>
-            </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 rounded-lg bg-pastel-info px-2.5"
+                onPress={() => {
+                  const nextIndex = columns.length;
+                  setColumns((old) => [
+                    ...old,
+                    { name: "", category: 4, color: "#8b5cf6" },
+                  ]);
+                  setExpandedColumnIndex(nextIndex);
+                }}
+              >
+                <Icon as={Plus} size={13} className="text-brand-primary" />
+                <Text className="text-xs font-semibold text-brand-primary">
+                  Add column
+                </Text>
+              </Button>
+            </View>
+
+            {columns.map((column, index) => {
+              const isExpanded = expandedColumnIndex === index;
+              return (
+                <View
+                  key={column.id ?? `new-${index}`}
+                  className={cn(
+                    "px-3 py-2.5",
+                    index > 0 && "border-t border-border/60",
+                    isExpanded && "bg-secondary/25",
+                  )}
+                >
+                  <View className="flex-row items-center gap-2">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Customize ${column.name || `column ${index + 1}`}`}
+                      onPress={() =>
+                        setExpandedColumnIndex(isExpanded ? null : index)
+                      }
+                      className={cn(
+                        "size-7 items-center justify-center rounded-full border",
+                        isExpanded
+                          ? "border-brand-navy bg-background"
+                          : "border-border/70 bg-secondary/40",
+                      )}
+                    >
+                      <View
+                        style={{ backgroundColor: column.color }}
+                        className="size-4 rounded-full"
+                      />
+                    </Pressable>
+
+                    <Input
+                      accessibilityLabel={`Column ${index + 1} name`}
+                      placeholder="Column name"
+                      value={column.name}
+                      onChangeText={(value) =>
+                        changeColumn(index, { name: value })
+                      }
+                      className="h-9 flex-1 rounded-xl border-border/70 bg-background px-2.5 text-sm font-medium"
+                    />
+
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        setExpandedColumnIndex(isExpanded ? null : index)
+                      }
+                      className={cn(
+                        "flex-row items-center gap-1 rounded-lg border px-2 py-1.5",
+                        isExpanded
+                          ? "border-brand-navy bg-brand-navy"
+                          : "border-border/70 bg-secondary/50",
+                      )}
+                    >
+                      <Icon
+                        as={Palette}
+                        size={12}
+                        className={
+                          isExpanded ? "text-white" : "text-muted-foreground"
+                        }
+                      />
+                    </Pressable>
+
+                    <View className="flex-row items-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 rounded-lg"
+                        accessibilityLabel={`Move ${column.name} left`}
+                        disabled={index === 0}
+                        onPress={() => reorder(index, -1)}
+                      >
+                        <Icon
+                          as={ArrowUp}
+                          size={14}
+                          className="text-muted-foreground"
+                        />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 rounded-lg"
+                        accessibilityLabel={`Move ${column.name} right`}
+                        disabled={index === columns.length - 1}
+                        onPress={() => reorder(index, 1)}
+                      >
+                        <Icon
+                          as={ArrowDown}
+                          size={14}
+                          className="text-muted-foreground"
+                        />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 rounded-lg"
+                        accessibilityLabel={`Remove ${column.name}`}
+                        disabled={columns.length === 1}
+                        onPress={() => {
+                          setColumns((old) =>
+                            old.filter((_, i) => i !== index),
+                          );
+                          setExpandedColumnIndex((current) =>
+                            current === index
+                              ? null
+                              : current !== null && current > index
+                                ? current - 1
+                                : current,
+                          );
+                        }}
+                      >
+                        <Icon as={X} size={14} className="text-destructive" />
+                      </Button>
+                    </View>
+                  </View>
+
+                  {isExpanded ? (
+                    <View className="mt-2.5 gap-2.5 rounded-xl border border-border/70 bg-background p-2.5">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                          Stage type
+                        </Text>
+                        <Select
+                          value={{
+                            value: String(column.category),
+                            label: BOARD_CATEGORIES[column.category],
+                          }}
+                          onValueChange={(option) => {
+                            if (option)
+                              changeColumn(index, {
+                                category: Number(
+                                  option.value,
+                                ) as BoardColumnCategory,
+                              });
+                          }}
+                        >
+                          <SelectTrigger
+                            accessibilityLabel={`Column ${index + 1} category`}
+                            className="h-9 min-w-36 rounded-lg border-border/80 bg-secondary/35"
+                          >
+                            <SelectValue placeholder="Category" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {BOARD_CATEGORIES.map((label, i) => (
+                              <SelectItem
+                                key={label}
+                                value={String(i)}
+                                label={label}
+                              />
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </View>
+
+                      <View className="flex-row items-center justify-between">
+                        {BOARD_COLORS.map((color) => {
+                          const selected = column.color === color;
+                          return (
+                            <Pressable
+                              key={color}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${column.name} color ${color}`}
+                              accessibilityState={{ selected }}
+                              onPress={() => changeColumn(index, { color })}
+                              style={{ backgroundColor: color }}
+                              className="size-7 items-center justify-center rounded-full"
+                            >
+                              {selected ? (
+                                <Icon
+                                  as={Check}
+                                  size={14}
+                                  className="text-white"
+                                />
+                              ) : null}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+
             {board ? (
-              <Text className="text-xs text-muted-foreground">
-                Removing a column also changes where its tasks live. Changes
-                apply when you save.
-              </Text>
+              <View className="border-t border-border/60 bg-secondary/30 px-3.5 py-2">
+                <Text className="text-xs text-muted-foreground">
+                  Removing a column moves its tasks. Changes apply when saved.
+                </Text>
+              </View>
             ) : null}
           </View>
-          <View className="gap-3">
-            <Text className="text-sm font-semibold">Members & access</Text>
+
+          {/* Members & access card */}
+          <View className="gap-3 rounded-2xl border border-border/70 bg-card p-3.5">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-1.5">
+                <Icon as={Users} size={14} className="text-brand-primary" />
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Members & access
+                </Text>
+              </View>
+              {members.length > 0 ? (
+                <View className="rounded-full bg-pastel-info px-2 py-0.5">
+                  <Text className="text-xs font-semibold text-brand-primary">
+                    {members.length} invited
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
             {board?.members
               .filter((m) => m.role === "owner")
               .map((m) => (
-                <Text key={m.id} className="text-xs text-muted-foreground">
-                  {m.user.full_name} · Owner
-                </Text>
+                <View
+                  key={m.id}
+                  className="flex-row items-center justify-between rounded-xl border border-warning/30 bg-pastel-warning/45 px-3 py-2"
+                >
+                  <Text className="text-sm font-semibold text-foreground">
+                    {m.user.full_name}
+                  </Text>
+                  <View className="flex-row items-center gap-1 rounded-full bg-pastel-warning px-2 py-0.5">
+                    <Icon as={Crown} size={11} className="text-warning" />
+                    <Text className="text-xs font-semibold text-warning">
+                      Owner
+                    </Text>
+                  </View>
+                </View>
               ))}
+
             {members.map((member) => (
               <View
                 key={member.user_id}
-                className="gap-2 rounded-xl border border-border p-3"
+                className="flex-row items-center gap-2 rounded-xl border border-border/70 bg-secondary/30 px-3 py-2"
               >
-                <Text className="text-sm font-medium">
+                <Text
+                  numberOfLines={1}
+                  className="flex-1 text-sm font-medium text-foreground"
+                >
                   {people.data?.find((p) => p.id === member.user_id)
                     ?.full_name ??
                     board?.members.find((m) => m.user.id === member.user_id)
                       ?.user.full_name ??
                     "Member"}
                 </Text>
-                <View className="flex-row items-center gap-2">
-                  <Select
-                    value={{ value: member.role, label: member.role }}
-                    onValueChange={(option) => {
-                      if (option)
-                        setMembers((old) =>
-                          old.map((m) =>
-                            m.user_id === member.user_id
-                              ? {
-                                  ...m,
-                                  role: option.value as typeof member.role,
-                                }
-                              : m,
-                          ),
-                        );
-                    }}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="Role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {["admin", "editor", "viewer"].map((role) => (
-                        <SelectItem key={role} value={role} label={role} />
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    accessibilityLabel={`Remove member ${member.user_id}`}
-                    onPress={() =>
+                <Select
+                  value={{ value: member.role, label: member.role }}
+                  onValueChange={(option) => {
+                    if (option)
                       setMembers((old) =>
-                        old.filter((m) => m.user_id !== member.user_id),
-                      )
-                    }
-                  >
-                    <Icon as={X} size={16} />
-                  </Button>
-                </View>
+                        old.map((m) =>
+                          m.user_id === member.user_id
+                            ? {
+                                ...m,
+                                role: option.value as typeof member.role,
+                              }
+                            : m,
+                        ),
+                      );
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-28 rounded-lg border-border/80 bg-background">
+                    <SelectValue placeholder="Role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["admin", "editor", "viewer"].map((role) => (
+                      <SelectItem key={role} value={role} label={role} />
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 rounded-lg"
+                  accessibilityLabel={`Remove member ${member.user_id}`}
+                  onPress={() =>
+                    setMembers((old) =>
+                      old.filter((m) => m.user_id !== member.user_id),
+                    )
+                  }
+                >
+                  <Icon as={X} size={15} className="text-muted-foreground" />
+                </Button>
               </View>
             ))}
-            <Input
-              accessibilityLabel="Search people to invite"
-              placeholder="Search people by name or email"
-              value={peopleSearch}
-              onChangeText={setPeopleSearch}
-            />
-            <Select
-              value={undefined}
-              onValueChange={(option) => {
-                if (option)
-                  setMembers((old) =>
-                    old.some((m) => m.user_id === Number(option.value))
-                      ? old
-                      : [
-                          ...old,
-                          { user_id: Number(option.value), role: "editor" },
-                        ],
-                  );
-              }}
-            >
-              <SelectTrigger accessibilityLabel="Invite board member">
-                <SelectValue placeholder="Invite a member" />
-              </SelectTrigger>
-              <SelectContent>
-                {people.data
-                  ?.filter(
-                    (person) =>
-                      person.id !== board?.created_by?.id &&
-                      !members.some((m) => m.user_id === person.id) &&
-                      `${person.full_name} ${person.email}`
-                        .toLowerCase()
-                        .includes(peopleSearch.trim().toLowerCase()),
-                  )
-                  .map((person) => (
-                    <SelectItem
-                      key={person.id}
-                      value={String(person.id)}
-                      label={person.full_name}
-                    />
-                  ))}
-              </SelectContent>
-            </Select>
+
+            <View className="gap-2">
+              <View className="flex-row items-center rounded-xl border border-border/80 bg-background px-3">
+                <Icon as={Search} size={15} className="text-muted-foreground" />
+                <Input
+                  accessibilityLabel="Search people to invite"
+                  placeholder="Search people by name or email"
+                  value={peopleSearch}
+                  onChangeText={setPeopleSearch}
+                  className="h-10 flex-1 border-0 bg-transparent px-2 shadow-none"
+                />
+              </View>
+              <Select
+                value={undefined}
+                onValueChange={(option) => {
+                  if (option)
+                    setMembers((old) =>
+                      old.some((m) => m.user_id === Number(option.value))
+                        ? old
+                        : [
+                            ...old,
+                            { user_id: Number(option.value), role: "editor" },
+                          ],
+                    );
+                }}
+              >
+                <SelectTrigger
+                  accessibilityLabel="Invite board member"
+                  className="h-10 rounded-xl border-border/80 bg-background"
+                >
+                  <SelectValue placeholder="Invite a member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {people.data
+                    ?.filter(
+                      (person) =>
+                        person.id !== board?.created_by?.id &&
+                        !members.some((m) => m.user_id === person.id) &&
+                        `${person.full_name} ${person.email}`
+                          .toLowerCase()
+                          .includes(peopleSearch.trim().toLowerCase()),
+                    )
+                    .map((person) => (
+                      <SelectItem
+                        key={person.id}
+                        value={String(person.id)}
+                        label={person.full_name}
+                      />
+                    ))}
+                </SelectContent>
+              </Select>
+            </View>
             <ApiFeedback error={people.error} loading={people.isLoading} />
           </View>
+
           <ApiFeedback error={error} />
-          <Button variant="navy" disabled={pending} onPress={() => void save()}>
-            <Text>
+        </ScrollView>
+
+        <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+          <Button
+            variant="outline"
+            disabled={pending}
+            className="h-11 rounded-xl border-border/80 px-4"
+            onPress={onClose}
+          >
+            <Text className="text-sm font-semibold text-muted-foreground">
+              Cancel
+            </Text>
+          </Button>
+          <Button
+            variant="navy"
+            disabled={pending}
+            className="h-11 flex-1 rounded-xl"
+            onPress={() => void save()}
+          >
+            <Icon as={board ? Check : Plus} size={16} className="text-white" />
+            <Text className="text-sm font-semibold text-white">
               {pending ? "Saving..." : board ? "Save board" : "Create board"}
             </Text>
           </Button>
-        </ScrollView>
+        </View>
       </DialogContent>
     </Dialog>
   );
