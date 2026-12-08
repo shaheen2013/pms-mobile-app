@@ -7,7 +7,10 @@ import { Keyboard, Platform } from "react-native";
  * edge-to-edge Android windows do not resize the overlay automatically.
  */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(() => {
+    if (Platform.OS === "web") return 0;
+    return Math.max(0, Math.round(Keyboard.metrics?.()?.height ?? 0));
+  });
 
   useEffect(() => {
     if (Platform.OS === "web") return;

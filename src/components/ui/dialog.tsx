@@ -89,11 +89,6 @@ function DialogOverlay({
           entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
           exiting={FadeOut.duration(180).reduceMotion(ReduceMotion.System)}
           as="Pressable"
-          style={
-            variant === "sheet" && keyboardHeight > 0
-              ? { paddingBottom: keyboardHeight }
-              : undefined
-          }
         >
           <NativeOnlyAnimatedView
             className={cn("w-full items-center", contentContainerClassName)}
@@ -101,7 +96,10 @@ function DialogOverlay({
             exiting={contentExiting}
             style={
               variant === "sheet" && keyboardHeight > 0
-                ? { maxHeight: Math.max(240, windowHeight - keyboardHeight - 32) }
+                ? {
+                    marginBottom: keyboardHeight,
+                    maxHeight: Math.max(240, windowHeight - keyboardHeight - 40),
+                  }
                 : undefined
             }
           >
