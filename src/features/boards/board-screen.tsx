@@ -11,6 +11,7 @@ import {
   Search,
   Star,
   Users,
+  X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
@@ -23,6 +24,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   CardListSkeleton,
   KanbanBoardSkeleton,
@@ -83,6 +85,8 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type { BoardTask } from "@/lib/api/types";
+import { resolveUserProfile } from "@/lib/user-profile";
+import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function BoardKanbanScreen() {
@@ -113,6 +117,14 @@ function BoardWorkspace({
   const tasksQuery = useBoardTasks(unitId, boardId);
   const permissions = useBoardPermissions(unitId);
   const me = useCurrentEmployee();
+  const access = useAuthStore((state) => state.access);
+  const authEmail = useAuthStore((state) => state.email);
+  const storedUser = useAuthStore((state) => state.user);
+  const {
+    displayName: myName,
+    initials: myInitials,
+    avatarUri: myAvatarUri,
+  } = resolveUserProfile(me.data ?? storedUser, access, authEmail);
   const update = useUpdateBoardTask(unitId, boardId);
   const deleteTask = useDeleteBoardTask(unitId, boardId);
   const deleteBoard = useDeleteBoard(unitId);
@@ -285,14 +297,48 @@ function BoardWorkspace({
               tasks
             </Text>
           </View>
+          {board ? (
+            <Button
+              variant="navyGhost"
+              size="icon"
+              className="size-9"
+              accessibilityLabel={
+                board.is_favorite ? "Unstar board" : "Star board"
+              }
+              disabled={favorite.isPending}
+              onPress={() =>
+                favorite.mutate({
+                  content_type: "pms.board",
+                  target_id: boardId,
+                  name: board.name,
+                })
+              }
+            >
+              <Icon
+                as={Star}
+                size={17}
+                className={board.is_favorite ? "text-amber-400" : "text-white"}
+                fill={board.is_favorite ? "#fbbf24" : "none"}
+              />
+            </Button>
+          ) : null}
           <Button
             variant="navyGhost"
             size="icon"
-            className="size-10"
+            className="size-9"
+            accessibilityLabel="Board members"
+            onPress={() => setMembersOpen(true)}
+          >
+            <Icon as={Users} size={17} className="text-white" />
+          </Button>
+          <Button
+            variant="navyGhost"
+            size="icon"
+            className="size-9"
             accessibilityLabel="Board activity"
             onPress={() => setActivityOpen(true)}
           >
-            <Icon as={History} size={18} className="text-white" />
+            <Icon as={History} size={17} className="text-white" />
           </Button>
           {board && canManage && permissions.can("pms.change_board") ? (
             <BoardSettings unitId={unitId} board={board} />
@@ -302,105 +348,138 @@ function BoardWorkspace({
           className="flex-1 overflow-hidden rounded-t-3xl bg-background"
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         >
-          <View className="gap-3 border-b border-border/60 px-4 py-4">
-            <View className="flex-row items-center gap-2">
-              <View className="flex-row rounded-xl bg-muted p-1">
+          <View className="gap-2.5 border-b border-border/60 px-4 pb-3 pt-3.5">
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="h-10 flex-row items-center gap-1 rounded-2xl border border-border/70 bg-secondary p-1">
                 {(
                   [
                     { value: "board", icon: Kanban, label: "Board" },
                     { value: "list", icon: List, label: "List" },
                   ] as const
-                ).map((entry) => (
-                  <Button
-                    key={entry.value}
-                    variant={view === entry.value ? "outline" : "ghost"}
-                    className="h-9 gap-1.5 rounded-lg px-3"
-                    accessibilityState={{ selected: view === entry.value }}
-                    onPress={() => setView(entry.value)}
-                  >
-                    <Icon as={entry.icon} size={15} />
-                    <Text className="text-xs">{entry.label}</Text>
-                  </Button>
-                ))}
+                ).map((entry) => {
+                  const active = view === entry.value;
+                  return (
+                    <Button
+                      key={`${entry.value}-${active ? "on" : "off"}`}
+                      variant={active ? "navy" : "ghost"}
+                      className={cn(
+                        "h-full gap-1.5 rounded-xl px-3.5 shadow-none",
+                        !active && "bg-transparent",
+                      )}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setView(entry.value)}
+                    >
+                      <Icon
+                        as={entry.icon}
+                        size={14}
+                        className={
+                          active ? "text-white" : "text-muted-foreground"
+                        }
+                      />
+                      <Text
+                        className={cn(
+                          "text-xs",
+                          active
+                            ? "font-semibold text-white"
+                            : "font-medium text-muted-foreground",
+                        )}
+                      >
+                        {entry.label}
+                      </Text>
+                    </Button>
+                  );
+                })}
               </View>
-              <View className="flex-1" />
-              <Button
-                variant={meOnly ? "secondary" : "ghost"}
-                size="sm"
-                className="h-11 rounded-xl"
-                disabled={me.isLoading}
-                accessibilityState={{ selected: meOnly }}
-                onPress={() => setMeOnly(!meOnly)}
-              >
-                <Text>Me</Text>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11"
-                accessibilityLabel="Board members"
-                onPress={() => setMembersOpen(true)}
-              >
-                <Icon as={Users} size={18} />
-              </Button>
-              {board ? (
+              {canEdit ? (
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
-                  accessibilityLabel={
-                    board.is_favorite ? "Unstar board" : "Star board"
-                  }
-                  disabled={favorite.isPending}
-                  onPress={() =>
-                    favorite.mutate({
-                      content_type: "pms.board",
-                      target_id: boardId,
-                      name: board.name,
-                    })
-                  }
+                  variant="navy"
+                  className="h-10 gap-1.5 rounded-xl px-3.5 shadow-xs"
+                  accessibilityLabel="Add board task"
+                  onPress={() => setCreateColumn(null)}
                 >
-                  <Icon
-                    as={Star}
-                    size={18}
-                    className={
-                      board.is_favorite
-                        ? "text-warning"
-                        : "text-muted-foreground"
-                    }
-                    fill={board.is_favorite ? "#f59e0b" : "none"}
-                  />
+                  <Icon as={Plus} size={16} className="text-white" />
+                  <Text className="text-xs font-semibold text-white">
+                    New task
+                  </Text>
                 </Button>
               ) : null}
             </View>
             <View className="flex-row items-center gap-2">
-              <View className="h-11 flex-1 flex-row items-center gap-2 rounded-xl border border-input px-3">
+              <View className="h-11 flex-1 flex-row items-center gap-2 rounded-xl border border-input bg-card px-3">
                 <Icon as={Search} size={16} className="text-muted-foreground" />
                 <Input
                   accessibilityLabel="Search tasks"
                   placeholder="Search tasks..."
                   value={search}
                   onChangeText={setSearch}
-                  className="h-full flex-1 border-0 bg-transparent px-0 shadow-none"
+                  className="h-full flex-1 border-0 bg-transparent px-0 text-sm shadow-none"
                 />
+                {search.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 rounded-full"
+                    accessibilityLabel="Clear search"
+                    onPress={() => setSearch("")}
+                  >
+                    <Icon as={X} size={14} className="text-muted-foreground" />
+                  </Button>
+                ) : null}
               </View>
+              <Button
+                key={meOnly ? "me-on" : "me-off"}
+                variant="ghost"
+                size="sm"
+                className={cn(
+                  "h-11 flex-row items-center gap-1.5 rounded-xl border px-2.5 shadow-xs",
+                  meOnly
+                    ? "border-brand-navy bg-brand-navy"
+                    : "border-input bg-card",
+                )}
+                disabled={me.isLoading}
+                accessibilityState={{ selected: meOnly }}
+                onPress={() => setMeOnly(!meOnly)}
+              >
+                <Avatar
+                  alt={myName}
+                  className={cn(
+                    "size-6 border",
+                    meOnly ? "border-white/50" : "border-pastel-info-border",
+                  )}
+                >
+                  {myAvatarUri ? (
+                    <AvatarImage source={{ uri: myAvatarUri }} />
+                  ) : null}
+                  <AvatarFallback
+                    className={meOnly ? "bg-white/20" : "bg-pastel-info"}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold",
+                        meOnly ? "text-white" : "text-primary",
+                      )}
+                    >
+                      {myInitials}
+                    </Text>
+                  </AvatarFallback>
+                </Avatar>
+                <Text
+                  className={cn(
+                    "text-xs",
+                    meOnly
+                      ? "font-semibold text-white"
+                      : "font-medium text-foreground",
+                  )}
+                >
+                  Me
+                </Text>
+              </Button>
               <FilterTriggerButton
                 activeCount={activeFilterCount}
                 accessibilityLabel="Task filters"
                 className="size-11 rounded-xl"
                 onPress={() => setFiltersOpen(true)}
               />
-              {canEdit ? (
-                <Button
-                  variant="navy"
-                  size="icon"
-                  className="size-11 rounded-xl"
-                  accessibilityLabel="Add board task"
-                  onPress={() => setCreateColumn(null)}
-                >
-                  <Icon as={Plus} size={20} className="text-white" />
-                </Button>
-              ) : null}
             </View>
             <ApiFeedback
               loading={boardQuery.isLoading || tasksQuery.isLoading}
