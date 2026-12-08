@@ -60,17 +60,18 @@ export function AppTabBar({
                 value={route.key}
                 aria-controls={`tab-panel-${route.name}`}
                 accessibilityLabel={options.title ?? route.name}
-                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:bg-transparent"
+                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:border-transparent dark:bg-transparent"
                 onLongPress={() =>
                   emitter.emit({ type: "tabLongPress", target: route.key })
                 }
               >
-                <View
-                  className={cn(
-                    "h-8 w-14 items-center justify-center rounded-full",
-                    focused && "bg-pastel-info",
-                  )}
-                >
+                <View className="relative h-8 w-14 items-center justify-center overflow-hidden rounded-2xl">
+                  {focused ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-2xl bg-pastel-info"
+                    />
+                  ) : null}
                   <Icon
                     as={TAB_ICONS[name] ?? Home}
                     size={20}

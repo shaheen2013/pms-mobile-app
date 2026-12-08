@@ -382,14 +382,17 @@ function BoardsWorkspace({
                 setSearch("");
               }}
             >
-              <TabsList className="h-12 w-full rounded-full border border-border/70 bg-secondary p-1">
+              <TabsList className="h-12 w-full rounded-3xl border border-border/70 bg-secondary p-1">
                 <TabsTrigger
                   value="overview"
-                  className={cn(
-                    "flex-1 rounded-full",
-                    overview && "bg-brand-navy dark:bg-brand-navy",
-                  )}
+                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent shadow-none dark:border-transparent dark:bg-transparent"
                 >
+                  {overview ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                    />
+                  ) : null}
                   <Text
                     className={
                       overview
@@ -402,11 +405,14 @@ function BoardsWorkspace({
                 </TabsTrigger>
                 <TabsTrigger
                   value="all"
-                  className={cn(
-                    "flex-1 rounded-full",
-                    !overview && "bg-brand-navy dark:bg-brand-navy",
-                  )}
+                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent shadow-none dark:border-transparent dark:bg-transparent"
                 >
+                  {!overview ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                    />
+                  ) : null}
                   <Text
                     className={
                       !overview
