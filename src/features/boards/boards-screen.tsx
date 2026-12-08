@@ -20,10 +20,7 @@ import {
 import { useEffect, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import {
-  CardListSkeleton,
-  CompactRowSkeleton,
-} from "@/components/ui/app-skeletons";
+import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -593,122 +590,282 @@ function BoardsWorkspace({
 
             {/* Collapsible Board Health Summary */}
             {overview ? (
-              <Card className="overflow-hidden rounded-2xl border-border/70 bg-muted/35 py-0 shadow-none">
+              <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs">
                 <Button
                   variant="ghost"
-                  className="h-auto justify-between gap-3 rounded-2xl px-3.5 py-3"
+                  className="h-auto w-full flex-row items-center justify-between gap-3 rounded-2xl px-3.5 py-3"
                   onPress={() => setSummaryOpen(!summaryOpen)}
                 >
-                  <View className="flex-row items-center gap-2.5">
-                    <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
-                      <Icon as={Activity} size={16} className="text-primary" />
+                  <View className="flex-1 flex-row items-center gap-3">
+                    <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+                      <Icon as={Activity} size={17} className="text-primary" />
                     </View>
-                    <View className="gap-0.5">
-                      <Text className="text-sm font-semibold text-foreground">
-                        Board health
-                      </Text>
-                      <Text className="text-caption text-muted-foreground">
-                        {boards.data?.length ?? 0} boards · Tap to filter tasks
+                    <View className="flex-1 gap-0.5">
+                      <View className="flex-row items-center gap-2">
+                        <Text className="text-sm font-semibold text-foreground">
+                          Board health
+                        </Text>
+                        {boardFilter !== undefined ? (
+                          <View className="rounded-xl bg-pastel-info px-1.5 py-0.5">
+                            <Text className="text-micro font-semibold text-primary">
+                              Filtered
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        className="text-micro text-muted-foreground"
+                      >
+                        {boardFilter !== undefined
+                          ? (boards.data?.find((b) => b.id === boardFilter)
+                              ?.name ?? "Filtered board")
+                          : `${boards.data?.length ?? 0} active boards · Tap to inspect`}
                       </Text>
                     </View>
                   </View>
-                  <View className="flex-row items-center gap-1 rounded-full bg-background px-2.5 py-1">
-                    <Text className="text-xs font-semibold text-primary">
+                  <View
+                    key={summaryOpen ? "summary-open" : "summary-closed"}
+                    className={cn(
+                      "flex-row items-center gap-1 rounded-xl border px-2.5 py-1.5",
+                      summaryOpen
+                        ? "border-border/80 bg-muted/70"
+                        : "border-pastel-info-border bg-pastel-info/60",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-xs font-semibold",
+                        summaryOpen ? "text-foreground" : "text-primary",
+                      )}
+                    >
                       {summaryOpen ? "Hide" : "Show summary"}
                     </Text>
                     <Icon
                       as={summaryOpen ? ChevronUp : ChevronDown}
                       size={14}
-                      className="text-primary"
+                      className={
+                        summaryOpen ? "text-foreground" : "text-primary"
+                      }
                     />
                   </View>
                 </Button>
                 {summaryOpen ? (
-                  <View className="gap-2.5 border-t border-border/50 px-3.5 pb-3.5 pt-3">
+                  <View className="gap-2.5 border-t border-border/60 bg-secondary/45 px-3.5 pb-3.5 pt-3">
                     <ApiFeedback
                       error={summary.error}
                       loading={summary.isLoading}
-                      skeleton={<CompactRowSkeleton count={2} />}
+                      skeleton={
+                        <View className="flex-row gap-2.5">
+                          {[0, 1].map((idx) => (
+                            <View
+                              key={idx}
+                              className="w-60 gap-3 rounded-2xl border border-border/70 bg-card p-3.5"
+                            >
+                              <View className="flex-row items-center justify-between gap-2">
+                                <Skeleton className="h-4 w-28 rounded-md" />
+                                <Skeleton className="h-5 w-14 rounded-xl" />
+                              </View>
+                              <View className="gap-1.5">
+                                <Skeleton className="h-3 w-full rounded-md" />
+                                <Skeleton className="h-1.5 w-full rounded-full" />
+                              </View>
+                              <View className="flex-row gap-1.5">
+                                <Skeleton className="h-10 flex-1 rounded-xl" />
+                                <Skeleton className="h-10 flex-1 rounded-xl" />
+                                <Skeleton className="h-10 flex-1 rounded-xl" />
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      }
                     />
                     {summary.data?.length ? (
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        contentContainerClassName="gap-2.5"
+                        contentContainerClassName="gap-2.5 pr-1"
                       >
-                        {summary.data.map((row) => {
-                          const openCount = row.open_tasks ?? 0;
-                          const overdueCount = row.overdue ?? 0;
-                          const blockedCount = row.blocked ?? 0;
-                          const isSelected = boardFilter === row.board_id;
-                          const healthPercent =
-                            openCount > 0
-                              ? Math.max(
-                                  12,
-                                  Math.round(
-                                    ((openCount -
-                                      Math.min(openCount, overdueCount)) /
-                                      openCount) *
-                                      100,
-                                  ),
-                                )
-                              : 100;
+                        {[...summary.data]
+                          .sort((a, b) => {
+                            const urgencyA =
+                              (a.overdue ?? 0) * 3 + (a.blocked ?? 0) * 2;
+                            const urgencyB =
+                              (b.overdue ?? 0) * 3 + (b.blocked ?? 0) * 2;
+                            if (urgencyB !== urgencyA) {
+                              return urgencyB - urgencyA;
+                            }
+                            return (b.open_tasks ?? 0) - (a.open_tasks ?? 0);
+                          })
+                          .map((row) => {
+                            const openCount = row.open_tasks ?? 0;
+                            const overdueCount = row.overdue ?? 0;
+                            const blockedCount = row.blocked ?? 0;
+                            const isSelected = boardFilter === row.board_id;
+                            const healthPercent =
+                              openCount > 0
+                                ? Math.max(
+                                    12,
+                                    Math.round(
+                                      ((openCount -
+                                        Math.min(
+                                          openCount,
+                                          overdueCount + blockedCount,
+                                        )) /
+                                        openCount) *
+                                        100,
+                                    ),
+                                  )
+                                : 100;
+                            const statusTone =
+                              overdueCount > 0
+                                ? {
+                                    label: "At risk",
+                                    badgeBg: "bg-destructive/10",
+                                    badgeText: "text-destructive",
+                                    bar: "bg-destructive",
+                                  }
+                                : blockedCount > 0
+                                  ? {
+                                      label: "Blocked",
+                                      badgeBg: "bg-pastel-warning",
+                                      badgeText: "text-warning",
+                                      bar: "bg-warning",
+                                    }
+                                  : {
+                                      label: "On track",
+                                      badgeBg: "bg-pastel-success",
+                                      badgeText: "text-success",
+                                      bar: "bg-success",
+                                    };
 
-                          return (
-                            <Button
-                              key={row.board_id}
-                              variant="outline"
-                              className={cn(
-                                "h-auto w-52 flex-col items-stretch gap-2.5 rounded-xl bg-card p-3 shadow-none",
-                                isSelected && "border-primary bg-primary/5",
-                              )}
-                              onPress={() => {
-                                setBoardFilter(
-                                  isSelected ? undefined : row.board_id,
-                                );
-                                setTab("all_open");
-                              }}
-                            >
-                              <View className="flex-row items-center justify-between gap-2">
-                                <Text
-                                  numberOfLines={1}
-                                  className="flex-1 text-sm font-semibold text-foreground"
-                                >
-                                  {row.board_name}
-                                </Text>
-                                {isSelected ? (
-                                  <Badge
-                                    variant="secondary"
-                                    className="rounded-full px-1.5 py-0.5"
+                            return (
+                              <Button
+                                key={row.board_id}
+                                variant="ghost"
+                                className={cn(
+                                  "h-auto w-60 flex-col items-stretch gap-3 rounded-2xl border p-3.5 shadow-xs",
+                                  isSelected
+                                    ? "border-primary bg-selected-surface"
+                                    : "border-border/80 bg-card",
+                                )}
+                                onPress={() => {
+                                  setBoardFilter(
+                                    isSelected ? undefined : row.board_id,
+                                  );
+                                  setTab("all_open");
+                                }}
+                              >
+                                <View className="flex-row items-center justify-between gap-2">
+                                  <Text
+                                    numberOfLines={1}
+                                    className="flex-1 text-sm font-semibold text-foreground"
                                   >
-                                    <Text className="text-micro font-bold text-primary">
-                                      Filtered
-                                    </Text>
-                                  </Badge>
-                                ) : null}
-                              </View>
-                              <Progress value={healthPercent} className="h-1.5" />
-                              <View className="flex-row items-center justify-between">
-                                <Text className="text-caption font-medium text-muted-foreground">
-                                  {openCount} open
-                                </Text>
-                                <Text
-                                  className={cn(
-                                    "text-caption font-semibold",
-                                    overdueCount > 0
-                                      ? "text-destructive"
-                                      : "text-muted-foreground",
+                                    {row.board_name}
+                                  </Text>
+                                  {isSelected ? (
+                                    <Badge className="rounded-xl bg-brand-navy px-2 py-0.5">
+                                      <Text className="text-micro font-bold text-white">
+                                        Active
+                                      </Text>
+                                    </Badge>
+                                  ) : (
+                                    <View
+                                      className={cn(
+                                        "rounded-xl px-2 py-0.5",
+                                        statusTone.badgeBg,
+                                      )}
+                                    >
+                                      <Text
+                                        className={cn(
+                                          "text-micro font-semibold",
+                                          statusTone.badgeText,
+                                        )}
+                                      >
+                                        {statusTone.label}
+                                      </Text>
+                                    </View>
                                   )}
-                                >
-                                  {overdueCount} overdue
-                                </Text>
-                                <Text className="text-caption font-medium text-muted-foreground">
-                                  {blockedCount} blocked
-                                </Text>
-                              </View>
-                            </Button>
-                          );
-                        })}
+                                </View>
+
+                                <View className="gap-1.5">
+                                  <View className="flex-row items-center justify-between">
+                                    <Text className="text-micro font-medium text-muted-foreground">
+                                      Health score
+                                    </Text>
+                                    <Text
+                                      className={cn(
+                                        "text-micro font-bold",
+                                        statusTone.badgeText,
+                                      )}
+                                    >
+                                      {healthPercent}%
+                                    </Text>
+                                  </View>
+                                  <Progress
+                                    value={healthPercent}
+                                    className="h-1.5 bg-muted"
+                                    indicatorClassName={statusTone.bar}
+                                  />
+                                </View>
+
+                                <View className="flex-row gap-1.5">
+                                  <View className="flex-1 items-center rounded-xl bg-muted/60 py-1.5">
+                                    <Text className="text-xs font-bold text-foreground">
+                                      {openCount}
+                                    </Text>
+                                    <Text className="text-micro text-muted-foreground">
+                                      Open
+                                    </Text>
+                                  </View>
+                                  <View
+                                    className={cn(
+                                      "flex-1 items-center rounded-xl py-1.5",
+                                      overdueCount > 0
+                                        ? "bg-destructive/10"
+                                        : "bg-muted/60",
+                                    )}
+                                  >
+                                    <Text
+                                      className={cn(
+                                        "text-xs font-bold",
+                                        overdueCount > 0
+                                          ? "text-destructive"
+                                          : "text-foreground",
+                                      )}
+                                    >
+                                      {overdueCount}
+                                    </Text>
+                                    <Text className="text-micro text-muted-foreground">
+                                      Overdue
+                                    </Text>
+                                  </View>
+                                  <View
+                                    className={cn(
+                                      "flex-1 items-center rounded-xl py-1.5",
+                                      blockedCount > 0
+                                        ? "bg-pastel-warning/80"
+                                        : "bg-muted/60",
+                                    )}
+                                  >
+                                    <Text
+                                      className={cn(
+                                        "text-xs font-bold",
+                                        blockedCount > 0
+                                          ? "text-warning"
+                                          : "text-foreground",
+                                      )}
+                                    >
+                                      {blockedCount}
+                                    </Text>
+                                    <Text className="text-micro text-muted-foreground">
+                                      Blocked
+                                    </Text>
+                                  </View>
+                                </View>
+                              </Button>
+                            );
+                          })}
                       </ScrollView>
                     ) : !summary.isLoading && !summary.error ? (
                       <Text className="py-2 text-center text-xs text-muted-foreground">
