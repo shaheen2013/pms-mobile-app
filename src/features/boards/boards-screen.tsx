@@ -467,63 +467,30 @@ function BoardsWorkspace({
                   </Button>
                 ) : null}
               </View>
-              <FilterTriggerButton
-                activeCount={activeFilterCount}
-                accessibilityLabel="Board filters"
-                className="size-11 rounded-xl"
-                onPress={() => setFiltersOpen(true)}
-              />
-              {!overview ? (
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="size-11 rounded-xl"
-                  accessibilityLabel={
-                    newest ? "Sort oldest first" : "Sort newest first"
-                  }
-                  onPress={() => setNewest(!newest)}
-                >
-                  <Icon as={ArrowDownWideNarrow} size={18} />
-                </Button>
-              ) : null}
-            </View>
-
-            {/* Compact Assigned-to-me Avatar Chip */}
-            {overview ? (
-              <View className="flex-row items-center">
+              {overview ? (
                 <Button
                   variant="ghost"
+                  size="icon"
                   role="switch"
                   accessibilityRole="switch"
                   accessibilityState={{ checked: assignedToMe }}
                   accessibilityLabel="Assigned to me"
                   className={cn(
-                    "relative h-9 flex-row items-center gap-2 overflow-hidden rounded-2xl border pl-1.5 shadow-xs",
+                    "relative size-11 rounded-xl border p-0 shadow-xs",
                     assignedToMe
-                      ? "border-brand-navy pr-2.5"
-                      : "border-border/80 pr-3",
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-input bg-card",
                   )}
                   onPress={() =>
                     setTab(assignedToMe ? "all_open" : "assigned_to_me")
                   }
                 >
-                  {assignedToMe ? (
-                    <View
-                      pointerEvents="none"
-                      className="absolute inset-0 rounded-2xl bg-brand-navy"
-                    />
-                  ) : (
-                    <View
-                      pointerEvents="none"
-                      className="absolute inset-0 rounded-2xl bg-card"
-                    />
-                  )}
                   <Avatar
                     alt={displayName}
                     className={cn(
-                      "size-6 border",
+                      "size-7 border",
                       assignedToMe
-                        ? "border-white/40"
+                        ? "border-white/50"
                         : "border-pastel-info-border",
                     )}
                   >
@@ -545,42 +512,46 @@ function BoardsWorkspace({
                       </Text>
                     </AvatarFallback>
                   </Avatar>
-                  <Text
-                    className={cn(
-                      "text-xs",
-                      assignedToMe
-                        ? "font-semibold text-white"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    Assigned to me
-                  </Text>
-                  {assignedCount !== undefined ? (
+                  {assignedCount !== undefined && assignedCount > 0 ? (
                     <View
-                      key={assignedToMe ? "count-on" : "count-off"}
+                      key={
+                        assignedToMe ? "assigned-badge-on" : "assigned-badge-off"
+                      }
+                      pointerEvents="none"
                       className={cn(
-                        "rounded-xl px-1.5 py-0.5",
-                        assignedToMe ? "bg-white/20" : "bg-muted",
+                        "absolute -right-1 -top-1 min-w-5 items-center justify-center rounded-xl border px-1 py-0.5",
+                        assignedToMe
+                          ? "border-brand-navy bg-primary"
+                          : "border-background bg-brand-navy",
                       )}
                     >
-                      <Text
-                        className={cn(
-                          "text-micro font-bold leading-none",
-                          assignedToMe
-                            ? "text-white"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {assignedCount}
+                      <Text className="text-micro font-bold leading-none text-white">
+                        {assignedCount > 99 ? "99+" : assignedCount}
                       </Text>
                     </View>
                   ) : null}
-                  {assignedToMe ? (
-                    <Icon as={X} size={13} className="text-white/85" />
-                  ) : null}
                 </Button>
-              </View>
-            ) : null}
+              ) : null}
+              <FilterTriggerButton
+                activeCount={activeFilterCount}
+                accessibilityLabel="Board filters"
+                className="size-11 rounded-xl"
+                onPress={() => setFiltersOpen(true)}
+              />
+              {!overview ? (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11 rounded-xl"
+                  accessibilityLabel={
+                    newest ? "Sort oldest first" : "Sort newest first"
+                  }
+                  onPress={() => setNewest(!newest)}
+                >
+                  <Icon as={ArrowDownWideNarrow} size={18} />
+                </Button>
+              ) : null}
+            </View>
 
             {/* Active Filter Quick-Clear Chips */}
             {activeFilterChips.length > 0 ? (
