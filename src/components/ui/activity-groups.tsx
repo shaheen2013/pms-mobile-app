@@ -210,14 +210,14 @@ export function ActivityGroupList({
         return (
           <Card
             key={group.key}
-            className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs"
+            className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs"
           >
             <Button
               variant="ghost"
               accessibilityRole="button"
               accessibilityState={{ expanded }}
               accessibilityLabel={`${group.actorName}, ${group.items.length} ${group.items.length === 1 ? "activity" : "activities"}`}
-              className="h-auto w-full flex-row items-center justify-between gap-3 rounded-2xl px-3.5 py-3"
+              className="h-auto w-full flex-row items-center justify-between gap-3 rounded-none px-3.5 py-3"
               onPress={() =>
                 setToggled((prev) => ({
                   ...prev,

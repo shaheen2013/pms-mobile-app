@@ -639,10 +639,10 @@ function BoardsWorkspace({
 
             {/* Collapsible Board Health Summary */}
             {overview ? (
-              <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs">
+              <Card className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs">
                 <Button
                   variant="ghost"
-                  className="h-auto w-full flex-row items-center justify-between gap-3 rounded-2xl px-3.5 py-3"
+                  className="h-auto w-full flex-row items-center justify-between gap-3 rounded-none px-3.5 py-3"
                   onPress={() => setSummaryOpen(!summaryOpen)}
                 >
                   <View className="flex-1 flex-row items-center gap-3">
