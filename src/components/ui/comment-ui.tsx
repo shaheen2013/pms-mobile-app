@@ -2,20 +2,28 @@ import {
   AtSign,
   CornerDownRight,
   ExternalLink,
+  ImagePlus,
   MessageSquare,
   Paperclip,
   PencilLine,
   Send,
   SmilePlus,
   X,
+  ZoomIn,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Image, Pressable, ScrollView, View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,7 +41,11 @@ import {
   type BoardCommentReaction,
   type BoardCommentReactionGroup,
 } from "@/lib/api/types";
-import type { UploadFile } from "@/lib/api/uploads";
+import {
+  fileExtensionLabel,
+  isImageFile,
+  type UploadFile,
+} from "@/lib/api/uploads";
 import { cn } from "@/lib/utils";
 
 export const COMMENT_REACTION_META: Record<
@@ -98,9 +110,16 @@ function attachmentFileName(raw: string): string {
  * Renders formatted comment text with `@everyone` and `@[Name](membership:id)`
  * mentions highlighted cleanly inline.
  */
-export function CommentRichText({ raw }: { raw?: string | null }) {
+export function CommentRichText({
+  raw,
+  hasAttachments = false,
+}: {
+  raw?: string | null;
+  hasAttachments?: boolean;
+}) {
   const clean = messageText(raw ?? "").trim();
   if (!clean) {
+    if (hasAttachments) return null;
     return (
       <Text className="text-sm italic leading-6 text-muted-foreground">
         (Attachment)
@@ -222,25 +241,112 @@ export function CommentAttachmentRow({
   onOpen: () => void;
   rightAction?: React.ReactNode;
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const resolvedUri = resolveMediaUrl(file);
+  const name = attachmentFileName(file);
+  const isImage = isImageFile(file) && Boolean(resolvedUri);
+
+  if (isImage && resolvedUri) {
+    return (
+      <View className="gap-1.5">
+        <View className="overflow-hidden rounded-2xl border border-border/80 bg-muted/30">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Preview image ${name}`}
+            onPress={() => setPreviewOpen(true)}
+            className="active:opacity-90"
+          >
+            <Image
+              source={{ uri: resolvedUri }}
+              className="h-48 w-full bg-muted/40"
+              resizeMode="cover"
+            />
+          </Pressable>
+          <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPreviewOpen(true)}
+              className="flex-1 flex-row items-center gap-2"
+            >
+              <Icon as={ZoomIn} size={14} className="text-primary" />
+              <Text
+                numberOfLines={1}
+                className="flex-1 text-xs font-medium text-foreground"
+              >
+                {name}
+              </Text>
+            </Pressable>
+            <View className="flex-row items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 rounded-lg"
+                accessibilityLabel={`Open ${name} in browser`}
+                onPress={onOpen}
+              >
+                <Icon
+                  as={ExternalLink}
+                  size={13}
+                  className="text-muted-foreground"
+                />
+              </Button>
+              {rightAction}
+            </View>
+          </View>
+        </View>
+
+        <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+          <DialogContent variant="sheet" className="gap-3 px-4 pb-6 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="pr-10 text-left">
+              <DialogTitle numberOfLines={1} className="text-base">
+                {name}
+              </DialogTitle>
+            </DialogHeader>
+            <View className="overflow-hidden rounded-2xl border border-border/70 bg-muted/30">
+              <Image
+                source={{ uri: resolvedUri }}
+                className="h-80 w-full"
+                resizeMode="contain"
+              />
+            </View>
+            <Button
+              variant="outline"
+              className="h-11 gap-2 rounded-xl"
+              onPress={onOpen}
+            >
+              <Icon as={ExternalLink} size={15} className="text-primary" />
+              <Text className="font-semibold text-foreground">
+                Open original
+              </Text>
+            </Button>
+          </DialogContent>
+        </Dialog>
+      </View>
+    );
+  }
+
   return (
     <View className="flex-row items-center gap-2">
       <Pressable
         accessibilityRole="button"
         onPress={onOpen}
-        className="flex-1 flex-row items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/30 px-3 py-2 active:bg-muted/60"
+        className="flex-1 flex-row items-center justify-between gap-2.5 rounded-2xl border border-border/75 bg-card px-3 py-2.5 active:bg-muted/50"
       >
         <View className="flex-1 flex-row items-center gap-2.5">
-          <View className="size-7 items-center justify-center rounded-lg bg-primary/10">
-            <Icon as={Paperclip} size={13} className="text-primary" />
+          <View className="h-8 min-w-10 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/70 px-1.5">
+            <Text className="text-micro font-bold text-primary">
+              {fileExtensionLabel(file)}
+            </Text>
           </View>
           <Text
             numberOfLines={1}
             className="flex-1 text-left text-xs font-medium text-foreground"
           >
-            {attachmentFileName(file)}
+            {name}
           </Text>
         </View>
-        <Icon as={ExternalLink} size={13} className="text-muted-foreground" />
+        <Icon as={ExternalLink} size={14} className="text-muted-foreground" />
       </Pressable>
       {rightAction}
     </View>
@@ -402,6 +508,7 @@ export function CommentComposerCard({
   submitError,
   files,
   onPickFiles,
+  onPickImages,
   onRemoveFile,
   busy,
   editing,
@@ -421,6 +528,7 @@ export function CommentComposerCard({
   submitError?: unknown;
   files: readonly UploadFile[];
   onPickFiles: () => void;
+  onPickImages?: () => void;
   onRemoveFile: (index: number) => void;
   busy: boolean;
   editing: boolean;
@@ -495,23 +603,54 @@ export function CommentComposerCard({
       />
 
       {files.length > 0 ? (
-        <View className="flex-row flex-wrap gap-1.5">
-          {files.map((file, index) => (
-            <Button
-              key={`${file.uri}-${index}`}
-              variant="secondary"
-              size="sm"
-              className="h-7 gap-1.5 rounded-full px-2.5"
-              onPress={() => onRemoveFile(index)}
-            >
-              <Icon as={Paperclip} size={11} className="text-primary" />
-              <Text numberOfLines={1} className="max-w-44 text-caption">
-                {file.name}
-              </Text>
-              <Icon as={X} size={11} className="text-muted-foreground" />
-            </Button>
-          ))}
-        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2 py-0.5"
+        >
+          {files.map((file, index) => {
+            const image = isImageFile(file.name, file.mimeType);
+            if (image && file.uri) {
+              return (
+                <View
+                  key={`${file.uri}-${index}`}
+                  className="relative size-16 overflow-hidden rounded-xl border border-border/80 bg-muted/40"
+                >
+                  <Image
+                    source={{ uri: file.uri }}
+                    className="size-full"
+                    resizeMode="cover"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1 size-5 rounded-full bg-black/65 active:bg-black/80"
+                    accessibilityLabel={`Remove ${file.name}`}
+                    onPress={() => onRemoveFile(index)}
+                  >
+                    <Icon as={X} size={11} className="text-white" />
+                  </Button>
+                </View>
+              );
+            }
+            return (
+              <Button
+                key={`${file.uri}-${index}`}
+                variant="secondary"
+                size="sm"
+                className="h-9 gap-1.5 rounded-xl border border-border/75 bg-secondary/70 px-2.5 shadow-none"
+                accessibilityLabel={`Remove ${file.name}`}
+                onPress={() => onRemoveFile(index)}
+              >
+                <Icon as={Paperclip} size={12} className="text-primary" />
+                <Text numberOfLines={1} className="max-w-36 text-xs font-medium">
+                  {file.name}
+                </Text>
+                <Icon as={X} size={12} className="text-muted-foreground" />
+              </Button>
+            );
+          })}
+        </ScrollView>
       ) : null}
 
       <ApiFeedback error={submitError ?? mentionError} />
@@ -530,7 +669,7 @@ export function CommentComposerCard({
           >
             <SelectTrigger
               accessibilityLabel="Mention a teammate"
-              className="h-9 rounded-full border-border/80 bg-muted/40 px-3 shadow-none"
+              className="h-9 rounded-xl border-border/80 bg-muted/40 px-3 shadow-none"
             >
               <View className="flex-row items-center gap-1.5">
                 <Icon as={AtSign} size={13} className="text-primary" />
@@ -549,10 +688,23 @@ export function CommentComposerCard({
             </SelectContent>
           </Select>
 
+          {onPickImages ? (
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-9 rounded-xl border-border/80 bg-muted/40 shadow-none"
+              accessibilityLabel="Attach image"
+              disabled={busy}
+              onPress={onPickImages}
+            >
+              <Icon as={ImagePlus} size={15} className="text-primary" />
+            </Button>
+          ) : null}
+
           <Button
             variant="outline"
             size="icon"
-            className="size-9 rounded-full border-border/80 bg-muted/40 shadow-none"
+            className="size-9 rounded-xl border-border/80 bg-muted/40 shadow-none"
             accessibilityLabel="Attach file"
             disabled={busy}
             onPress={onPickFiles}
@@ -563,13 +715,13 @@ export function CommentComposerCard({
 
         <Button
           variant="navy"
-          className="h-9 gap-1.5 rounded-full px-4"
+          className="h-9 gap-1.5 rounded-xl px-4"
           disabled={busy}
           onPress={onSubmit}
         >
           <Icon as={Send} size={13} className="text-white" />
           <Text className="text-xs font-semibold text-white">
-            {busy ? "Saving..." : actionLabel}
+            {busy ? (files.length > 0 ? "Uploading..." : "Saving...") : actionLabel}
           </Text>
         </Button>
       </View>

@@ -191,6 +191,7 @@ export interface SprintTaskComment {
   reply_count: number;
   replies?: SprintTaskComment[];
   created_at?: string;
+  file_url?: string | null;
   comment_attachments?: { id: number; file: string }[];
 }
 

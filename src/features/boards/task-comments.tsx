@@ -30,7 +30,7 @@ import type {
   BoardCommentReactionGroup,
   SprintTaskComment,
 } from "@/lib/api/types";
-import { pickFiles, type UploadFile } from "@/lib/api/uploads";
+import { pickFiles, pickImages, type UploadFile } from "@/lib/api/uploads";
 import { useBoardCommentAction, useBoardMentionableUsers } from "./queries";
 
 export function BoardTaskComments({
@@ -154,6 +154,13 @@ export function BoardTaskComments({
     const isEditingThis = editing === row.id;
     const isReplyingHere = !nested && replyTo === row.id;
     const hasThreadContent = (row.replies?.length ?? 0) > 0 || isReplyingHere;
+    const attachments = [
+      ...(row.comment_attachments ?? []),
+      ...(row.file_url &&
+      !(row.comment_attachments ?? []).some((a) => a.file === row.file_url)
+        ? [{ id: -row.id, file: row.file_url }]
+        : []),
+    ];
 
     const content = isEditingThis ? (
       <CommentComposerCard
@@ -167,6 +174,11 @@ export function BoardTaskComments({
         mentionError={people.error}
         submitError={editError}
         files={editFiles}
+        onPickImages={() => {
+          void pickImages()
+            .then((picked) => setEditFiles((old) => [...old, ...picked]))
+            .catch(setEditError);
+        }}
         onPickFiles={() => {
           void pickFiles()
             .then((picked) => setEditFiles((old) => [...old, ...picked]))
@@ -230,9 +242,12 @@ export function BoardTaskComments({
           ) : null}
         </View>
 
-        <CommentRichText raw={row.body} />
+        <CommentRichText
+          raw={row.body}
+          hasAttachments={attachments.length > 0}
+        />
 
-        {row.comment_attachments?.map((attachment) => (
+        {attachments.map((attachment) => (
           <CommentAttachmentRow
             key={attachment.id}
             file={attachment.file}
@@ -241,7 +256,7 @@ export function BoardTaskComments({
               if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
             }}
             rightAction={
-              canEdit && (own || canManage) ? (
+              canEdit && (own || canManage) && attachment.id > 0 ? (
                 <ConfirmAction
                   title="Remove attachment?"
                   onConfirm={() =>
@@ -314,6 +329,13 @@ export function BoardTaskComments({
                 mentionError={people.error}
                 submitError={replyError}
                 files={replyFiles}
+                onPickImages={() => {
+                  void pickImages()
+                    .then((picked) =>
+                      setReplyFiles((old) => [...old, ...picked]),
+                    )
+                    .catch(setReplyError);
+                }}
                 onPickFiles={() => {
                   void pickFiles()
                     .then((picked) =>
@@ -373,6 +395,11 @@ export function BoardTaskComments({
           mentionOptions={mentionOptions}
           mentionError={people.error}
           files={files}
+          onPickImages={() => {
+            void pickImages()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
           onPickFiles={() => {
             void pickFiles()
               .then((picked) => setFiles((old) => [...old, ...picked]))

@@ -9,6 +9,7 @@ import { apiClient } from "@/lib/api/authenticated-client";
 import { grantedPermission } from "@/lib/api/hooks/use-permissions";
 import { pageQuery, requestAll, requestPage } from "@/lib/api/pages";
 import { qk } from "@/lib/api/query-keys";
+import { appendUpload, UPLOAD_TIMEOUT_MS } from "@/lib/api/uploads";
 import type {
   BoardPerson,
   BoardsOverviewQuery,
@@ -190,7 +191,6 @@ export function useBoardCommentAction(
           method: "DELETE",
           path: `${path}${action.commentId}/attachments/${action.attachmentId}/`,
         });
-      const { appendUpload } = await import("@/lib/api/uploads");
       const form = new FormData();
       form.append("body", action.input.body);
       (action.input.mentioned_ids ?? []).forEach((id) =>
@@ -204,8 +204,17 @@ export function useBoardCommentAction(
         appendUpload(form, "attachments", file),
       );
       return apiClient.request(
-        { method: "PATCH", path: `${path}${action.commentId}/update/` },
-        { body: form },
+        {
+          method: "PATCH",
+          path: `${path}${action.commentId}/update/`,
+          consumes: ["multipart/form-data"],
+        },
+        {
+          body: form,
+          ...(action.input.files?.length
+            ? { timeoutMs: UPLOAD_TIMEOUT_MS }
+            : {}),
+        },
       );
     },
     onSuccess: () => {

@@ -1,24 +1,26 @@
 import { pageQuery, requestAll } from "./pages";
-import { appendUpload } from "./uploads";
+import { appendUpload, UPLOAD_TIMEOUT_MS } from "./uploads";
 import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { collectPages, type ApiRequestClient } from "./pagination";
-import type {
-  Board,
-  BoardColumn,
-  BoardColumnInput,
-  BoardCommentReaction,
-  BoardInput,
-  BoardMember,
-  BoardsOverviewStats,
-  BoardTask,
-  BoardTaskInput,
-  BoardTaskUpdateInput,
-  SprintTaskActivity,
-  SprintTaskActivityPage,
-  SprintTaskComment,
-  SprintTaskCommentInput,
-  SprintTaskCommentPage,
+import {
+  BOARD_COMMENT_REACTIONS,
+  type Board,
+  type BoardColumn,
+  type BoardColumnInput,
+  type BoardCommentReaction,
+  type BoardCommentReactionGroup,
+  type BoardInput,
+  type BoardMember,
+  type BoardsOverviewStats,
+  type BoardTask,
+  type BoardTaskInput,
+  type BoardTaskUpdateInput,
+  type SprintTaskActivity,
+  type SprintTaskActivityPage,
+  type SprintTaskComment,
+  type SprintTaskCommentInput,
+  type SprintTaskCommentPage,
 } from "./types";
 
 export const BOARD_OPERATIONS = {
@@ -456,13 +458,28 @@ export function normalizeBoardComment(
   raw: SprintTaskComment,
 ): SprintTaskComment {
   const comment = raw as SprintTaskComment & {
+    file?: string | null;
     board_task_comment_attachments?: { id: number; file: string }[];
+    reactions?: BoardCommentReactionGroup[];
     author_detail:
       | (NonNullable<SprintTaskComment["author_detail"]> & {
           full_name?: string;
         })
       | null;
   };
+  const normalizedReactions = Array.isArray(comment.reactions)
+    ? comment.reactions
+        .filter(
+          (group) =>
+            BOARD_COMMENT_REACTIONS.includes(group.reaction) &&
+            group.count > 0,
+        )
+        .sort(
+          (a, b) =>
+            BOARD_COMMENT_REACTIONS.indexOf(a.reaction) -
+            BOARD_COMMENT_REACTIONS.indexOf(b.reaction),
+        )
+    : undefined;
   return {
     ...comment,
     author_detail: comment.author_detail
@@ -471,10 +488,14 @@ export function normalizeBoardComment(
           name: comment.author_detail.full_name ?? comment.author_detail.name,
         }
       : null,
+    file_url: comment.file_url || comment.file || null,
     comment_attachments:
       comment.board_task_comment_attachments ??
       comment.comment_attachments ??
       [],
+    ...(normalizedReactions !== undefined
+      ? { reactions: normalizedReactions }
+      : {}),
     replies: (comment.replies ?? []).map(normalizeBoardComment),
   };
 }
@@ -536,8 +557,9 @@ export async function createBoardTaskComment(
     path: { unitId, boardId, columnId, taskId },
     body: formData,
     signal,
+    ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
   });
-  return res as SprintTaskComment;
+  return normalizeBoardComment(res as SprintTaskComment);
 }
 
 export async function deleteBoardTaskComment(
