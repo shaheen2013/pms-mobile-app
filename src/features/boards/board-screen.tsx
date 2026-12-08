@@ -3,13 +3,21 @@ import { StatusBar } from "expo-status-bar";
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowRightLeft,
   ArrowUp,
+  Crown,
+  Eye,
+  Globe,
   History,
   Kanban,
   List,
+  Lock,
+  Pencil,
   Plus,
   Search,
+  ShieldCheck,
   Star,
+  Trash2,
   Users,
   X,
 } from "lucide-react-native";
@@ -84,7 +92,7 @@ import {
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
-import type { BoardTask } from "@/lib/api/types";
+import type { BoardMember, BoardRole, BoardTask } from "@/lib/api/types";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -796,102 +804,248 @@ function BoardWorkspace({
         </DialogContent>
       </Dialog>
       <Dialog open={membersOpen} onOpenChange={setMembersOpen}>
-        <DialogContent className="max-h-[85%] rounded-3xl">
-          <DialogHeader>
-            <DialogTitle>Members & access</DialogTitle>
+        <DialogContent
+          variant="sheet"
+          className="gap-0 px-5 pb-5 pt-2.5"
+        >
+          <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
+            <View className="flex-row items-center gap-3">
+              <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
+                <Icon as={Users} size={18} className="text-white" />
+              </View>
+              <View className="flex-1 gap-1">
+                <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                  Members & access
+                </DialogTitle>
+                <View className="flex-row flex-wrap items-center gap-1.5">
+                  <View
+                    className={cn(
+                      "flex-row items-center gap-1 rounded-full border px-2 py-0.5",
+                      board?.visibility === "sbu"
+                        ? "border-pastel-info-border bg-pastel-info"
+                        : "border-planning/30 bg-pastel-planning",
+                    )}
+                  >
+                    <Icon
+                      as={board?.visibility === "sbu" ? Globe : Lock}
+                      size={11}
+                      className={
+                        board?.visibility === "sbu"
+                          ? "text-brand-primary"
+                          : "text-planning"
+                      }
+                    />
+                    <Text
+                      className={cn(
+                        "text-[11px] font-semibold",
+                        board?.visibility === "sbu"
+                          ? "text-brand-primary"
+                          : "text-planning",
+                      )}
+                    >
+                      {board?.visibility === "sbu"
+                        ? "Public within SBU"
+                        : "Private board"}
+                    </Text>
+                  </View>
+                  <View className="rounded-full bg-secondary px-2 py-0.5">
+                    <Text className="text-[11px] font-semibold text-muted-foreground">
+                      {members.length}{" "}
+                      {members.length === 1 ? "member" : "members"}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
           </DialogHeader>
           <ScrollView
-            style={{ maxHeight: Math.max(260, height * 0.65) }}
+            style={{ maxHeight: Math.max(280, height * 0.64) }}
             showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3"
-            {...activityScroll.scrollViewProps}
+            contentContainerClassName="gap-3.5 py-3.5"
           >
-            <Text className="text-xs text-muted-foreground">
-              {board?.visibility === "sbu"
-                ? "Public within SBU"
-                : "Private board"}
-            </Text>
-            {members.map((member) => (
-              <View
-                key={member.id}
-                className="flex-row items-center gap-3 rounded-xl bg-muted/40 p-3"
-              >
-                <BoardAvatars people={[member.user]} />
-                <Text className="flex-1 text-sm font-medium">
-                  {member.user.full_name}
+            <View className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3.5 py-2.5">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Team members
                 </Text>
-                <Text className="text-xs capitalize text-muted-foreground">
-                  {member.role}
+                <Text className="text-[11px] font-semibold text-muted-foreground">
+                  {members.length} total
                 </Text>
               </View>
-            ))}
+              {members.map((member, index) => (
+                <MemberAccessRow
+                  key={member.id}
+                  member={member}
+                  isCurrentUser={
+                    Boolean(authEmail) &&
+                    member.user.email.toLowerCase() === authEmail.toLowerCase()
+                  }
+                  showDivider={index > 0}
+                />
+              ))}
+            </View>
+
             {board?.my_role === "owner" ? (
-              <View className="gap-3 border-t border-border pt-4">
-                <Text className="font-semibold">Transfer ownership</Text>
-                <Select
-                  onValueChange={(option) =>
-                    setTransferTo(Number(option?.value))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose new owner" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {members
-                      .filter((member) => member.role !== "owner")
-                      .map((member) => (
-                        <SelectItem
-                          key={member.id}
-                          value={String(member.user.id)}
-                          label={member.user.full_name}
-                        />
-                      ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  variant="outline"
-                  onPress={() =>
-                    setTransferMode(
-                      transferMode === "stay_admin" ? "leave" : "stay_admin",
-                    )
-                  }
-                >
-                  <Text>
-                    {transferMode === "stay_admin"
-                      ? "Stay as admin"
-                      : "Leave board after transfer"}
-                  </Text>
-                </Button>
-                {transferTo ? (
-                  <ConfirmAction
-                    title="Transfer board ownership?"
-                    description="The selected member will become the owner."
-                    onConfirm={async () => {
-                      await transfer.mutateAsync({
-                        new_owner: transferTo,
-                        mode: transferMode,
-                      });
-                      setMembersOpen(false);
-                      if (transferMode === "leave") router.back();
-                    }}
-                  >
-                    Transfer ownership
-                  </ConfirmAction>
-                ) : null}
+              <View className="gap-3 rounded-2xl border border-warning/30 bg-pastel-warning/40 p-3.5">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="size-8 items-center justify-center rounded-xl bg-pastel-warning">
+                    <Icon
+                      as={ArrowRightLeft}
+                      size={15}
+                      className="text-warning"
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-sm font-bold text-foreground">
+                      Transfer ownership
+                    </Text>
+                    <Text className="text-xs text-muted-foreground">
+                      Hand over full board control to another member
+                    </Text>
+                  </View>
+                </View>
+
+                {members.some((member) => member.role !== "owner") ? (
+                  <>
+                    <Select
+                      onValueChange={(option) =>
+                        setTransferTo(Number(option?.value))
+                      }
+                    >
+                      <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background">
+                        <SelectValue placeholder="Choose new owner" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {members
+                          .filter((member) => member.role !== "owner")
+                          .map((member) => (
+                            <SelectItem
+                              key={member.id}
+                              value={String(member.user.id)}
+                              label={member.user.full_name}
+                            />
+                          ))}
+                      </SelectContent>
+                    </Select>
+
+                    <View className="gap-1.5">
+                      <Text className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        After transfer
+                      </Text>
+                      <View className="flex-row gap-1 rounded-xl border border-border/70 bg-background/90 p-1">
+                        <Button
+                          key={`stay-${transferMode === "stay_admin" ? "on" : "off"}`}
+                          variant="ghost"
+                          size="sm"
+                          className={cn(
+                            "h-9 flex-1 rounded-lg",
+                            transferMode === "stay_admin" && "bg-brand-navy",
+                          )}
+                          onPress={() => setTransferMode("stay_admin")}
+                        >
+                          <Text
+                            className={cn(
+                              "text-xs font-semibold",
+                              transferMode === "stay_admin"
+                                ? "text-white"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            Stay as admin
+                          </Text>
+                        </Button>
+                        <Button
+                          key={`leave-${transferMode === "leave" ? "on" : "off"}`}
+                          variant="ghost"
+                          size="sm"
+                          className={cn(
+                            "h-9 flex-1 rounded-lg",
+                            transferMode === "leave" && "bg-destructive",
+                          )}
+                          onPress={() => setTransferMode("leave")}
+                        >
+                          <Text
+                            className={cn(
+                              "text-xs font-semibold",
+                              transferMode === "leave"
+                                ? "text-destructive-foreground"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            Leave board
+                          </Text>
+                        </Button>
+                      </View>
+                    </View>
+
+                    {transferTo ? (
+                      <ConfirmAction
+                        title="Transfer board ownership?"
+                        description="The selected member will become the owner."
+                        triggerVariant="outline"
+                        triggerSize="default"
+                        triggerClassName="h-11 rounded-xl border-0 bg-brand-navy"
+                        triggerTextClassName="font-semibold text-white"
+                        onConfirm={async () => {
+                          await transfer.mutateAsync({
+                            new_owner: transferTo,
+                            mode: transferMode,
+                          });
+                          setMembersOpen(false);
+                          if (transferMode === "leave") router.back();
+                        }}
+                      >
+                        Transfer ownership
+                      </ConfirmAction>
+                    ) : null}
+                  </>
+                ) : (
+                  <View className="rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+                    <Text className="text-xs text-muted-foreground">
+                      Add another member to this board before transferring
+                      ownership.
+                    </Text>
+                  </View>
+                )}
               </View>
             ) : null}
+
             {canManage && permissions.can("pms.delete_board") ? (
-              <ConfirmAction
-                title="Delete board?"
-                description="This permanently deletes the board, its columns and tasks."
-                onConfirm={async () => {
-                  await deleteBoard.mutateAsync(boardId);
-                  setMembersOpen(false);
-                  router.back();
-                }}
-              >
-                Delete board
-              </ConfirmAction>
+              <View className="gap-3 rounded-2xl border border-destructive/25 bg-destructive/10 p-3.5">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="size-8 items-center justify-center rounded-xl bg-destructive/15">
+                    <Icon
+                      as={Trash2}
+                      size={15}
+                      className="text-destructive"
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-sm font-bold text-destructive">
+                      Danger zone
+                    </Text>
+                    <Text className="text-xs text-muted-foreground">
+                      Permanently deletes this board, its columns, and all tasks
+                    </Text>
+                  </View>
+                </View>
+                <ConfirmAction
+                  title="Delete board?"
+                  description="This permanently deletes the board, its columns and tasks."
+                  triggerVariant="destructive"
+                  triggerSize="default"
+                  triggerClassName="h-11 rounded-xl"
+                  triggerTextClassName="font-semibold text-destructive-foreground"
+                  onConfirm={async () => {
+                    await deleteBoard.mutateAsync(boardId);
+                    setMembersOpen(false);
+                    router.back();
+                  }}
+                >
+                  Delete board
+                </ConfirmAction>
+              </View>
             ) : null}
           </ScrollView>
         </DialogContent>
@@ -906,6 +1060,97 @@ function BoardWorkspace({
           onClose={() => setCreateColumn(undefined)}
         />
       ) : null}
+    </View>
+  );
+}
+
+function roleBadgeMeta(role: BoardRole) {
+  switch (role) {
+    case "owner":
+      return {
+        label: "Owner",
+        icon: Crown,
+        badge: "border-warning/35 bg-pastel-warning",
+        text: "text-warning",
+      };
+    case "admin":
+      return {
+        label: "Admin",
+        icon: ShieldCheck,
+        badge: "border-pastel-info-border bg-pastel-info",
+        text: "text-brand-primary",
+      };
+    case "editor":
+      return {
+        label: "Editor",
+        icon: Pencil,
+        badge: "border-success/30 bg-pastel-success",
+        text: "text-success",
+      };
+    default:
+      return {
+        label: "Viewer",
+        icon: Eye,
+        badge: "border-border bg-secondary",
+        text: "text-muted-foreground",
+      };
+  }
+}
+
+function MemberAccessRow({
+  member,
+  isCurrentUser,
+  showDivider,
+}: {
+  member: BoardMember;
+  isCurrentUser: boolean;
+  showDivider: boolean;
+}) {
+  const roleMeta = roleBadgeMeta(member.role);
+  return (
+    <View
+      className={cn(
+        "flex-row items-center gap-3 px-3.5 py-3",
+        showDivider && "border-t border-border/60",
+      )}
+    >
+      <BoardAvatars people={[member.user]} />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <View className="flex-row items-center gap-1.5">
+          <Text
+            numberOfLines={1}
+            className="shrink text-sm font-semibold text-foreground"
+          >
+            {member.user.full_name}
+          </Text>
+          {isCurrentUser ? (
+            <View className="rounded-md bg-pastel-info px-1.5 py-0.5">
+              <Text className="text-[10px] font-bold text-brand-primary">
+                You
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {member.user.email ? (
+          <Text
+            numberOfLines={1}
+            className="text-xs text-muted-foreground"
+          >
+            {member.user.email}
+          </Text>
+        ) : null}
+      </View>
+      <View
+        className={cn(
+          "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+          roleMeta.badge,
+        )}
+      >
+        <Icon as={roleMeta.icon} size={11} className={roleMeta.text} />
+        <Text className={cn("text-[11px] font-semibold", roleMeta.text)}>
+          {roleMeta.label}
+        </Text>
+      </View>
     </View>
   );
 }
