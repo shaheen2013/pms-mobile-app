@@ -11,7 +11,14 @@ import {
   type GestureResponderEvent,
   type ViewProps,
 } from "react-native";
-import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
+import {
+  Easing,
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  SlideInDown,
+  SlideOutDown,
+} from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 const Dialog = DialogPrimitive.Root;
@@ -28,12 +35,14 @@ const FullWindowOverlay =
 function DialogOverlay({
   className,
   contentContainerClassName,
+  variant = "default",
   children,
   onPress,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Overlay>, "asChild"> & {
   children?: React.ReactNode;
   contentContainerClassName?: string;
+  variant?: "default" | "sheet";
 }) {
   const { onOpenChange } = DialogPrimitive.useRootContext();
 
@@ -44,11 +53,25 @@ function DialogOverlay({
     }
   }
 
+  const contentEntering =
+    variant === "sheet"
+      ? SlideInDown.duration(280)
+          .easing(Easing.out(Easing.cubic))
+          .reduceMotion(ReduceMotion.System)
+      : FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
+  const contentExiting =
+    variant === "sheet"
+      ? SlideOutDown.duration(220)
+          .easing(Easing.in(Easing.cubic))
+          .reduceMotion(ReduceMotion.System)
+      : FadeOut.duration(140).reduceMotion(ReduceMotion.System);
+
   return (
     <FullWindowOverlay>
       <DialogPrimitive.Overlay
         className={cn(
-          "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center bg-black/50 p-4",
+          "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center bg-black/45 p-4",
           Platform.select({
             web: "animate-in fade-in-0 fixed cursor-default [&>*]:cursor-auto",
           }),
@@ -59,14 +82,14 @@ function DialogOverlay({
         asChild={Platform.OS !== "web"}
       >
         <NativeOnlyAnimatedView
-          entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
+          entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(180).reduceMotion(ReduceMotion.System)}
           as="Pressable"
         >
           <NativeOnlyAnimatedView
             className={cn("w-full items-center", contentContainerClassName)}
-            entering={FadeIn.delay(50).reduceMotion(ReduceMotion.System)}
-            exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
+            entering={contentEntering}
+            exiting={contentExiting}
           >
             <>{children}</>
           </NativeOnlyAnimatedView>
@@ -90,6 +113,7 @@ function DialogContent({
   return (
     <DialogPortal hostName={portalHost}>
       <DialogOverlay
+        variant={variant}
         className={cn(
           variant === "sheet" && "justify-end p-0",
           overlayClassName,
@@ -114,7 +138,9 @@ function DialogContent({
           <>{children}</>
           <DialogPrimitive.Close
             className={cn(
-              "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
+              variant === "sheet"
+                ? "absolute right-4 top-5 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
+                : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
               Platform.select({
                 web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
               }),
@@ -124,7 +150,7 @@ function DialogContent({
             <Icon
               as={X}
               className={cn(
-                "text-accent-foreground web:pointer-events-none size-4 shrink-0",
+                "text-muted-foreground web:pointer-events-none size-4 shrink-0",
               )}
             />
             <Text className="sr-only">Close</Text>

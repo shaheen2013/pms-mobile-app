@@ -994,7 +994,7 @@ function BoardsWorkspace({
               label="Assignee"
               accessibilityLabel="Filter Assignee"
               value={String(overviewFilters.assignee ?? "all")}
-              allLabel="All: Assignee"
+              allLabel="All assignees"
               options={[
                 { value: "me", label: "Me" },
                 { value: "unassigned", label: "Unassigned" },

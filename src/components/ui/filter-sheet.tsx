@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from "lucide-react-native";
+import { Check, SlidersHorizontal } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -54,45 +54,62 @@ export function FilterSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent variant="sheet" className="gap-3">
-        <View className="mx-auto mb-1 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
-        <DialogHeader className="flex-row items-center gap-2 pr-8 text-left">
-          <DialogTitle>{title}</DialogTitle>
-          {activeCount > 0 ? (
-            <Badge
-              variant="secondary"
-              className="rounded-full px-2.5 py-0.5"
-            >
-              <Text className="text-xs font-semibold text-primary">
-                {activeCount} active
-              </Text>
-            </Badge>
-          ) : null}
+      <DialogContent variant="sheet" className="gap-3.5 px-5 pb-5 pt-2.5">
+        <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+        <DialogHeader className="flex-row items-center gap-3 pr-10 text-left">
+          <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+            <Icon as={SlidersHorizontal} size={16} className="text-primary" />
+          </View>
+          <View className="flex-1 gap-0.5">
+            <View className="flex-row items-center gap-2">
+              <DialogTitle className="text-lg font-bold tracking-tight">
+                {title}
+              </DialogTitle>
+              {activeCount > 0 ? (
+                <Badge
+                  variant="secondary"
+                  className="rounded-xl bg-pastel-info px-2 py-0.5"
+                >
+                  <Text className="text-micro font-bold text-primary">
+                    {activeCount} active
+                  </Text>
+                </Badge>
+              ) : null}
+            </View>
+            <Text className="text-micro text-muted-foreground">
+              {activeCount > 0
+                ? `${activeCount} filter${activeCount === 1 ? "" : "s"} currently applied`
+                : "Refine items by choosing filters below"}
+            </Text>
+          </View>
         </DialogHeader>
-        <Separator />
+        <Separator className="bg-border/60" />
         <ScrollView
-          style={{ maxHeight: Math.max(240, height * 0.56) }}
+          style={{ maxHeight: Math.max(240, height * 0.58) }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-4 py-1"
+          contentContainerClassName="gap-3 py-1"
         >
           {children}
         </ScrollView>
         <SafeAreaView edges={["bottom"]}>
-          <View className="flex-row gap-3 border-t border-border/60 pt-3">
+          <View className="flex-row gap-2.5 border-t border-border/60 pt-3">
             <Button
               variant="outline"
-              className="flex-1 rounded-xl"
+              className={cn(
+                "h-11 flex-1 rounded-xl border-border/80 bg-card",
+                activeCount === 0 && "opacity-60",
+              )}
               onPress={onReset}
             >
-              <Text>{resetLabel}</Text>
+              <Text className="font-semibold text-foreground">{resetLabel}</Text>
             </Button>
             <Button
               variant="navy"
-              className="flex-1 rounded-xl"
+              className="h-11 flex-1 rounded-xl shadow-xs"
               onPress={() => onOpenChange(false)}
             >
-              <Text>{applyLabel}</Text>
+              <Text className="font-semibold text-white">{applyLabel}</Text>
             </Button>
           </View>
         </SafeAreaView>
@@ -110,8 +127,8 @@ export function FilterSection({
   children: ReactNode;
 }) {
   return (
-    <View className="gap-2">
-      <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <View className="gap-2.5 rounded-2xl border border-border/70 bg-secondary/40 p-3.5">
+      <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
         {label}
       </Text>
       {children}
@@ -143,26 +160,46 @@ export function FilterChipGroup({
 
   return (
     <FilterSection label={label}>
-      <View className={segmented ? "flex-row gap-2" : "flex-row flex-wrap gap-2"}>
+      <View
+        className={
+          segmented
+            ? "flex-row gap-1 rounded-xl border border-border/70 bg-muted/70 p-1"
+            : "flex-row flex-wrap gap-2"
+        }
+      >
         {items.map((option) => {
           const selected = value === option.value;
           return (
             <Button
-              key={option.value}
-              variant={selected ? "navy" : "outline"}
+              key={`${option.value}-${selected ? "on" : "off"}`}
+              variant={selected ? "navy" : segmented ? "ghost" : "outline"}
               size="sm"
               className={
                 segmented
-                  ? "h-10 flex-1 rounded-xl px-2"
-                  : "h-9 rounded-full px-3.5"
+                  ? cn(
+                      "h-9 flex-1 rounded-lg px-2 shadow-none",
+                      !selected && "bg-transparent",
+                    )
+                  : cn(
+                      "h-9 gap-1.5 rounded-xl px-3 shadow-none",
+                      !selected && "border-border/80 bg-card",
+                    )
               }
               accessibilityLabel={`${label}: ${option.label}`}
               accessibilityState={{ selected }}
               onPress={() => onChange(option.value)}
             >
+              {!segmented && selected ? (
+                <Icon as={Check} size={13} className="text-white" />
+              ) : null}
               <Text
                 numberOfLines={1}
-                className={cn("text-xs", selected && "font-semibold")}
+                className={cn(
+                  "text-xs",
+                  selected
+                    ? "font-semibold text-white"
+                    : "font-medium text-foreground",
+                )}
               >
                 {option.label}
               </Text>
@@ -206,7 +243,7 @@ export function FilterSelect({
         }}
       >
         <SelectTrigger
-          className="h-11 w-full rounded-xl px-3.5"
+          className="h-11 w-full rounded-xl border-border/80 bg-card px-3.5 shadow-none"
           accessibilityLabel={accessibilityLabel ?? label}
         >
           <SelectValue placeholder={placeholder ?? allLabel} />
