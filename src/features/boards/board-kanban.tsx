@@ -140,25 +140,37 @@ export function BoardTaskCardView({
     [canDrag, onDragEnd, onDragStart, onDragUpdate, task],
   );
 
+  const hasMeta = Boolean(
+    task.due_date ||
+      Number(task.tracked_time ?? 0) > 0 ||
+      Number(task.subtask_count ?? 0) > 0,
+  );
   const bodyContent = (
     <Button
       variant="ghost"
-      className="h-auto flex-col items-stretch gap-2.5 rounded-none px-3.5 pb-3.5 pt-1"
+      className="h-auto flex-col items-stretch gap-3 rounded-none px-3.5 pb-3.5 pt-1.5"
       onPress={() => onOpenTask(task)}
       accessibilityLabel={`Open task ${task.title}`}
     >
-      <Text className="text-subhead font-semibold leading-5 text-foreground">
+      <Text
+        numberOfLines={2}
+        className="text-subhead font-semibold leading-5 text-foreground"
+      >
         {task.title}
       </Text>
-      <BoardTaskMeta
-        due={task.due_date}
-        overdue={overdue}
-        minutes={task.tracked_time}
-        subtasks={task.subtask_count}
-      />
-      {assignees.length > 0 ? (
-        <View className="flex-row items-center justify-between pt-0.5">
-          <BoardAvatars people={assignees} />
+      {hasMeta || assignees.length > 0 ? (
+        <View className="flex-row items-center justify-between gap-2 border-t border-border/45 pt-2.5">
+          <View className="min-w-0 flex-1">
+            {hasMeta ? (
+              <BoardTaskMeta
+                due={task.due_date}
+                overdue={overdue}
+                minutes={task.tracked_time}
+                subtasks={task.subtask_count}
+              />
+            ) : null}
+          </View>
+          {assignees.length > 0 ? <BoardAvatars people={assignees} /> : null}
         </View>
       ) : null}
     </Button>
@@ -167,30 +179,30 @@ export function BoardTaskCardView({
   return (
     <Card
       className={cn(
-        "overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-sm shadow-black/5",
+        "gap-0 overflow-hidden rounded-2xl border-border/75 bg-card py-0 shadow-sm shadow-black/5",
         isDragging && "border-dashed border-primary/50 bg-primary/5 opacity-35",
       )}
     >
       <View className="flex-row">
-        <View className={cn("w-1", priorityAccentClass(task.priority))} />
+        <View className={cn("w-1.5", priorityAccentClass(task.priority))} />
         <View className="flex-1">
-          <View className="flex-row items-center gap-1.5 pl-2.5 pr-1 pt-1.5">
+          <View className="flex-row items-center gap-1.5 pl-2.5 pr-2 pt-2.5">
             {canDrag ? (
               <GestureDetector gesture={gripPan}>
                 <View
                   accessibilityLabel={`Drag ${task.title}`}
-                  className="size-8 items-center justify-center rounded-lg"
+                  className="size-7 items-center justify-center rounded-lg bg-muted/40"
                 >
                   <Icon
                     as={GripVertical}
-                    size={15}
-                    className="text-muted-foreground/70"
+                    size={14}
+                    className="text-muted-foreground/75"
                   />
                 </View>
               </GestureDetector>
             ) : null}
-            <View className="rounded-md bg-muted/80 px-1.5 py-0.5">
-              <Text className="text-micro font-semibold text-muted-foreground">
+            <View className="rounded-lg border border-border/60 bg-secondary px-2 py-0.5">
+              <Text className="text-micro font-bold text-muted-foreground">
                 #{task.id}
               </Text>
             </View>
@@ -200,11 +212,15 @@ export function BoardTaskCardView({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9"
+                className="size-7 rounded-lg bg-muted/40"
                 accessibilityLabel={`Actions for ${task.title}`}
                 onPress={() => onTaskActions(task)}
               >
-                <Icon as={Ellipsis} size={17} />
+                <Icon
+                  as={Ellipsis}
+                  size={15}
+                  className="text-muted-foreground"
+                />
               </Button>
             ) : null}
           </View>
@@ -605,14 +621,18 @@ export function BoardKanban({
                 key={column.id}
                 style={{ width: columnWidth }}
                 className={cn(
-                  "flex-1 overflow-hidden rounded-2xl border border-border/60 bg-muted/45",
+                  "flex-1 overflow-hidden rounded-3xl border border-border/70 bg-secondary/50",
                   isTargetCol &&
                     !colBlocked &&
                     "border-primary/70 bg-primary/5",
                   colBlocked && "border-destructive/70 bg-destructive/5",
                 )}
               >
-                <View className="flex-row items-center gap-2 border-b border-border/40 bg-card/60 px-3.5 py-2.5">
+                <View
+                  className="h-1 w-full"
+                  style={{ backgroundColor: column.color }}
+                />
+                <View className="flex-row items-center gap-2 border-b border-border/50 bg-card/90 px-3.5 py-2.5">
                   <View
                     className="size-2.5 rounded-full"
                     style={{ backgroundColor: column.color }}
@@ -623,8 +643,8 @@ export function BoardKanban({
                   >
                     {column.name}
                   </Text>
-                  <View className="rounded-full bg-muted px-2 py-0.5">
-                    <Text className="text-caption font-bold text-muted-foreground">
+                  <View className="rounded-xl bg-muted px-2 py-0.5">
+                    <Text className="text-micro font-bold text-muted-foreground">
                       {colTasks.length}
                     </Text>
                   </View>
@@ -632,11 +652,11 @@ export function BoardKanban({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-9 rounded-xl"
+                      className="size-8 rounded-xl bg-pastel-info/70"
                       accessibilityLabel={`Add task to ${column.name}`}
                       onPress={() => onCreateTask(column.id)}
                     >
-                      <Icon as={Plus} size={17} />
+                      <Icon as={Plus} size={15} className="text-primary" />
                     </Button>
                   ) : null}
                 </View>

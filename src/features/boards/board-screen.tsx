@@ -132,6 +132,7 @@ function BoardWorkspace({
   const transfer = useTransferBoard(unitId, boardId);
   const [view, setView] = useState<"board" | "list">("board");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [meOnly, setMeOnly] = useState(false);
   const [priority, setPriority] = useState("all");
   const [category, setCategory] = useState("all");
@@ -277,7 +278,7 @@ function BoardWorkspace({
       <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
         <SafeAreaView
           edges={["top"]}
-          className="flex-row items-center gap-2 px-4 py-3"
+          className="flex-row items-center gap-2 px-4 py-2.5"
         >
           <Button
             variant="navyGhost"
@@ -348,9 +349,9 @@ function BoardWorkspace({
           className="flex-1 overflow-hidden rounded-t-3xl bg-background"
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         >
-          <View className="gap-2.5 border-b border-border/60 px-4 pb-3 pt-3.5">
-            <View className="flex-row items-center justify-between gap-2">
-              <View className="h-10 flex-row items-center gap-1 rounded-2xl border border-border/70 bg-secondary p-1">
+          <View className="gap-2 border-b border-border/60 px-4 py-2.5">
+            <View className="flex-row items-center gap-1.5">
+              <View className="h-9 flex-row items-center gap-0.5 rounded-xl border border-border/70 bg-secondary p-0.5">
                 {(
                   [
                     { value: "board", icon: Kanban, label: "Board" },
@@ -363,7 +364,7 @@ function BoardWorkspace({
                       key={`${entry.value}-${active ? "on" : "off"}`}
                       variant={active ? "navy" : "ghost"}
                       className={cn(
-                        "h-full gap-1.5 rounded-xl px-3.5 shadow-none",
+                        "h-full gap-1 rounded-lg px-2.5 shadow-none",
                         !active && "bg-transparent",
                       )}
                       accessibilityState={{ selected: active }}
@@ -371,7 +372,7 @@ function BoardWorkspace({
                     >
                       <Icon
                         as={entry.icon}
-                        size={14}
+                        size={13}
                         className={
                           active ? "text-white" : "text-muted-foreground"
                         }
@@ -390,48 +391,39 @@ function BoardWorkspace({
                   );
                 })}
               </View>
-              {canEdit ? (
-                <Button
-                  variant="navy"
-                  className="h-10 gap-1.5 rounded-xl px-3.5 shadow-xs"
-                  accessibilityLabel="Add board task"
-                  onPress={() => setCreateColumn(null)}
-                >
-                  <Icon as={Plus} size={16} className="text-white" />
-                  <Text className="text-xs font-semibold text-white">
-                    New task
-                  </Text>
-                </Button>
-              ) : null}
-            </View>
-            <View className="flex-row items-center gap-2">
-              <View className="h-11 flex-1 flex-row items-center gap-2 rounded-xl border border-input bg-card px-3">
-                <Icon as={Search} size={16} className="text-muted-foreground" />
-                <Input
-                  accessibilityLabel="Search tasks"
-                  placeholder="Search tasks..."
-                  value={search}
-                  onChangeText={setSearch}
-                  className="h-full flex-1 border-0 bg-transparent px-0 text-sm shadow-none"
+              <View className="flex-1" />
+              <Button
+                variant="outline"
+                size="icon"
+                className={cn(
+                  "size-9 rounded-xl border-input bg-card shadow-none",
+                  (searchOpen || search.length > 0) &&
+                    "border-primary bg-pastel-info",
+                )}
+                accessibilityLabel="Toggle task search"
+                onPress={() => {
+                  if (searchOpen && search.length > 0) {
+                    setSearch("");
+                  }
+                  setSearchOpen((prev) => !prev);
+                }}
+              >
+                <Icon
+                  as={Search}
+                  size={15}
+                  className={
+                    searchOpen || search.length > 0
+                      ? "text-primary"
+                      : "text-muted-foreground"
+                  }
                 />
-                {search.length > 0 ? (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 rounded-full"
-                    accessibilityLabel="Clear search"
-                    onPress={() => setSearch("")}
-                  >
-                    <Icon as={X} size={14} className="text-muted-foreground" />
-                  </Button>
-                ) : null}
-              </View>
+              </Button>
               <Button
                 key={meOnly ? "me-on" : "me-off"}
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "h-11 flex-row items-center gap-1.5 rounded-xl border px-2.5 shadow-xs",
+                  "h-9 flex-row items-center gap-1.5 rounded-xl border px-2 shadow-none",
                   meOnly
                     ? "border-brand-navy bg-brand-navy"
                     : "border-input bg-card",
@@ -443,7 +435,7 @@ function BoardWorkspace({
                 <Avatar
                   alt={myName}
                   className={cn(
-                    "size-6 border",
+                    "size-5 border",
                     meOnly ? "border-white/50" : "border-pastel-info-border",
                   )}
                 >
@@ -477,10 +469,46 @@ function BoardWorkspace({
               <FilterTriggerButton
                 activeCount={activeFilterCount}
                 accessibilityLabel="Task filters"
-                className="size-11 rounded-xl"
+                className="size-9 rounded-xl"
                 onPress={() => setFiltersOpen(true)}
               />
+              {canEdit ? (
+                <Button
+                  variant="navy"
+                  size="icon"
+                  className="size-9 rounded-xl shadow-xs"
+                  accessibilityLabel="Add board task"
+                  onPress={() => setCreateColumn(null)}
+                >
+                  <Icon as={Plus} size={17} className="text-white" />
+                </Button>
+              ) : null}
             </View>
+            {searchOpen || search.length > 0 ? (
+              <View className="h-10 flex-row items-center gap-2 rounded-xl border border-pastel-info-border bg-pastel-info/20 px-3">
+                <Icon as={Search} size={15} className="text-primary" />
+                <Input
+                  accessibilityLabel="Search tasks"
+                  placeholder="Search tasks..."
+                  value={search}
+                  onChangeText={setSearch}
+                  autoFocus
+                  className="h-full flex-1 border-0 bg-transparent px-0 text-sm shadow-none"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-full"
+                  accessibilityLabel="Clear search"
+                  onPress={() => {
+                    setSearch("");
+                    setSearchOpen(false);
+                  }}
+                >
+                  <Icon as={X} size={14} className="text-muted-foreground" />
+                </Button>
+              </View>
+            ) : null}
             <ApiFeedback
               loading={boardQuery.isLoading || tasksQuery.isLoading}
               skeleton={
