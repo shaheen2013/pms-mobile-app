@@ -838,7 +838,7 @@ function BoardWorkspace({
                     />
                     <Text
                       className={cn(
-                        "text-[11px] font-semibold",
+                        "text-xs font-semibold",
                         board?.visibility === "sbu"
                           ? "text-brand-primary"
                           : "text-planning",
@@ -850,7 +850,7 @@ function BoardWorkspace({
                     </Text>
                   </View>
                   <View className="rounded-full bg-secondary px-2 py-0.5">
-                    <Text className="text-[11px] font-semibold text-muted-foreground">
+                    <Text className="text-xs font-semibold text-muted-foreground">
                       {members.length}{" "}
                       {members.length === 1 ? "member" : "members"}
                     </Text>
@@ -866,10 +866,10 @@ function BoardWorkspace({
           >
             <View className="overflow-hidden rounded-2xl border border-border/70 bg-card">
               <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3.5 py-2.5">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Team members
                 </Text>
-                <Text className="text-[11px] font-semibold text-muted-foreground">
+                <Text className="text-xs font-semibold text-muted-foreground">
                   {members.length} total
                 </Text>
               </View>
@@ -930,7 +930,7 @@ function BoardWorkspace({
                     </Select>
 
                     <View className="gap-1.5">
-                      <Text className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         After transfer
                       </Text>
                       <View className="flex-row gap-1 rounded-xl border border-border/70 bg-background/90 p-1">
@@ -1125,7 +1125,7 @@ function MemberAccessRow({
           </Text>
           {isCurrentUser ? (
             <View className="rounded-md bg-pastel-info px-1.5 py-0.5">
-              <Text className="text-[10px] font-bold text-brand-primary">
+              <Text className="text-xs font-bold text-brand-primary">
                 You
               </Text>
             </View>
@@ -1147,7 +1147,7 @@ function MemberAccessRow({
         )}
       >
         <Icon as={roleMeta.icon} size={11} className={roleMeta.text} />
-        <Text className={cn("text-[11px] font-semibold", roleMeta.text)}>
+        <Text className={cn("text-xs font-semibold", roleMeta.text)}>
           {roleMeta.label}
         </Text>
       </View>
