@@ -39,6 +39,30 @@ export function grantedPermission(
   );
 }
 
+export function useUnitPermissions(unitId: number) {
+  const unit = useQuery({
+    queryKey: qk.myUnitPermissions(unitId),
+    queryFn: async ({ signal }) =>
+      (await apiClient.request(
+        {
+          method: "GET",
+          path: "/business-unit/{unitId}/memberships/permission/",
+        },
+        { path: { unitId }, signal },
+      )) as UnitMembership,
+    enabled: unitId > 0,
+    staleTime: 300_000,
+  });
+  const can = (condition: string) =>
+    grantedPermission(unit.data, undefined, condition, false);
+  return {
+    can,
+    isReady: unit.isSuccess,
+    isLoading: unit.isLoading,
+    error: unit.error,
+  };
+}
+
 export function useTaskPermissions(unitId: number, projectId: number) {
   const unit = useQuery({
     queryKey: qk.myUnitPermissions(unitId),

@@ -4,9 +4,11 @@ import {
   AlertTriangle,
   ChevronRight,
   CircleCheck,
+  Clock,
   Clock3,
   FolderKanban,
   Kanban,
+  Star,
   Users,
   Zap,
 } from "lucide-react-native";
@@ -361,6 +363,25 @@ export default function DashboardScreen() {
           >
             <Icon as={AlertTriangle} size={17} className="text-warning" />
             <Text className="text-xs font-semibold">Blockers</Text>
+          </Button>
+        </View>
+
+        <View className="flex-row gap-3">
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/hours")}
+          >
+            <Icon as={Clock} size={17} className="text-brand-primary" />
+            <Text className="text-xs font-semibold">Hours & Billing</Text>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/favorites")}
+          >
+            <Icon as={Star} size={17} className="text-warning" />
+            <Text className="text-xs font-semibold">Favorites</Text>
           </Button>
         </View>
 

@@ -18,6 +18,10 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useUnseenCount } from "@/lib/api/hooks/use-notifications";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
+import {
+  useGlobalSearch,
+  useTaskSearch,
+} from "@/lib/api/hooks/use-search-favorites";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
 import { useAuthStore } from "@/store/use-auth-store";
 import { ApiFeedback } from "@/components/ui/api-feedback";
@@ -30,42 +34,130 @@ export function AppHeader() {
   const unread = unseen.data ?? 0;
   const tasks = useMyTasks(searchOpen);
   const projects = useBusinessUnitProjects(unitId);
-  const results = useMemo(
-    () =>
-      [
-        ...(projects.data ?? []).map((project) => ({
+  const globalSearch = useGlobalSearch(query, searchOpen);
+  const taskSearch = useTaskSearch(query, searchOpen);
+
+  const results = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    const seen = new Set<string>();
+    const combined: {
+      id: string;
+      title: string;
+      type: string;
+      href: Parameters<typeof router.push>[0];
+    }[] = [];
+
+    const pushUnique = (item: (typeof combined)[number]) => {
+      if (seen.has(item.id)) return;
+      seen.add(item.id);
+      combined.push(item);
+    };
+
+    for (const item of globalSearch.data?.results ?? []) {
+      if (item.type === "project") {
+        pushUnique({
+          id: `project-${item.project_id || item.id}`,
+          title: item.name,
+          type: item.unit_name ? `Project · ${item.unit_name}` : "Project",
+          href: {
+            pathname: "/projects/[projectId]",
+            params: { projectId: String(item.project_id || item.id) },
+          },
+        });
+      } else if (item.type === "milestone" && item.milestone_id) {
+        pushUnique({
+          id: `milestone-${item.milestone_id}`,
+          title: item.name,
+          type: item.project_name
+            ? `Milestone · ${item.project_name}`
+            : "Milestone",
+          href: {
+            pathname: "/milestones/[milestoneId]",
+            params: {
+              milestoneId: String(item.milestone_id),
+              projectId: String(item.project_id),
+              unitId: String(item.unit_id),
+            },
+          },
+        });
+      } else if (item.type === "board") {
+        const bId = item.board_id ?? item.id;
+        pushUnique({
+          id: `board-${bId}`,
+          title: item.name,
+          type: item.unit_name ? `Board · ${item.unit_name}` : "Board",
+          href: {
+            pathname: "/boards/[boardId]",
+            params: { boardId: String(bId), unitId: String(item.unit_id) },
+          },
+        });
+      }
+    }
+
+    for (const task of taskSearch.data ?? []) {
+      pushUnique({
+        id: `task-${task.id}`,
+        title: task.title,
+        type: task.project_title ? `Task · ${task.project_title}` : "Task",
+        href: {
+          pathname: "/tasks/[taskId]",
+          params: {
+            taskId: String(task.id),
+            unitId: String(task.unit_id),
+            projectId: String(task.project_id),
+            milestoneId: String(task.milestone_id),
+            sprintId: String(task.sprint_id),
+          },
+        },
+      });
+    }
+
+    for (const project of projects.data ?? []) {
+      if (!trimmed || project.title.toLowerCase().includes(trimmed)) {
+        pushUnique({
           id: `project-${project.id}`,
           title: project.title,
           type: "Project",
           href: {
-            pathname: "/projects/[projectId]" as const,
+            pathname: "/projects/[projectId]",
             params: { projectId: String(project.id) },
           },
-        })),
-        ...(tasks.data?.pages.flatMap((page) => page.results) ?? [])
-          .filter((task) => task.unit_id === unitId)
-          .map((task) => ({
-            id: `task-${task.id}`,
-            title: task.title,
-            type: "Assigned task",
-            href: {
-              pathname: "/tasks/[taskId]" as const,
-              params: {
-                taskId: String(task.id),
-                unitId: String(task.unit_id),
-                projectId: String(task.project_id),
-                milestoneId: String(task.milestone_id),
-                sprintId: String(task.sprint),
-              },
+        });
+      }
+    }
+
+    for (const task of tasks.data?.pages.flatMap((page) => page.results) ?? []) {
+      if (
+        task.unit_id === unitId &&
+        (!trimmed || task.title.toLowerCase().includes(trimmed))
+      ) {
+        pushUnique({
+          id: `task-${task.id}`,
+          title: task.title,
+          type: "Assigned task",
+          href: {
+            pathname: "/tasks/[taskId]",
+            params: {
+              taskId: String(task.id),
+              unitId: String(task.unit_id),
+              projectId: String(task.project_id),
+              milestoneId: String(task.milestone_id),
+              sprintId: String(task.sprint),
             },
-          })),
-      ]
-        .filter((item) =>
-          item.title.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-        .slice(0, 20),
-    [projects.data, tasks.data, unitId, query],
-  );
+          },
+        });
+      }
+    }
+
+    return combined.slice(0, 25);
+  }, [
+    globalSearch.data,
+    taskSearch.data,
+    projects.data,
+    tasks.data,
+    unitId,
+    query,
+  ]);
 
   return (
     <SafeAreaView
@@ -125,7 +217,11 @@ export function AppHeader() {
           />
           <ApiFeedback
             error={tasks.error ?? projects.error}
-            loading={tasks.isLoading}
+            loading={
+              tasks.isLoading ||
+              globalSearch.isFetching ||
+              taskSearch.isFetching
+            }
           />
           <ScrollView className="max-h-80" keyboardShouldPersistTaps="handled">
             {results.map((result) => (
