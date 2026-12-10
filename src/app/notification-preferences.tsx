@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  Smartphone,
   X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -20,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import {
   useNotificationPreferences,
-  useUpdateNotificationPreferenceChannels,
   useUpdateNotificationPreferences,
 } from "@/lib/api/hooks/use-notifications";
 import { cn } from "@/lib/utils";
@@ -28,7 +26,6 @@ import { cn } from "@/lib/utils";
 export default function NotificationPreferencesScreen() {
   const query = useNotificationPreferences();
   const update = useUpdateNotificationPreferences();
-  const updateChannels = useUpdateNotificationPreferenceChannels();
   const [search, setSearch] = useState("");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
@@ -55,15 +52,7 @@ export default function NotificationPreferencesScreen() {
   const firstGroup = groups[0];
   const totalEnabled = rows.filter((row) => row.is_enabled).length;
   const allRowsEnabled = rows.length > 0 && totalEnabled === rows.length;
-  const busy = update.isPending || updateChannels.isPending;
-
-  function togglePush(id: number, currentChannels: string[]) {
-    const hasPush = currentChannels.includes("webpush");
-    const next = hasPush
-      ? currentChannels.filter((c) => c !== "webpush")
-      : [...currentChannels, "webpush"];
-    updateChannels.mutate({ ids: [id], channels: next });
-  }
+  const busy = update.isPending;
 
   return (
     <FeatureScreen
@@ -93,7 +82,7 @@ export default function NotificationPreferencesScreen() {
         </View>
 
         <ApiFeedback
-          error={query.error ?? update.error ?? updateChannels.error}
+          error={query.error ?? update.error}
           loading={query.isLoading}
           skeletonVariant="cards"
           onRetry={() => void query.refetch()}
@@ -213,80 +202,36 @@ export default function NotificationPreferencesScreen() {
 
               {isOpen ? (
                 <View>
-                  {members.map((row, idx) => {
-                    const offersPush =
-                      row.available_channels?.includes("webpush") ?? false;
-                    const rowChannels = row.channels ?? [];
-                    const pushActive = rowChannels.includes("webpush");
-
-                    return (
-                      <View
-                        key={row.id}
+                  {members.map((row, idx) => (
+                    <View
+                      key={row.id}
+                      className={cn(
+                        "flex-row items-center gap-3 px-4 py-3",
+                        idx > 0 && "border-t border-border/60",
+                      )}
+                    >
+                      <Text
+                        numberOfLines={2}
                         className={cn(
-                          "flex-row items-center gap-3 px-4 py-3",
-                          idx > 0 && "border-t border-border/60",
+                          "flex-1 text-sm font-medium",
+                          row.is_enabled
+                            ? "text-foreground"
+                            : "text-muted-foreground",
                         )}
                       >
-                        <Text
-                          numberOfLines={2}
-                          className={cn(
-                            "flex-1 text-sm font-medium",
-                            row.is_enabled
-                              ? "text-foreground"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {row.event_label}
-                        </Text>
+                        {row.event_label}
+                      </Text>
 
-                        {offersPush ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Push for ${row.event_label}`}
-                            accessibilityState={{ selected: pushActive }}
-                            disabled={busy || !row.is_enabled}
-                            onPress={() => togglePush(row.id, rowChannels)}
-                            className={cn(
-                              "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                              !row.is_enabled && "opacity-40",
-                              pushActive
-                                ? "border-pastel-info-border bg-pastel-info"
-                                : "border-border/80 bg-secondary/40",
-                            )}
-                          >
-                            <Icon
-                              as={Smartphone}
-                              size={11}
-                              className={
-                                pushActive
-                                  ? "text-brand-primary"
-                                  : "text-muted-foreground"
-                              }
-                            />
-                            <Text
-                              className={cn(
-                                "text-caption font-semibold",
-                                pushActive
-                                  ? "text-brand-primary"
-                                  : "text-muted-foreground",
-                              )}
-                            >
-                              Push
-                            </Text>
-                          </Pressable>
-                        ) : null}
-
-                        <Checkbox
-                          checked={row.is_enabled}
-                          disabled={busy}
-                          accessibilityLabel={row.event_label}
-                          onCheckedChange={(enabled) =>
-                            update.mutate({ ids: [row.id], enabled })
-                          }
-                        />
-                      </View>
-                    );
-                  })}
+                      <Checkbox
+                        checked={row.is_enabled}
+                        disabled={busy}
+                        accessibilityLabel={row.event_label}
+                        onCheckedChange={(enabled) =>
+                          update.mutate({ ids: [row.id], enabled })
+                        }
+                      />
+                    </View>
+                  ))}
                 </View>
               ) : null}
             </Card>
