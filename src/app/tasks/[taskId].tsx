@@ -9,12 +9,14 @@ import {
   CheckCircle2,
   Clock3,
   ExternalLink,
+  FileText,
   GitBranch,
   Link2,
   Paperclip,
   Pencil,
   Plus,
   Trash2,
+  Users,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
@@ -274,33 +276,33 @@ export default function TaskDetailScreen() {
           <Button
             variant="navyGhost"
             size="icon"
-            className="size-10"
+            className="size-9 rounded-full bg-white/10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
-            <Icon as={ArrowLeft} size={20} className="text-white" />
+            <Icon as={ArrowLeft} size={19} className="text-white" />
           </Button>
-          <View className="flex-1">
+          <View className="flex-1 gap-0.5">
             <Text className="text-base font-bold text-white" numberOfLines={1}>
               {task?.title ?? "Task Detail"}
             </Text>
-            <Text className="text-xs text-blue-200">
+            <Text className="text-xs text-blue-200" numberOfLines={1}>
               {task?.sprint_name ?? "Sprint Task"}
             </Text>
           </View>
           {task ? (
-            <>
+            <View className="flex-row items-center gap-2">
               <Button
                 variant="navyGhost"
                 size="icon"
-                className="size-9"
+                className="size-9 rounded-full bg-white/12"
                 disabled={!permissions.canChange}
                 accessibilityLabel="Edit task"
                 onPress={() => {
                   setEditOpen(true);
                 }}
               >
-                <Icon as={Pencil} size={16} className="text-white" />
+                <Icon as={Pencil} size={15} className="text-white" />
               </Button>
               {permissions.canDelete ? (
                 <ConfirmAction
@@ -308,7 +310,7 @@ export default function TaskDetailScreen() {
                   description="This moves the task to Trash where it can be restored later."
                   triggerVariant="ghost"
                   triggerSize="sm"
-                  triggerClassName="h-9 rounded-xl bg-white/10 px-3"
+                  triggerClassName="h-9 rounded-full border-0 bg-destructive/25 px-3"
                   triggerTextClassName="text-xs font-semibold text-white"
                   onConfirm={async () => {
                     await deleteTask.mutateAsync();
@@ -318,7 +320,7 @@ export default function TaskDetailScreen() {
                   Delete
                 </ConfirmAction>
               ) : null}
-            </>
+            </View>
           ) : null}
         </SafeAreaView>
 
@@ -474,37 +476,52 @@ export default function TaskDetailScreen() {
               }
             >
               <TabsList className="w-full">
-                <TabsTrigger value="overview" className="flex-1">
-                  <Text className="text-xs">Overview</Text>
-                </TabsTrigger>
-                <TabsTrigger value="checklist" className="flex-1">
-                  <Text className="text-xs">
-                    Checklist ({checklist.length})
+                <TabsTrigger value="overview" className="flex-1 px-1">
+                  <Text numberOfLines={1} className="text-xs">
+                    Overview
                   </Text>
                 </TabsTrigger>
-                <TabsTrigger value="comments" className="flex-1">
-                  <Text className="text-xs">Comments</Text>
+                <TabsTrigger value="checklist" className="flex-1 px-1">
+                  <Text numberOfLines={1} className="text-xs">
+                    Checklist
+                  </Text>
                 </TabsTrigger>
-                <TabsTrigger value="time" className="flex-1">
-                  <Text className="text-xs">Time & Log</Text>
+                <TabsTrigger value="comments" className="flex-1 px-1">
+                  <Text numberOfLines={1} className="text-xs">
+                    Comments
+                  </Text>
+                </TabsTrigger>
+                <TabsTrigger value="time" className="flex-1 px-1">
+                  <Text numberOfLines={1} className="text-xs">
+                    Time
+                  </Text>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
 
             {tab === "overview" && task ? (
-              <View className="gap-4">
-                <TaskTools scope={scope} canChange={permissions.canChange} />
-                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
+              <View className="gap-3.5">
+                {/* Description card */}
+                <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                   <CardContent className="gap-2.5 p-4">
-                    <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Description
-                    </Text>
-                    <View className="rounded-xl border border-border/50 bg-muted/30 p-3.5">
+                    <View className="flex-row items-center gap-2">
+                      <View className="size-7 items-center justify-center rounded-lg bg-pastel-info">
+                        <Icon
+                          as={FileText}
+                          size={14}
+                          className="text-brand-primary"
+                        />
+                      </View>
+                      <Text className="text-sm font-bold text-foreground">
+                        Description
+                      </Text>
+                    </View>
+                    <View className="rounded-xl bg-secondary/40 p-3.5">
                       <Text
                         className={
                           messageText(task.description)
                             ? "text-sm leading-6 text-foreground"
-                            : "text-sm italic leading-6 text-muted-foreground"
+                            : "text-xs italic leading-5 text-muted-foreground"
                         }
                       >
                         {messageText(task.description) ||
@@ -514,223 +531,229 @@ export default function TaskDetailScreen() {
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
+                {/* Assignees card */}
+                <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                   <CardContent className="gap-3 p-4">
-                    <Text className="text-xs font-semibold text-muted-foreground">
-                      Assignees ({task.assignees.length})
-                    </Text>
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-row items-center gap-2">
+                        <View className="size-7 items-center justify-center rounded-lg bg-pastel-planning">
+                          <Icon
+                            as={Users}
+                            size={14}
+                            className="text-planning"
+                          />
+                        </View>
+                        <Text className="text-sm font-bold text-foreground">
+                          Assignees
+                        </Text>
+                      </View>
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-secondary"
+                      >
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                          {task.assignees.length}
+                        </Text>
+                      </Badge>
+                    </View>
                     {task.assignees.length > 0 ? (
                       <View className="flex-row flex-wrap gap-2">
                         {task.assignees.map((person) => {
                           const uri = resolveMediaUrl(person.image);
                           return (
-                            <Badge
+                            <View
                               key={person.id}
-                              variant="secondary"
-                              className="gap-1.5 border-0 bg-muted px-2.5 py-1"
+                              className="flex-row items-center gap-2 rounded-full border border-border/70 bg-secondary/35 py-1 pl-1.5 pr-3"
                             >
-                              <Avatar alt={person.name} className="size-5">
+                              <Avatar alt={person.name} className="size-6">
                                 {uri ? <AvatarImage source={{ uri }} /> : null}
-                                <AvatarFallback className="bg-primary/15">
-                                  <Text className="text-micro font-bold text-primary">
+                                <AvatarFallback className="bg-pastel-info">
+                                  <Text className="text-micro font-bold text-brand-primary">
                                     {person.name.slice(0, 2).toUpperCase()}
                                   </Text>
                                 </AvatarFallback>
                               </Avatar>
-                              <Text className="text-xs font-medium">
+                              <Text className="text-xs font-semibold text-foreground">
                                 {person.name}
                               </Text>
-                            </Badge>
+                            </View>
                           );
                         })}
                       </View>
                     ) : (
                       <Text className="text-xs text-muted-foreground">
-                        Unassigned
+                        No assignees yet.
                       </Text>
                     )}
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl py-0 shadow-none">
+                {/* Subtasks card */}
+                <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                   <CardContent className="gap-3 p-4">
-                    <View className="flex-row items-center gap-2">
-                      <Icon as={GitBranch} size={15} className="text-primary" />
-                      <Text className="text-xs font-semibold text-muted-foreground">
-                        Subtasks ({subtasks.length})
-                      </Text>
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-row items-center gap-2">
+                        <View className="size-7 items-center justify-center rounded-lg bg-pastel-info">
+                          <Icon
+                            as={GitBranch}
+                            size={14}
+                            className="text-brand-primary"
+                          />
+                        </View>
+                        <Text className="text-sm font-bold text-foreground">
+                          Subtasks
+                        </Text>
+                      </View>
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-secondary"
+                      >
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                          {subtasks.length}
+                        </Text>
+                      </Badge>
                     </View>
                     <View className="flex-row gap-2">
                       <Input
                         value={newSubtaskTitle}
                         onChangeText={setNewSubtaskTitle}
-                        placeholder="Add subtask..."
-                        className="flex-1"
+                        placeholder="Add a subtask..."
+                        className="h-10 flex-1 rounded-xl border-border/80 bg-background"
                       />
                       <Button
                         variant="navy"
+                        className="h-10 rounded-xl px-3.5"
                         disabled={
                           createSubtask.isPending || !permissions.canAdd
                         }
                         onPress={() => run(handleAddSubtask())}
                       >
-                        <Text>Add</Text>
-                      </Button>
-                    </View>
-                    {subtasks.map((sub) => (
-                      <Button
-                        key={sub.id}
-                        variant="ghost"
-                        className="h-auto justify-between rounded-xl border border-border/60 px-3 py-2.5"
-                        onPress={() =>
-                          router.push({
-                            pathname: "/tasks/[taskId]",
-                            params: {
-                              taskId: String(sub.id),
-                              unitId: String(scope.unitId),
-                              projectId: String(scope.projectId),
-                              milestoneId: String(scope.milestoneId),
-                              sprintId: String(scope.sprintId),
-                            },
-                          })
-                        }
-                      >
-                        <Text
-                          className="flex-1 text-xs font-medium"
-                          numberOfLines={1}
-                        >
-                          {sub.title}
+                        <Icon as={Plus} size={15} className="text-white" />
+                        <Text className="text-xs font-semibold text-white">
+                          Add
                         </Text>
-                        <Badge
-                          variant="secondary"
-                          className="border-0 bg-muted"
-                        >
-                          <Text className="text-micro">{sub.status_name}</Text>
-                        </Badge>
                       </Button>
-                    ))}
-                  </CardContent>
-                </Card>
-
-                <Card className="rounded-2xl py-0 shadow-none">
-                  <CardContent className="gap-2.5 p-4">
-                    <View className="flex-row items-center gap-2">
-                      <Icon as={Link2} size={15} className="text-warning" />
-                      <Text className="text-xs font-semibold text-muted-foreground">
-                        Blocked By ({dependencies.length})
-                      </Text>
                     </View>
-                    {dependencies.length > 0 ? (
-                      dependencies.map((dep) => (
-                        <View
-                          key={dep.id}
-                          className="flex-row items-center justify-between gap-2 rounded-xl border border-border/60 p-2.5"
-                        >
-                          <View className="flex-1 gap-0.5">
-                            <Text
-                              className="text-xs font-semibold"
-                              numberOfLines={1}
-                            >
-                              {dep.depend_on_task?.title ?? "Linked task"}
-                            </Text>
-                            {dep.reason ? (
-                              <Text className="text-caption text-muted-foreground">
-                                {dep.reason}
-                              </Text>
-                            ) : null}
-                          </View>
+                    {subtasks.length > 0 ? (
+                      <View className="overflow-hidden rounded-xl border border-border/60 bg-background">
+                        {subtasks.map((sub, idx) => (
                           <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 px-2 sm:h-7"
+                            key={sub.id}
+                            variant="ghost"
+                            className={cn(
+                              "h-auto justify-between rounded-none px-3 py-2.5",
+                              idx > 0 && "border-t border-border/60",
+                            )}
                             onPress={() =>
-                              permissions.can("pms.change_taskdependency") &&
-                              updateDependency.mutate({
-                                dependencyId: dep.id,
-                                status:
-                                  dep.status === "active"
-                                    ? "resolved"
-                                    : "active",
+                              router.push({
+                                pathname: "/tasks/[taskId]",
+                                params: {
+                                  taskId: String(sub.id),
+                                  unitId: String(scope.unitId),
+                                  projectId: String(scope.projectId),
+                                  milestoneId: String(scope.milestoneId),
+                                  sprintId: String(scope.sprintId),
+                                },
                               })
                             }
                           >
-                            <Text className="text-micro">
-                              {dep.status === "active" ? "Resolve" : "Resolved"}
+                            <Text
+                              className="flex-1 text-xs font-semibold text-foreground"
+                              numberOfLines={1}
+                            >
+                              {sub.title}
                             </Text>
+                            <Badge
+                              variant="secondary"
+                              className="border-0 bg-secondary"
+                            >
+                              <Text className="text-micro font-medium text-muted-foreground">
+                                {sub.status_name}
+                              </Text>
+                            </Badge>
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            disabled={
-                              !permissions.can("pms.delete_taskdependency")
-                            }
-                            onPress={() => deleteDependency.mutate(dep.id)}
-                          >
-                            <Icon
-                              as={Trash2}
-                              size={14}
-                              className="text-destructive"
-                            />
-                          </Button>
-                        </View>
-                      ))
-                    ) : (
-                      <Text className="text-xs text-muted-foreground">
-                        No blocking dependencies.
-                      </Text>
-                    )}
+                        ))}
+                      </View>
+                    ) : null}
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl py-0 shadow-none">
-                  <CardContent className="gap-2.5 p-4">
-                    <View className="flex-row items-center gap-2">
-                      <Icon
-                        as={Paperclip}
-                        size={15}
-                        className="text-muted-foreground"
-                      />
-                      <Text className="text-xs font-semibold text-muted-foreground">
-                        Attachments ({attachments.length})
-                      </Text>
+                {/* Quick actions: Upload files + Add blocker */}
+                <TaskTools scope={scope} canChange={permissions.canChange} />
+
+                {/* Dependencies card */}
+                <Card className="rounded-2xl border-border/70 py-0 shadow-none">
+                  <CardContent className="gap-3 p-4">
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-row items-center gap-2">
+                        <View className="size-7 items-center justify-center rounded-lg bg-pastel-warning">
+                          <Icon as={Link2} size={14} className="text-warning" />
+                        </View>
+                        <Text className="text-sm font-bold text-foreground">
+                          Blocked By
+                        </Text>
+                      </View>
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-secondary"
+                      >
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                          {dependencies.length}
+                        </Text>
+                      </Badge>
                     </View>
-                    {attachments.length > 0 ? (
-                      attachments.map((att) => {
-                        const targetUrl =
-                          resolveMediaUrl(att.file) ?? att.url ?? null;
-                        return (
+                    {dependencies.length > 0 ? (
+                      <View className="overflow-hidden rounded-xl border border-border/60 bg-background">
+                        {dependencies.map((dep, idx) => (
                           <View
-                            key={att.id}
-                            className="flex-row items-center justify-between gap-2 rounded-xl border border-border/60 p-2.5"
+                            key={dep.id}
+                            className={cn(
+                              "flex-row items-center justify-between gap-2 px-3 py-2.5",
+                              idx > 0 && "border-t border-border/60",
+                            )}
                           >
-                            <Button
-                              variant="ghost"
-                              className="h-auto flex-1 justify-start gap-2 px-1 py-0"
-                              onPress={() => {
-                                if (targetUrl) {
-                                  void WebBrowser.openBrowserAsync(targetUrl);
-                                }
-                              }}
-                            >
-                              <Icon
-                                as={ExternalLink}
-                                size={14}
-                                className="text-primary"
-                              />
+                            <View className="flex-1 gap-0.5">
                               <Text
-                                className="flex-1 text-xs font-medium"
+                                className="text-xs font-semibold text-foreground"
                                 numberOfLines={1}
                               >
-                                {att.original_name ?? att.label ?? "Attachment"}
+                                {dep.depend_on_task?.title ?? "Linked task"}
+                              </Text>
+                              {dep.reason ? (
+                                <Text className="text-caption text-muted-foreground">
+                                  {dep.reason}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 rounded-lg px-2 sm:h-7"
+                              onPress={() =>
+                                permissions.can("pms.change_taskdependency") &&
+                                updateDependency.mutate({
+                                  dependencyId: dep.id,
+                                  status:
+                                    dep.status === "active"
+                                      ? "resolved"
+                                      : "active",
+                                })
+                              }
+                            >
+                              <Text className="text-micro font-semibold">
+                                {dep.status === "active"
+                                  ? "Resolve"
+                                  : "Resolved"}
                               </Text>
                             </Button>
                             <Button
                               variant="ghost"
                               size="icon"
                               className="size-7"
-                              disabled={!permissions.canChange}
-                              onPress={() => deleteAttachment.mutate([att.id])}
+                              disabled={
+                                !permissions.can("pms.delete_taskdependency")
+                              }
+                              onPress={() => deleteDependency.mutate(dep.id)}
                             >
                               <Icon
                                 as={Trash2}
@@ -739,11 +762,99 @@ export default function TaskDetailScreen() {
                               />
                             </Button>
                           </View>
-                        );
-                      })
+                        ))}
+                      </View>
                     ) : (
                       <Text className="text-xs text-muted-foreground">
-                        No attachments.
+                        No blocking dependencies.
+                      </Text>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Attachments card */}
+                <Card className="rounded-2xl border-border/70 py-0 shadow-none">
+                  <CardContent className="gap-3 p-4">
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-row items-center gap-2">
+                        <View className="size-7 items-center justify-center rounded-lg bg-pastel-info">
+                          <Icon
+                            as={Paperclip}
+                            size={14}
+                            className="text-brand-primary"
+                          />
+                        </View>
+                        <Text className="text-sm font-bold text-foreground">
+                          Attachments
+                        </Text>
+                      </View>
+                      <Badge
+                        variant="secondary"
+                        className="border-0 bg-secondary"
+                      >
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                          {attachments.length}
+                        </Text>
+                      </Badge>
+                    </View>
+                    {attachments.length > 0 ? (
+                      <View className="overflow-hidden rounded-xl border border-border/60 bg-background">
+                        {attachments.map((att, idx) => {
+                          const targetUrl =
+                            resolveMediaUrl(att.file) ?? att.url ?? null;
+                          return (
+                            <View
+                              key={att.id}
+                              className={cn(
+                                "flex-row items-center justify-between gap-2 px-3 py-2.5",
+                                idx > 0 && "border-t border-border/60",
+                              )}
+                            >
+                              <Button
+                                variant="ghost"
+                                className="h-auto flex-1 justify-start gap-2 px-1 py-0"
+                                onPress={() => {
+                                  if (targetUrl) {
+                                    void WebBrowser.openBrowserAsync(targetUrl);
+                                  }
+                                }}
+                              >
+                                <Icon
+                                  as={ExternalLink}
+                                  size={14}
+                                  className="text-brand-primary"
+                                />
+                                <Text
+                                  className="flex-1 text-xs font-medium text-foreground"
+                                  numberOfLines={1}
+                                >
+                                  {att.original_name ??
+                                    att.label ??
+                                    "Attachment"}
+                                </Text>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7"
+                                disabled={!permissions.canChange}
+                                onPress={() =>
+                                  deleteAttachment.mutate([att.id])
+                                }
+                              >
+                                <Icon
+                                  as={Trash2}
+                                  size={14}
+                                  className="text-destructive"
+                                />
+                              </Button>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <Text className="text-xs text-muted-foreground">
+                        No attachments uploaded yet.
                       </Text>
                     )}
                   </CardContent>
