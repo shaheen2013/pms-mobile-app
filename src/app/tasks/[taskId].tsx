@@ -5,12 +5,15 @@ import * as WebBrowser from "expo-web-browser";
 import {
   AlertCircle,
   ArrowLeft,
+  Calendar,
+  CheckCircle2,
   Clock3,
   ExternalLink,
   GitBranch,
   Link2,
   Paperclip,
   Pencil,
+  Plus,
   Trash2,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -63,6 +66,7 @@ import {
   useUpdateTask,
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
+import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { TaskDetailSkeleton } from "@/components/ui/app-skeletons";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -77,7 +81,45 @@ import {
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
+import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
+
+const TIME_PRESETS = [
+  { label: "15m", value: "15" },
+  { label: "30m", value: "30" },
+  { label: "1h", value: "60" },
+  { label: "2h", value: "120" },
+] as const;
+
+function priorityBadgeStyle(priority?: string) {
+  const key = (priority ?? "").toLowerCase();
+  if (key === "urgent") {
+    return {
+      pill: "border-destructive/30 bg-destructive/10",
+      dot: "bg-destructive",
+      text: "text-destructive",
+    };
+  }
+  if (key === "high") {
+    return {
+      pill: "border-warning/35 bg-pastel-warning",
+      dot: "bg-warning",
+      text: "text-warning",
+    };
+  }
+  if (key === "low") {
+    return {
+      pill: "border-border bg-secondary",
+      dot: "bg-muted-foreground",
+      text: "text-muted-foreground",
+    };
+  }
+  return {
+    pill: "border-pastel-info-border bg-pastel-info",
+    dot: "bg-brand-primary",
+    text: "text-brand-primary",
+  };
+}
 
 export default function TaskDetailScreen() {
   const params = useLocalSearchParams<{
@@ -263,6 +305,11 @@ export default function TaskDetailScreen() {
               {permissions.canDelete ? (
                 <ConfirmAction
                   title="Delete task?"
+                  description="This moves the task to Trash where it can be restored later."
+                  triggerVariant="ghost"
+                  triggerSize="sm"
+                  triggerClassName="h-9 rounded-xl bg-white/10 px-3"
+                  triggerTextClassName="text-xs font-semibold text-white"
                   onConfirm={async () => {
                     await deleteTask.mutateAsync();
                     router.back();
@@ -334,25 +381,60 @@ export default function TaskDetailScreen() {
             {task ? (
               <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                 <CardContent className="gap-3 p-4">
-                  <Text className="text-base font-bold">{task.title}</Text>
+                  <Text className="text-lg font-bold leading-6 tracking-tight text-foreground">
+                    {task.title}
+                  </Text>
                   <View className="flex-row flex-wrap items-center gap-2">
-                    <Badge
-                      variant="secondary"
-                      className="border-0 bg-primary/10 px-2.5 py-0.5"
-                    >
-                      <Text className="text-xs font-semibold uppercase text-primary">
-                        {task.priority}
-                      </Text>
-                    </Badge>
+                    {(() => {
+                      const pStyle = priorityBadgeStyle(task.priority);
+                      return (
+                        <View
+                          className={cn(
+                            "flex-row items-center gap-1.5 rounded-full border px-2.5 py-1",
+                            pStyle.pill,
+                          )}
+                        >
+                          <View
+                            className={cn("size-1.5 rounded-full", pStyle.dot)}
+                          />
+                          <Text
+                            className={cn(
+                              "text-xs font-semibold capitalize",
+                              pStyle.text,
+                            )}
+                          >
+                            {task.priority}
+                          </Text>
+                        </View>
+                      );
+                    })()}
                     {task.due_date ? (
-                      <Badge
-                        variant="secondary"
-                        className="border-0 bg-muted px-2.5 py-0.5"
-                      >
-                        <Text className="text-xs text-muted-foreground">
+                      <View className="flex-row items-center gap-1.5 rounded-full border border-border/70 bg-secondary/50 px-2.5 py-1">
+                        <Icon
+                          as={Calendar}
+                          size={12}
+                          className="text-muted-foreground"
+                        />
+                        <Text className="text-xs font-medium text-muted-foreground">
                           Due {task.due_date}
                         </Text>
-                      </Badge>
+                      </View>
+                    ) : null}
+                    {timeEntries.length > 0 ? (
+                      <View className="flex-row items-center gap-1.5 rounded-full border border-pastel-info-border bg-pastel-info/70 px-2.5 py-1">
+                        <Icon
+                          as={Clock3}
+                          size={12}
+                          className="text-brand-primary"
+                        />
+                        <Text className="text-xs font-semibold text-brand-primary">
+                          {timeEntries.reduce(
+                            (sum, e) => sum + (Number(e.working_time) || 0),
+                            0,
+                          )}
+                          m logged
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
 
@@ -670,65 +752,124 @@ export default function TaskDetailScreen() {
             ) : null}
 
             {tab === "checklist" ? (
-              <View className="gap-3">
-                <View className="flex-row gap-2">
+              <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
+                <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/40 px-4 py-3">
+                  <View className="flex-row items-center gap-2">
+                    <View className="size-7 items-center justify-center rounded-lg bg-pastel-success">
+                      <Icon
+                        as={CheckCircle2}
+                        size={14}
+                        className="text-success"
+                      />
+                    </View>
+                    <Text className="text-sm font-bold text-foreground">
+                      Checklist
+                    </Text>
+                  </View>
+                  <Badge variant="secondary" className="border-0 bg-background">
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      {checklist.filter((c) => c.is_checked).length}/
+                      {checklist.length} done
+                    </Text>
+                  </Badge>
+                </View>
+
+                <View className="flex-row gap-2 border-b border-border/60 p-3.5">
                   <Input
                     value={newCheckTitle}
                     onChangeText={setNewCheckTitle}
                     placeholder="Add checklist item..."
-                    className="flex-1"
+                    className="h-10 flex-1 rounded-xl border-border/80 bg-background"
                   />
                   <Button
                     variant="navy"
+                    className="h-10 rounded-xl px-3.5"
                     disabled={addChecklist.isPending || !permissions.canChange}
                     onPress={() => run(handleAddChecklist())}
                   >
-                    <Text>Add</Text>
+                    <Icon as={Plus} size={15} className="text-white" />
+                    <Text className="text-xs font-semibold text-white">Add</Text>
                   </Button>
                 </View>
 
-                {checklist.map((item) => (
-                  <Card
-                    key={item.id}
-                    className="flex-row items-center gap-3 rounded-xl p-3.5 shadow-none"
-                  >
-                    <Checkbox
-                      disabled={!permissions.canChange || toggleChecklist.isPending}
-                      accessibilityLabel={item.title}
-                      checked={item.is_checked}
-                      onCheckedChange={(checked) =>
-                        toggleChecklist.mutate({
-                          itemId: item.id,
-                          is_checked: Boolean(checked),
-                        })
-                      }
-                    />
-                    <Label
-                      className={
-                        item.is_checked
-                          ? "flex-1 text-sm text-muted-foreground line-through"
-                          : "flex-1 text-sm"
-                      }
+                {checklist.length === 0 ? (
+                  <View className="p-4">
+                    <Text className="text-xs text-muted-foreground">
+                      No checklist items yet.
+                    </Text>
+                  </View>
+                ) : (
+                  checklist.map((item, idx) => (
+                    <View
+                      key={item.id}
+                      className={cn(
+                        "flex-row items-center gap-2.5 px-4 py-3",
+                        idx > 0 && "border-t border-border/60",
+                      )}
                     >
-                      {item.title}
-                    </Label>
-                    {permissions.canChange ? <Button variant="ghost" size="icon" accessibilityLabel="Edit checklist item" onPress={() => setEditingChecklist({ id: item.id, title: item.title })}><Icon as={Pencil} size={14} /></Button> : null}
-                    {permissions.canChange ? (
-                      <ConfirmAction
-                        title="Delete checklist item?"
-                        onConfirm={() =>
-                          extra.mutateAsync({
-                            kind: "delete-checklist",
+                      <Checkbox
+                        disabled={
+                          !permissions.canChange || toggleChecklist.isPending
+                        }
+                        accessibilityLabel={item.title}
+                        checked={item.is_checked}
+                        onCheckedChange={(checked) =>
+                          toggleChecklist.mutate({
                             itemId: item.id,
+                            is_checked: Boolean(checked),
                           })
                         }
+                      />
+                      <Label
+                        className={
+                          item.is_checked
+                            ? "flex-1 text-sm text-muted-foreground line-through"
+                            : "flex-1 text-sm text-foreground"
+                        }
                       >
-                        Delete
-                      </ConfirmAction>
-                    ) : null}
-                  </Card>
-                ))}
-              </View>
+                        {item.title}
+                      </Label>
+                      {permissions.canChange ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-lg"
+                          accessibilityLabel="Edit checklist item"
+                          onPress={() =>
+                            setEditingChecklist({
+                              id: item.id,
+                              title: item.title,
+                            })
+                          }
+                        >
+                          <Icon
+                            as={Pencil}
+                            size={14}
+                            className="text-muted-foreground"
+                          />
+                        </Button>
+                      ) : null}
+                      {permissions.canChange ? (
+                        <ConfirmAction
+                          title="Delete checklist item?"
+                          triggerVariant="ghost"
+                          triggerSize="sm"
+                          triggerClassName="h-8 rounded-lg px-2"
+                          triggerTextClassName="text-xs text-destructive"
+                          onConfirm={() =>
+                            extra.mutateAsync({
+                              kind: "delete-checklist",
+                              itemId: item.id,
+                            })
+                          }
+                        >
+                          Delete
+                        </ConfirmAction>
+                      ) : null}
+                    </View>
+                  ))
+                )}
+              </Card>
             ) : null}
 
             {tab === "comments" ? (
@@ -741,83 +882,149 @@ export default function TaskDetailScreen() {
             ) : null}
 
             {tab === "time" ? (
-              <View className="gap-3">
-                <View className="flex-row items-center gap-2">
-                  <Input
-                    value={minutesInput}
-                    onChangeText={setMinutesInput}
-                    keyboardType="number-pad"
-                    placeholder="Minutes"
-                    className="w-28"
-                  />
-                  <Button
-                    variant="navy"
-                    className="flex-1"
-                    disabled={trackTime.isPending}
-                    onPress={() => run(handleLogTime())}
-                  >
-                    <Text>
-                      {trackTime.isPending ? "Logging..." : "Log Minutes"}
-                    </Text>
-                  </Button>
-                </View>
-
-                <ApiFeedback
-                  error={timeQuery.error ?? activityQuery.error}
-                  loading={timeQuery.isLoading}
-                />
-                {timeEntries.map((entry) => (
-                  <Card key={entry.id} className="rounded-xl py-0 shadow-none">
-                    <CardContent className="flex-row items-center justify-between p-3.5">
-                      <View className="flex-row items-center gap-2">
-                        <Icon as={Clock3} size={15} className="text-primary" />
-                        <Text className="text-sm font-medium">
-                          {entry.assignee_detail?.full_name ?? "Member"}
-                        </Text>
+              <View className="gap-4">
+                <Card className="gap-3 rounded-2xl border-border/70 p-4 shadow-none">
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center gap-2">
+                      <View className="size-8 items-center justify-center rounded-xl bg-pastel-info">
+                        <Icon
+                          as={Clock3}
+                          size={15}
+                          className="text-brand-primary"
+                        />
                       </View>
-                      <Badge variant="secondary" className="border-0 bg-muted">
-                        <Text className="text-xs font-semibold">
-                          {entry.working_time}m
-                        </Text>
-                      </Badge>
-                      <ConfirmAction
-                        title="Delete time entry?"
-                        onConfirm={() =>
-                          extra.mutateAsync({
-                            kind: "delete-time",
-                            entryId: entry.id,
-                          })
-                        }
-                      >
-                        Delete
-                      </ConfirmAction>
-                    </CardContent>
-                  </Card>
-                ))}
+                      <Text className="text-sm font-bold text-foreground">
+                        Time tracking
+                      </Text>
+                    </View>
+                    <Badge
+                      variant="secondary"
+                      className="border-0 bg-pastel-info px-2.5 py-1"
+                    >
+                      <Text className="text-xs font-bold text-brand-primary">
+                        {timeEntries.reduce(
+                          (sum, e) => sum + (Number(e.working_time) || 0),
+                          0,
+                        )}
+                        m logged
+                      </Text>
+                    </Badge>
+                  </View>
 
-                <Text className="pt-2 text-xs font-semibold text-muted-foreground">
-                  Activity Log ({activities.length})
-                </Text>
-                {activities.map((act) => (
-                  <Card key={act.id} className="rounded-xl py-0 shadow-none">
-                    <CardContent className="gap-1 p-3">
-                      <Text className="text-xs font-semibold">
-                        {act.actor?.full_name ??
-                          act.actor?.name ??
-                          act.user?.full_name ??
-                          act.user?.name ??
-                          "Activity"}
+                  <View className="flex-row gap-1.5 rounded-xl border border-border/70 bg-secondary/60 p-1">
+                    {TIME_PRESETS.map((preset) => {
+                      const active = minutesInput === preset.value;
+                      return (
+                        <Button
+                          key={`${preset.value}-${active ? "on" : "off"}`}
+                          variant="ghost"
+                          size="sm"
+                          className={cn(
+                            "h-8 flex-1 rounded-lg",
+                            active && "bg-brand-navy",
+                          )}
+                          onPress={() => setMinutesInput(preset.value)}
+                        >
+                          <Text
+                            className={cn(
+                              "text-xs font-semibold",
+                              active ? "text-white" : "text-muted-foreground",
+                            )}
+                          >
+                            {preset.label}
+                          </Text>
+                        </Button>
+                      );
+                    })}
+                  </View>
+
+                  <View className="flex-row items-center gap-2">
+                    <Input
+                      value={minutesInput}
+                      onChangeText={setMinutesInput}
+                      keyboardType="number-pad"
+                      placeholder="Minutes"
+                      className="h-11 w-24 rounded-xl border-border/80 bg-background text-center font-semibold"
+                    />
+                    <Button
+                      variant="navy"
+                      className="h-11 flex-1 rounded-xl"
+                      disabled={trackTime.isPending}
+                      onPress={() => run(handleLogTime())}
+                    >
+                      <Text className="text-sm font-semibold text-white">
+                        {trackTime.isPending ? "Logging..." : "Log Minutes"}
                       </Text>
-                      <Text className="text-xs text-muted-foreground">
-                        {act.description ??
-                          act.message ??
-                          act.action ??
-                          "Updated"}
-                      </Text>
-                    </CardContent>
-                  </Card>
-                ))}
-                <LoadMore {...activityQuery} />
+                    </Button>
+                  </View>
+
+                  <ApiFeedback
+                    error={timeQuery.error ?? activityQuery.error}
+                    loading={timeQuery.isLoading}
+                  />
+
+                  {timeEntries.length > 0 ? (
+                    <View className="overflow-hidden rounded-xl border border-border/60 bg-background">
+                      {timeEntries.map((entry, idx) => (
+                        <View
+                          key={entry.id}
+                          className={cn(
+                            "flex-row items-center justify-between gap-2 px-3 py-2.5",
+                            idx > 0 && "border-t border-border/60",
+                          )}
+                        >
+                          <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                            <Icon
+                              as={Clock3}
+                              size={14}
+                              className="text-brand-primary"
+                            />
+                            <Text
+                              numberOfLines={1}
+                              className="text-sm font-medium text-foreground"
+                            >
+                              {entry.assignee_detail?.full_name ?? "Member"}
+                            </Text>
+                          </View>
+                          <Badge
+                            variant="secondary"
+                            className="border-0 bg-pastel-info"
+                          >
+                            <Text className="text-xs font-semibold text-brand-primary">
+                              {entry.working_time}m
+                            </Text>
+                          </Badge>
+                          <ConfirmAction
+                            title="Delete time entry?"
+                            triggerVariant="ghost"
+                            triggerSize="sm"
+                            triggerClassName="h-8 rounded-lg px-2"
+                            triggerTextClassName="text-xs text-destructive"
+                            onConfirm={() =>
+                              extra.mutateAsync({
+                                kind: "delete-time",
+                                entryId: entry.id,
+                              })
+                            }
+                          >
+                            Delete
+                          </ConfirmAction>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </Card>
+
+                <View className="gap-2.5">
+                  <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Activity Log ({activities.length})
+                  </Text>
+                  <ActivityGroupList
+                    items={activities}
+                    showEmpty={!activityQuery.isLoading}
+                  />
+                  <LoadMore {...activityQuery} />
+                </View>
               </View>
             ) : null}
           </ScrollView>
@@ -831,9 +1038,12 @@ export default function TaskDetailScreen() {
           if (!open) setEditingChecklist(null);
         }}
       >
-        <DialogContent className="rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit checklist item</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3.5 px-5 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">
+              Edit checklist item
+            </DialogTitle>
           </DialogHeader>
           <Input
             accessibilityLabel="Checklist item title"
@@ -841,9 +1051,12 @@ export default function TaskDetailScreen() {
             onChangeText={(title) =>
               setEditingChecklist((item) => (item ? { ...item, title } : null))
             }
+            className="h-11 rounded-xl"
           />
           <ApiFeedback error={extra.error} />
           <Button
+            variant="navy"
+            className="h-11 rounded-xl"
             disabled={extra.isPending || !editingChecklist?.title?.trim()}
             onPress={() => {
               if (!editingChecklist?.title?.trim()) return;
@@ -857,14 +1070,15 @@ export default function TaskDetailScreen() {
               );
             }}
           >
-            <Text>Save item</Text>
+            <Text className="text-sm font-semibold text-white">Save item</Text>
           </Button>
         </DialogContent>
       </Dialog>
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Task</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">Edit Task</DialogTitle>
           </DialogHeader>
           {task ? (
             <TaskFields
