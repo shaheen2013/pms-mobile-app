@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Mail,
   Search,
+  Smartphone,
   X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -25,10 +26,25 @@ import {
 } from "@/lib/api/hooks/use-notifications";
 import { cn } from "@/lib/utils";
 
-const CHANNEL_OPTIONS = [
-  { key: "in_app", label: "In-app", icon: Bell },
-  { key: "email", label: "Email", icon: Mail },
-] as const;
+function channelMeta(key: string) {
+  switch (key) {
+    case "websocket":
+    case "in_app":
+      return { label: "In-app", icon: Bell };
+    case "email":
+      return { label: "Email", icon: Mail };
+    case "webpush":
+    case "push":
+      return { label: "Push", icon: Smartphone };
+    default:
+      return {
+        label: key
+          .replace(/_/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase()),
+        icon: Bell,
+      };
+  }
+}
 
 export default function NotificationPreferencesScreen() {
   const query = useNotificationPreferences();
@@ -199,52 +215,67 @@ export default function NotificationPreferencesScreen() {
                         </Text>
                       </View>
 
-                      {Array.isArray(row.channels) ? (
-                        <View className="flex-row flex-wrap gap-2 pl-8">
-                          {CHANNEL_OPTIONS.map((ch) => {
-                            const rowChannels = row.channels ?? [];
-                            const active = rowChannels.includes(ch.key);
-                            return (
-                              <Pressable
-                                key={ch.key}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: active }}
-                                disabled={busy || !row.is_enabled}
-                                onPress={() =>
-                                  toggleChannel(row.id, rowChannels, ch.key)
-                                }
-                                className={cn(
-                                  "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                                  !row.is_enabled && "opacity-45",
-                                  active
-                                    ? "border-pastel-info-border bg-pastel-info"
-                                    : "border-border/80 bg-secondary/40",
-                                )}
-                              >
-                                <Icon
-                                  as={ch.icon}
-                                  size={11}
-                                  className={
-                                    active
-                                      ? "text-brand-primary"
-                                      : "text-muted-foreground"
+                      {(() => {
+                        const available =
+                          row.available_channels &&
+                          row.available_channels.length > 0
+                            ? row.available_channels
+                            : Array.isArray(row.channels)
+                              ? [...new Set(["websocket", "email", ...row.channels])]
+                              : [];
+                        if (available.length === 0) return null;
+                        const rowChannels = row.channels ?? [];
+                        return (
+                          <View className="flex-row flex-wrap gap-2 pl-8">
+                            {available.map((channelKey) => {
+                              const meta = channelMeta(channelKey);
+                              const active = rowChannels.includes(channelKey);
+                              return (
+                                <Pressable
+                                  key={channelKey}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: active }}
+                                  disabled={busy || !row.is_enabled}
+                                  onPress={() =>
+                                    toggleChannel(
+                                      row.id,
+                                      rowChannels,
+                                      channelKey,
+                                    )
                                   }
-                                />
-                                <Text
                                   className={cn(
-                                    "text-xs font-semibold",
+                                    "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                                    !row.is_enabled && "opacity-45",
                                     active
-                                      ? "text-brand-primary"
-                                      : "text-muted-foreground",
+                                      ? "border-pastel-info-border bg-pastel-info"
+                                      : "border-border/80 bg-secondary/40",
                                   )}
                                 >
-                                  {ch.label}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      ) : null}
+                                  <Icon
+                                    as={meta.icon}
+                                    size={11}
+                                    className={
+                                      active
+                                        ? "text-brand-primary"
+                                        : "text-muted-foreground"
+                                    }
+                                  />
+                                  <Text
+                                    className={cn(
+                                      "text-xs font-semibold",
+                                      active
+                                        ? "text-brand-primary"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
+                                    {meta.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        );
+                      })()}
                     </View>
                   ))}
                 </View>
