@@ -45,8 +45,11 @@ export default function SlackScreen() {
   );
   const status = useQuery({
     queryKey: ["slack", "auth", auth?.state_id],
-    queryFn: ({ signal }) => slackApi.installStatus(auth!.state_id, signal),
-    enabled: !!auth,
+    queryFn: ({ signal }) => {
+      if (!auth?.state_id) throw new Error("Missing Slack auth state");
+      return slackApi.installStatus(auth.state_id, signal);
+    },
+    enabled: !!auth?.state_id,
     refetchInterval: (query) =>
       query.state.data && query.state.data.status !== "pending" ? false : 2000,
   });

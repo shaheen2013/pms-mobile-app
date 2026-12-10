@@ -43,7 +43,10 @@ export function SlackWorkspacePanel({
   const [inviteChannel, setInviteChannel] = useState<SlackChannel>();
   const invitees = useQuery({
     queryKey: ["slack", "invitees", inviteChannel?.id],
-    queryFn: ({ signal }) => slackApi.invitees(inviteChannel!.id, signal),
+    queryFn: ({ signal }) => {
+      if (!inviteChannel) return Promise.resolve([]);
+      return slackApi.invitees(inviteChannel.id, signal);
+    },
     enabled: !!inviteChannel,
   });
   const [invited, setInvited] = useState<string[] | null>(null);
@@ -229,7 +232,10 @@ export function SlackWorkspacePanel({
             }
             onPress={() =>
               action.mutate(
-                () => slackApi.saveInvitees(inviteChannel!.id, refs),
+                () => {
+                  if (!inviteChannel) return Promise.resolve();
+                  return slackApi.saveInvitees(inviteChannel.id, refs);
+                },
                 { onSuccess: () => setInviteChannel(undefined) },
               )
             }

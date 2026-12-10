@@ -202,7 +202,8 @@ export default function NotificationPreferencesScreen() {
                       {Array.isArray(row.channels) ? (
                         <View className="flex-row flex-wrap gap-2 pl-8">
                           {CHANNEL_OPTIONS.map((ch) => {
-                            const active = row.channels!.includes(ch.key);
+                            const rowChannels = row.channels ?? [];
+                            const active = rowChannels.includes(ch.key);
                             return (
                               <Pressable
                                 key={ch.key}
@@ -210,7 +211,7 @@ export default function NotificationPreferencesScreen() {
                                 accessibilityState={{ selected: active }}
                                 disabled={busy || !row.is_enabled}
                                 onPress={() =>
-                                  toggleChannel(row.id, row.channels!, ch.key)
+                                  toggleChannel(row.id, rowChannels, ch.key)
                                 }
                                 className={cn(
                                   "flex-row items-center gap-1 rounded-full border px-2.5 py-1",

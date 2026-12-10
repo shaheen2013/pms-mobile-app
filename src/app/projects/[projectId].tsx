@@ -104,7 +104,7 @@ export default function ProjectDetailScreen() {
           </Button>
           <View className="flex-1">
             <Text className="text-base font-bold text-white" numberOfLines={1}>
-              {data?.project.title ?? "Project Dashboard"}
+              {data?.project?.title ?? "Project Dashboard"}
             </Text>
             <Text className="text-xs text-blue-200">
               {selectedWorkspace.name}

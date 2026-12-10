@@ -549,7 +549,7 @@ export default function TaskDetailScreen() {
                               className="text-xs font-semibold"
                               numberOfLines={1}
                             >
-                              {dep.depend_on_task.title}
+                              {dep.depend_on_task?.title ?? "Linked task"}
                             </Text>
                             {dep.reason ? (
                               <Text className="text-caption text-muted-foreground">
@@ -825,7 +825,42 @@ export default function TaskDetailScreen() {
         </KeyboardAvoidingView>
       </View>
 
-      <Dialog open={!!editingChecklist} onOpenChange={(open) => { if (!open) setEditingChecklist(null); }}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle>Edit checklist item</DialogTitle></DialogHeader><Input accessibilityLabel="Checklist item title" value={editingChecklist?.title ?? ""} onChangeText={(title) => setEditingChecklist((item) => item && { ...item, title })} /><ApiFeedback error={extra.error} /><Button disabled={extra.isPending || !editingChecklist?.title.trim()} onPress={() => extra.mutate({ kind: "edit-checklist", itemId: editingChecklist!.id, title: editingChecklist!.title.trim() }, { onSuccess: () => setEditingChecklist(null) })}><Text>Save item</Text></Button></DialogContent></Dialog>
+      <Dialog
+        open={!!editingChecklist}
+        onOpenChange={(open) => {
+          if (!open) setEditingChecklist(null);
+        }}
+      >
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit checklist item</DialogTitle>
+          </DialogHeader>
+          <Input
+            accessibilityLabel="Checklist item title"
+            value={editingChecklist?.title ?? ""}
+            onChangeText={(title) =>
+              setEditingChecklist((item) => (item ? { ...item, title } : null))
+            }
+          />
+          <ApiFeedback error={extra.error} />
+          <Button
+            disabled={extra.isPending || !editingChecklist?.title?.trim()}
+            onPress={() => {
+              if (!editingChecklist?.title?.trim()) return;
+              extra.mutate(
+                {
+                  kind: "edit-checklist",
+                  itemId: editingChecklist.id,
+                  title: editingChecklist.title.trim(),
+                },
+                { onSuccess: () => setEditingChecklist(null) },
+              );
+            }}
+          >
+            <Text>Save item</Text>
+          </Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="rounded-2xl">
           <DialogHeader>

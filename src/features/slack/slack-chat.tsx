@@ -271,11 +271,12 @@ export function SlackChat({
           <ApiFeedback error={action.error} />
           <Button
             disabled={action.isPending || !editText.trim()}
-            onPress={() =>
-              action.mutate(() => slackApi.edit(edit!.id, editText.trim()), {
+            onPress={() => {
+              if (!edit) return;
+              action.mutate(() => slackApi.edit(edit.id, editText.trim()), {
                 onSuccess: () => setEdit(undefined),
-              })
-            }
+              });
+            }}
           >
             <Text>Save</Text>
           </Button>
@@ -291,11 +292,12 @@ export function SlackChat({
         confirmLabel="Delete message"
         pending={action.isPending}
         error={action.error}
-        onConfirm={() =>
-          action.mutate(() => slackApi.deleteMessage(remove!.id), {
+        onConfirm={() => {
+          if (!remove) return;
+          action.mutate(() => slackApi.deleteMessage(remove.id), {
             onSuccess: () => setRemove(undefined),
-          })
-        }
+          });
+        }}
       />
     </View>
   );
