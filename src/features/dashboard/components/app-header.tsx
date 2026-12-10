@@ -194,8 +194,12 @@ export function AppHeader() {
           {unread > 0 && (
             <View
               pointerEvents="none"
-              className="absolute right-2.5 top-2 size-2 rounded-full border border-brand-navy bg-warning"
-            />
+              className="absolute right-1 top-1 min-w-4 items-center justify-center rounded-full border border-brand-navy bg-warning px-1"
+            >
+              <Text className="text-micro font-bold text-brand-navy">
+                {unread > 99 ? "99+" : String(unread)}
+              </Text>
+            </View>
           )}
         </Button>
       </View>

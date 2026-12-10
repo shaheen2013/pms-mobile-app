@@ -20,6 +20,7 @@ import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { NotificationBanner } from "@/features/notifications/notification-banner";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/api/query-client";
 import { applyDefaultAppearance } from "@/lib/appearance";
@@ -128,8 +129,18 @@ function RootNavigator() {
           <Stack.Screen name="boards/[boardId]/tasks/[taskId]" />
           <Stack.Screen name="blockers/index" />
           <Stack.Screen name="blockers/[blockerId]" />
+          <Stack.Screen name="favorites/index" />
+          <Stack.Screen name="hours/index" />
+          <Stack.Screen name="team/index" />
+          <Stack.Screen name="vault/index" />
+          <Stack.Screen name="playbooks/index" />
+          <Stack.Screen name="trash/index" />
+          <Stack.Screen name="activity/index" />
+          <Stack.Screen name="meetings/index" />
+          <Stack.Screen name="meetings/[meetingId]" />
         </Stack.Protected>
       </Stack>
+      <NotificationBanner />
       <PortalHost />
     </ThemeProvider>
   );

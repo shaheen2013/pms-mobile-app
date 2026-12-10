@@ -117,4 +117,6 @@ export interface NotificationPreference {
   /** The section's display name, e.g. "Tasks". */
   group_label: string;
   is_enabled: boolean;
+  /** Optional delivery channels supported by backend, e.g. ["in_app", "email"]. */
+  channels?: string[];
 }

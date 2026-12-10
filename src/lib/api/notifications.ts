@@ -91,6 +91,34 @@ export async function bulkUpdateNotificationPreferences(
   );
 }
 
+export async function updateNotificationPreferenceChannels(
+  id: number,
+  channels: string[],
+  userType: UserType,
+  client: ApiRequestClient = apiClient,
+): Promise<NotificationPreference> {
+  return (await client.request(
+    { method: "PATCH", path: "/pms/notification-preferences/{id}/" },
+    {
+      path: { id },
+      query: { user_type: userType },
+      body: { channels },
+    },
+  )) as NotificationPreference;
+}
+
+export async function bulkUpdateNotificationPreferenceChannels(
+  ids: number[],
+  channels: string[],
+  userType: UserType,
+  client: ApiRequestClient = apiClient,
+): Promise<void> {
+  await client.request(
+    { method: "POST", path: "/pms/notification-preferences/bulk-update/" },
+    { query: { user_type: userType }, body: { ids, channels } },
+  );
+}
+
 export type NotificationDestination =
   | {
       pathname: "/tasks/[taskId]";
@@ -105,15 +133,80 @@ export type NotificationDestination =
   | {
       pathname: "/boards/[boardId]";
       params: { boardId: string; unitId: string };
+    }
+  | {
+      pathname: "/milestones/[milestoneId]";
+      params: { milestoneId: string; projectId: string; unitId: string };
+    }
+  | {
+      pathname: "/meetings";
+      params?: { projectId?: string };
+    }
+  | {
+      pathname: "/playbooks";
+    }
+  | {
+      pathname: "/blockers/[blockerId]";
+      params: { blockerId: string };
     };
+
 const positive = (id: unknown): id is number =>
   typeof id === "number" && Number.isInteger(id) && id > 0;
 
 export function notificationDestination(
   notification: Notification,
 ): NotificationDestination | null {
+  if (notification.notification_type === "meeting_scheduled") {
+    const meeting = (
+      notification.payload as {
+        meeting?: { project_id?: unknown };
+      } | null
+    )?.meeting;
+    return positive(meeting?.project_id)
+      ? {
+          pathname: "/meetings",
+          params: { projectId: String(meeting.project_id) },
+        }
+      : { pathname: "/meetings" };
+  }
+
   const summary = notification.content_object_summary;
+
+  if (
+    summary?.type === "playbook" ||
+    summary?.type === "guidance" ||
+    /^(playbook|guidance)[._]/.test(notification.notification_type)
+  ) {
+    return { pathname: "/playbooks" };
+  }
+
+  if (summary?.type === "blocker" && positive(notification.object_id)) {
+    return {
+      pathname: "/blockers/[blockerId]",
+      params: { blockerId: String(notification.object_id) },
+    };
+  }
+
   if (!summary) return null;
+
+  if (
+    summary.type === "milestone" &&
+    [
+      notification.object_id,
+      summary.business_unit_id,
+      summary.project_id,
+    ].every(positive)
+  ) {
+    return {
+      pathname: "/milestones/[milestoneId]",
+      params: {
+        milestoneId: String(notification.object_id),
+        projectId: String(summary.project_id),
+        unitId: String(summary.business_unit_id),
+      },
+    };
+  }
+
   if (
     summary.type === "task" &&
     [
@@ -135,6 +228,7 @@ export function notificationDestination(
       },
     };
   }
+
   if (
     summary.type === "boardtask" &&
     positive(summary.business_unit_id) &&
@@ -148,5 +242,6 @@ export function notificationDestination(
       },
     };
   }
+
   return null;
 }

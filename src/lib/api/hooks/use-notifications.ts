@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/use-auth-store";
 import {
+  bulkUpdateNotificationPreferenceChannels,
   bulkUpdateNotificationPreferences,
   fetchNotificationPreferences,
   fetchNotificationsPage,
@@ -14,6 +15,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   updateNotificationPreference,
+  updateNotificationPreferenceChannels,
 } from "../notifications";
 import type { PageResult } from "../pages";
 import { qk } from "../query-keys";
@@ -64,7 +66,13 @@ export function useReadNotifications() {
             })),
           },
       );
-      if (id === "all") qc.setQueryData(qk.notifications.unseenCount, 0);
+      if (id === "all") {
+        qc.setQueryData(qk.notifications.unseenCount, 0);
+      } else {
+        qc.setQueryData<number>(qk.notifications.unseenCount, (old) =>
+          typeof old === "number" ? Math.max(0, old - 1) : old,
+        );
+      }
       void qc.invalidateQueries({ queryKey: qk.notifications.all });
     },
   });
@@ -92,6 +100,26 @@ export function useUpdateNotificationPreferences() {
       ids.length === 1
         ? updateNotificationPreference(ids[0], enabled, type)
         : bulkUpdateNotificationPreferences(ids, enabled, type),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.notifications.preferences });
+    },
+  });
+}
+
+export function useUpdateNotificationPreferenceChannels() {
+  const type = useAuthStore((s) => s.userType);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      ids,
+      channels,
+    }: {
+      ids: number[];
+      channels: string[];
+    }): Promise<unknown> =>
+      ids.length === 1
+        ? updateNotificationPreferenceChannels(ids[0], channels, type)
+        : bulkUpdateNotificationPreferenceChannels(ids, channels, type),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.notifications.preferences });
     },

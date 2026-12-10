@@ -28,6 +28,15 @@ import {
   restoreTrashTask,
   revealVaultCredential,
 } from "@/lib/api/workspace-tools";
+import {
+  notificationDestination,
+  updateNotificationPreferenceChannels,
+} from "@/lib/api/notifications";
+import type { Notification } from "@/lib/api/types/notifications";
+import {
+  formatShortAgo,
+  parseRichNotificationText,
+} from "@/features/notifications/notification-format";
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -150,5 +159,68 @@ describe("Phase 5 & 6 API parity", () => {
     expect(new URL(fetch.mock.calls[6][0]).pathname).toBe(
       "/pms/2/projects/9/pms-meetings/33/generate-summary/",
     );
+  });
+
+  test("notification deep-links, rich text parser, relative time, and channels work", async () => {
+    const meetingNotif = {
+      id: 1,
+      object_id: 12,
+      notification_type: "meeting_scheduled",
+      content_object_summary: null,
+      payload: { meeting: { project_id: 5 } },
+    } as unknown as Notification;
+    expect(notificationDestination(meetingNotif)).toEqual({
+      pathname: "/meetings",
+      params: { projectId: "5" },
+    });
+
+    const playbookNotif = {
+      id: 2,
+      object_id: 8,
+      notification_type: "playbook_published",
+      content_object_summary: null,
+      payload: {},
+    } as unknown as Notification;
+    expect(notificationDestination(playbookNotif)).toEqual({
+      pathname: "/playbooks",
+    });
+
+    const blockerNotif = {
+      id: 3,
+      object_id: 41,
+      notification_type: "custom",
+      content_object_summary: { id: 1, type: "blocker", title: "API blocked" },
+      payload: {},
+    } as unknown as Notification;
+    expect(notificationDestination(blockerNotif)).toEqual({
+      pathname: "/blockers/[blockerId]",
+      params: { blockerId: "41" },
+    });
+
+    expect(
+      parseRichNotificationText(
+        "Hello **Solyman**, ping @[Ada Lovelace](membership:9) now",
+      ),
+    ).toEqual([
+      { text: "Hello ", kind: "plain" },
+      { text: "Solyman", kind: "bold" },
+      { text: ", ping ", kind: "plain" },
+      { text: "@Ada Lovelace", kind: "mention" },
+      { text: " now", kind: "plain" },
+    ]);
+
+    const now = Date.parse("2026-12-10T10:00:00Z");
+    expect(formatShortAgo("2026-12-10T09:59:40Z", now)).toBe("now");
+    expect(formatShortAgo("2026-12-10T09:45:00Z", now)).toBe("15m");
+    expect(formatShortAgo("2026-12-10T07:00:00Z", now)).toBe("3h");
+
+    const { client, fetch } = setup({ id: 4, channels: ["in_app"] });
+    await updateNotificationPreferenceChannels(4, ["in_app"], "user", client);
+    expect(new URL(fetch.mock.calls[0][0]).pathname).toBe(
+      "/pms/notification-preferences/4/",
+    );
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      channels: ["in_app"],
+    });
   });
 });
