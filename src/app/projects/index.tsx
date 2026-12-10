@@ -12,6 +12,7 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,9 +55,9 @@ export default function ProjectsListScreen() {
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -136,13 +137,7 @@ export default function ProjectsListScreen() {
               </Card>
             ) : null}
 
-            {isLoading && !data ? (
-              <View className="gap-3">
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-                <Card className="h-20 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              </View>
-            ) : null}
+            {isLoading && !data ? <CardListSkeleton count={3} /> : null}
 
             {projects.map((project) => (
               <Card
@@ -181,8 +176,8 @@ export default function ProjectsListScreen() {
                         <Text
                           className={
                             project.active
-                              ? "text-[10px] font-semibold text-success"
-                              : "text-[10px] font-medium text-muted-foreground"
+                              ? "text-micro font-semibold text-success"
+                              : "text-micro font-medium text-muted-foreground"
                           }
                         >
                           {project.active ? "Active" : "Inactive"}

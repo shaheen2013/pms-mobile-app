@@ -1,10 +1,18 @@
 import { router } from "expo-router";
 import {
+  BookOpen,
   Building2,
   ChevronRight,
+  Clock,
+  History,
+  KeyRound,
   LogOut,
   Mail,
   ShieldCheck,
+  Star,
+  Trash2,
+  Users,
+  Video,
 } from "lucide-react-native";
 import { View } from "react-native";
 
@@ -18,8 +26,9 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
-import { resolveMediaUrl } from "@/lib/api/config";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function AccountScreen() {
@@ -31,39 +40,50 @@ export default function AccountScreen() {
   const signOut = useAuthStore((s) => s.signOut);
 
   const { data: liveProfile } = useCurrentEmployee();
-  const profile = liveProfile ?? storedUser;
+  const unitId = Number(selectedWorkspace.id);
+  const { can, isReady } = useUnitPermissions(unitId);
+  const { displayName, displayEmail, initials, roleLabel, avatarUri } =
+    resolveUserProfile(liveProfile ?? storedUser, access, email);
 
-  const displayName =
-    (typeof profile?.full_name === "string" && profile.full_name.trim()) ||
-    (typeof profile?.name === "string" && profile.name.trim()) ||
-    (access === "client"
-      ? "Client account"
-      : email.split("@")[0] || "Team member");
-
-  const displayEmail =
-    (typeof profile?.email === "string" && profile.email.trim()) || email;
-
-  const initials =
-    displayName
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "PM";
-
-  const roleLabel =
-    typeof profile?.designation === "string" && profile.designation.trim()
-      ? profile.designation.trim()
-      : access === "client"
-        ? "Client access"
-        : "Team member";
-
-  const avatarUri =
-    resolveMediaUrl(profile?.image) ??
-    resolveMediaUrl(profile?.avatar) ??
-    resolveMediaUrl(profile?.user?.image) ??
-    resolveMediaUrl(profile?.client_user?.image) ??
-    resolveMediaUrl(profile?.onboard_client?.image);
+  const toolItems = [
+    { label: "Favorites", icon: Star, route: "/favorites" as const, visible: true },
+    { label: "Hours & Billing", icon: Clock, route: "/hours" as const, visible: true },
+    {
+      label: "Team, Roles & Clients",
+      icon: Users,
+      route: "/team" as const,
+      visible:
+        isReady &&
+        (can("business_unit.view_businessunitmembership") ||
+          can("business_unit.view_businessunitrole") ||
+          can("business_unit.view_clientuser")),
+    },
+    {
+      label: "Credential Vault",
+      icon: KeyRound,
+      route: "/vault" as const,
+      visible: !isReady || can("pms.view_productcredential"),
+    },
+    {
+      label: "Guidance & Playbooks",
+      icon: BookOpen,
+      route: "/playbooks" as const,
+      visible: true,
+    },
+    {
+      label: "Meetings",
+      icon: Video,
+      route: "/meetings" as const,
+      visible: !isReady || can("pms.view_meeting"),
+    },
+    {
+      label: "Activity Logs",
+      icon: History,
+      route: "/activity" as const,
+      visible: isReady && can("pms.view_notification"),
+    },
+    { label: "Trash & Restore", icon: Trash2, route: "/trash" as const, visible: true },
+  ].filter((item) => item.visible);
 
   return (
     <Page nativeID="tab-panel-account">
@@ -130,6 +150,22 @@ export default function AccountScreen() {
       >
         <Text>Notification preferences</Text>
       </Button>
+      <Card className="gap-0 rounded-xl py-0 shadow-none">
+        {toolItems.map((item, idx) => (
+          <View key={item.route}>
+            {idx > 0 ? <Separator className="mx-4 w-auto" /> : null}
+            <Button
+              variant="ghost"
+              className="h-12 justify-start gap-3 rounded-xl px-4"
+              onPress={() => router.push(item.route)}
+            >
+              <Icon as={item.icon} size={18} className="text-muted-foreground" />
+              <Text className="flex-1 text-sm font-medium">{item.label}</Text>
+              <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
+            </Button>
+          </View>
+        ))}
+      </Card>
       <View className="flex-row items-center gap-2 px-1">
         <Icon as={ShieldCheck} size={16} className="text-success" />
         <Text className="flex-1 text-xs leading-5 text-muted-foreground">

@@ -4,6 +4,7 @@ import { FlatList, View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ import { slackApi } from "@/lib/api/slack";
 import type { SlackMessage } from "@/lib/api/types/slack";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
 import { shareDownloadedFile } from "@/lib/files";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { watchSlackConversation } from "@/lib/ws/slack-live";
 import { newDraftId } from "@/store/use-chat-store";
 
@@ -36,6 +38,7 @@ export function SlackChat({
   openThread: (id: number) => void;
 }) {
   const query = useSlackMessages(conversationId, threadOf);
+  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
   const send = useSlackSend();
   const action = useSlackAction();
   const [body, setBody] = useState("");
@@ -95,6 +98,7 @@ export function SlackChat({
         data={rows}
         keyExtractor={(m) => String(m.id)}
         contentContainerClassName="gap-3 p-4"
+        {...historyInfinite.flatListProps}
         ListHeaderComponent={
           <View className="gap-2">
             <LoadMore {...query} />
@@ -114,7 +118,7 @@ export function SlackChat({
                 "Member"}
             </Text>
             <Text className="text-sm leading-6">{item.text}</Text>
-            <Text className="text-[10px] text-muted-foreground">
+            <Text className="text-micro text-muted-foreground">
               {item.status}
               {item.error_detail ? ` · ${item.error_detail}` : ""}
             </Text>
@@ -277,30 +281,22 @@ export function SlackChat({
           </Button>
         </DialogContent>
       </Dialog>
-      <Dialog
+      <ConfirmAlertDialog
         open={!!remove}
         onOpenChange={(open) => {
           if (!open) setRemove(undefined);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete message?</DialogTitle>
-          </DialogHeader>
-          <ApiFeedback error={action.error} />
-          <Button
-            variant="destructive"
-            disabled={action.isPending}
-            onPress={() =>
-              action.mutate(() => slackApi.deleteMessage(remove!.id), {
-                onSuccess: () => setRemove(undefined),
-              })
-            }
-          >
-            <Text>Delete message</Text>
-          </Button>
-        </DialogContent>
-      </Dialog>
+        title="Delete message?"
+        description="This message will be permanently removed from the conversation."
+        confirmLabel="Delete message"
+        pending={action.isPending}
+        error={action.error}
+        onConfirm={() =>
+          action.mutate(() => slackApi.deleteMessage(remove!.id), {
+            onSuccess: () => setRemove(undefined),
+          })
+        }
+      />
     </View>
   );
 }

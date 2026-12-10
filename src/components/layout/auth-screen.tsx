@@ -100,11 +100,11 @@ export function AuthHeading({
       <Text
         role="heading"
         aria-level={1}
-        className="text-[26px] font-bold leading-8 tracking-tight"
+        className="text-2xl font-bold tracking-tight"
       >
         {title}
       </Text>
-      <Text className="text-sm leading-[21px] text-muted-foreground">
+      <Text className="text-sm text-muted-foreground">
         {description}
       </Text>
     </View>

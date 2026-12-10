@@ -4,15 +4,18 @@ import {
   AlertTriangle,
   ChevronRight,
   CircleCheck,
+  Clock,
   Clock3,
-  Flag,
   FolderKanban,
   Kanban,
+  Star,
   Users,
   Zap,
 } from "lucide-react-native";
 import { RefreshControl, ScrollView, View } from "react-native";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DashboardSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,53 +25,42 @@ import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { WorkspaceSwitcher } from "@/features/dashboard/components/workspace-switcher";
 import { getApiErrorMessage } from "@/lib/api/config";
+import { useBoards, useBoardsOverviewStats } from "@/lib/api/hooks/use-boards-blockers";
 import {
   useBusinessUnitDashboard,
   useBusinessUnitProjects,
+  useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
+import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
-
-const PREFIX_TITLES = new Set(["md", "md.", "mr", "mr.", "ms", "ms.", "dr", "dr."]);
-
-function resolveGreetingName(fullName?: unknown, name?: unknown): string {
-  const raw =
-    (typeof fullName === "string" && fullName.trim()) ||
-    (typeof name === "string" && name.trim()) ||
-    "";
-  if (!raw) return "";
-  const parts = raw.split(/\s+/).filter(Boolean);
-  if (parts.length > 1 && PREFIX_TITLES.has(parts[0].toLowerCase())) {
-    return parts[1];
-  }
-  return parts[0];
-}
-
-function getTimeGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
 
 export default function DashboardScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
-  const user = useAuthStore((s) => s.user);
+  const storedUser = useAuthStore((s) => s.user);
+  const email = useAuthStore((s) => s.email);
+  const access = useAuthStore((s) => s.access);
+  const { data: liveProfile } = useCurrentEmployee();
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
 
   const dashboardQuery = useBusinessUnitDashboard(unitId);
   const projectsQuery = useBusinessUnitProjects(unitId);
+  const boardsQuery = useBoards(unitId);
+  const boardStatsQuery = useBoardsOverviewStats(unitId);
 
   const dashboard = dashboardQuery.data;
   const projects = projectsQuery.data ?? [];
   const isInitialLoading =
     (dashboardQuery.isLoading || projectsQuery.isLoading) && !dashboard;
   const isRefreshing =
-    dashboardQuery.isRefetching || projectsQuery.isRefetching;
+    dashboardQuery.isRefetching || projectsQuery.isRefetching || boardsQuery.isRefetching || boardStatsQuery.isRefetching;
 
-  const greetingName = resolveGreetingName(user?.full_name, user?.name);
-  const greeting = getTimeGreeting();
+  const { displayName, initials, roleLabel, avatarUri } = resolveUserProfile(
+    liveProfile ?? storedUser,
+    access,
+    email,
+  );
 
   const recentProjects =
     dashboard?.recent_projects && dashboard.recent_projects.length > 0
@@ -83,6 +75,8 @@ export default function DashboardScreen() {
   function handleRefresh() {
     void dashboardQuery.refetch();
     void projectsQuery.refetch();
+    void boardsQuery.refetch();
+    void boardStatsQuery.refetch();
   }
 
   const completionPct = dashboard
@@ -102,32 +96,48 @@ export default function DashboardScreen() {
       >
         <WorkspaceSwitcher />
 
-        <View className="flex-row items-end justify-between gap-3">
-          <View className="flex-1 gap-1">
-            <Text
-              role="heading"
-              aria-level={1}
-              className="text-[23px] font-bold tracking-tight"
-              numberOfLines={1}
+        <Card className="rounded-2xl border-border/70 py-0 shadow-none">
+          <CardContent className="flex-row items-center gap-3.5 p-4">
+            <Avatar
+              alt={displayName}
+              className="size-12 border border-border bg-pastel-info"
             >
-              {greetingName ? `${greeting}, ${greetingName}` : greeting}
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              {selectedWorkspace.name} · Pull down to refresh
-            </Text>
-          </View>
-          {dashboard ? (
-            <Badge
-              variant="secondary"
-              className="gap-1 border-0 bg-primary/10 px-2.5 py-1"
-            >
-              <Icon as={Users} size={12} className="text-primary" />
-              <Text className="text-[11px] font-semibold text-primary">
-                {dashboard.total_active_unit_members} members
+              {avatarUri ? <AvatarImage source={{ uri: avatarUri }} /> : null}
+              <AvatarFallback className="bg-pastel-info">
+                <Text className="text-base font-bold text-primary">
+                  {initials}
+                </Text>
+              </AvatarFallback>
+            </Avatar>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text
+                role="heading"
+                aria-level={1}
+                className="text-xl font-bold tracking-tight text-foreground"
+                numberOfLines={1}
+              >
+                {displayName}
               </Text>
-            </Badge>
-          ) : null}
-        </View>
+              <Text
+                className="text-xs text-muted-foreground"
+                numberOfLines={1}
+              >
+                {roleLabel} · {selectedWorkspace.name}
+              </Text>
+            </View>
+            {dashboard ? (
+              <Badge
+                variant="secondary"
+                className="gap-1 border-0 bg-pastel-info px-2.5 py-1"
+              >
+                <Icon as={Users} size={13} className="text-primary" />
+                <Text className="text-caption font-semibold text-primary">
+                  {dashboard.total_active_unit_members}
+                </Text>
+              </Badge>
+            ) : null}
+          </CardContent>
+        </Card>
 
         {dashboardQuery.isError && !dashboard ? (
           <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
@@ -149,17 +159,7 @@ export default function DashboardScreen() {
         ) : null}
 
         {isInitialLoading ? (
-          <View className="gap-3">
-            <View className="flex-row gap-3">
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            </View>
-            <View className="flex-row gap-3">
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-              <Card className="h-28 flex-1 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-            </View>
-            <Card className="h-28 rounded-2xl border-border/50 bg-muted/40 py-0 shadow-none" />
-          </View>
+          <DashboardSkeleton />
         ) : (
           <View className="gap-3">
             <View className="flex-row gap-3">
@@ -194,29 +194,30 @@ export default function DashboardScreen() {
                 <Button
                   variant="ghost"
                   className="h-auto flex-col items-start gap-2.5 rounded-2xl p-3.5 sm:h-auto"
-                  onPress={() => router.push("/milestones")}
+                  accessibilityLabel="Open boards"
+                  onPress={() => router.push("/boards")}
                 >
                   <View className="w-full flex-row items-center justify-between">
                     <View className="size-9 items-center justify-center rounded-xl bg-warning/15">
-                      <Icon as={Flag} size={19} className="text-warning" />
+                      <Icon as={Kanban} size={19} className="text-warning" />
                     </View>
-                    {dashboard && dashboard.total_overdue_milestones > 0 ? (
+                    {(boardStatsQuery.data?.overdue ?? boardStatsQuery.data?.overdue_tasks ?? 0) > 0 ? (
                       <Badge
                         variant="secondary"
                         className="border-0 bg-destructive/12 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-destructive">
-                          {dashboard.total_overdue_milestones} overdue
+                        <Text className="text-micro font-semibold text-destructive">
+                          {boardStatsQuery.data?.overdue ?? boardStatsQuery.data?.overdue_tasks} overdue
                         </Text>
                       </Badge>
                     ) : null}
                   </View>
                   <View className="gap-0.5">
                     <Text className="text-xl font-bold tracking-tight">
-                      {dashboard?.total_active_milestones ?? 0}
+                      {boardsQuery.data?.length ?? (boardsQuery.isLoading ? "..." : "-")}
                     </Text>
                     <Text className="text-xs font-medium text-muted-foreground">
-                      Active Milestones · {dashboard?.total_milestones ?? 0} total
+                      Boards · {boardStatsQuery.data?.open_tasks ?? "-"} open tasks
                     </Text>
                   </View>
                 </Button>
@@ -239,7 +240,7 @@ export default function DashboardScreen() {
                         variant="secondary"
                         className="border-0 bg-destructive/12 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-destructive">
+                        <Text className="text-micro font-semibold text-destructive">
                           {dashboard.tasks.overdue} overdue
                         </Text>
                       </Badge>
@@ -256,22 +257,22 @@ export default function DashboardScreen() {
                 </Button>
               </Card>
 
-              <Card className="flex-1 rounded-2xl border border-indigo-500/20 bg-indigo-500/7 py-0 shadow-none">
+              <Card className="flex-1 rounded-2xl border border-planning/20 bg-pastel-planning/60 py-0 shadow-none">
                 <CardContent className="gap-2.5 p-3.5">
                   <View className="w-full flex-row items-center justify-between">
-                    <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15">
+                    <View className="size-9 items-center justify-center rounded-xl bg-planning/15">
                       <Icon
                         as={Zap}
                         size={19}
-                        className="text-indigo-600 dark:text-indigo-400"
+                        className="text-planning"
                       />
                     </View>
                     {dashboard && dashboard.total_running_sprints > 0 ? (
                       <Badge
                         variant="secondary"
-                        className="border-0 bg-indigo-500/15 px-2 py-0.5"
+                        className="border-0 bg-planning/15 px-2 py-0.5"
                       >
-                        <Text className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                        <Text className="text-micro font-semibold text-planning">
                           Live
                         </Text>
                       </Badge>
@@ -320,7 +321,7 @@ export default function DashboardScreen() {
                     variant="secondary"
                     className="border-0 bg-muted px-2 py-0.5"
                   >
-                    <Text className="text-[11px] font-medium text-muted-foreground">
+                    <Text className="text-caption font-medium text-muted-foreground">
                       Todo {dashboard.tasks.not_started}
                     </Text>
                   </Badge>
@@ -328,7 +329,7 @@ export default function DashboardScreen() {
                     variant="secondary"
                     className="border-0 bg-destructive/10 px-2 py-0.5"
                   >
-                    <Text className="text-[11px] font-medium text-destructive">
+                    <Text className="text-caption font-medium text-destructive">
                       Urgent {dashboard.tasks.by_priority.urgent}
                     </Text>
                   </Badge>
@@ -362,6 +363,25 @@ export default function DashboardScreen() {
           >
             <Icon as={AlertTriangle} size={17} className="text-warning" />
             <Text className="text-xs font-semibold">Blockers</Text>
+          </Button>
+        </View>
+
+        <View className="flex-row gap-3">
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/hours")}
+          >
+            <Icon as={Clock} size={17} className="text-brand-primary" />
+            <Text className="text-xs font-semibold">Hours & Billing</Text>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
+            onPress={() => router.push("/favorites")}
+          >
+            <Icon as={Star} size={17} className="text-warning" />
+            <Text className="text-xs font-semibold">Favorites</Text>
           </Button>
         </View>
 
@@ -415,8 +435,8 @@ export default function DashboardScreen() {
                       <Text
                         className={
                           project.active
-                            ? "text-[11px] font-semibold text-success"
-                            : "text-[11px] font-medium text-muted-foreground"
+                            ? "text-caption font-semibold text-success"
+                            : "text-caption font-medium text-muted-foreground"
                         }
                       >
                         {project.active ? "Active" : "Inactive"}

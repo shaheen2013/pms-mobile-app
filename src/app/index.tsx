@@ -1,14 +1,67 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { LoaderCircle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInUp,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+  ZoomIn,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BrandMark, BrandWaves } from "@/components/brand/brand-mark";
-import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useAuthStore } from "@/store/use-auth-store";
+
+function PulseDot({ delay }: { delay: number }) {
+  const opacity = useSharedValue(0.3);
+  const scale = useSharedValue(0.85);
+
+  useEffect(() => {
+    opacity.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.3, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+    scale.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1.15, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.85, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [delay, opacity, scale]);
+
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      style={dotStyle}
+      className="size-2 rounded-full bg-bright-blue"
+    />
+  );
+}
 
 export default function SplashScreen() {
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
@@ -17,6 +70,37 @@ export default function SplashScreen() {
   const hasSelectedWorkspace = useAuthStore((s) => s.hasSelectedWorkspace);
   const hasSeenOnboarding = useAuthStore((s) => s.hasSeenOnboarding);
   const [minElapsed, setMinElapsed] = useState(false);
+
+  const haloScale = useSharedValue(0.96);
+  const haloOpacity = useSharedValue(0.35);
+  const markFloat = useSharedValue(0);
+
+  useEffect(() => {
+    haloScale.value = withRepeat(
+      withSequence(
+        withTiming(1.14, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.96, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+    haloOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.7, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.35, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+    markFloat.value = withRepeat(
+      withSequence(
+        withTiming(-4, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+  }, [haloOpacity, haloScale, markFloat]);
 
   useEffect(() => {
     void hydrateSession();
@@ -41,41 +125,73 @@ export default function SplashScreen() {
     hasSeenOnboarding,
   ]);
 
+  const haloStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: haloScale.value }],
+    opacity: haloOpacity.value,
+  }));
+
+  const floatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: markFloat.value }],
+  }));
+
   return (
-    <SafeAreaView className="bg-brand-navy relative flex-1 overflow-hidden">
+    <SafeAreaView className="relative flex-1 overflow-hidden bg-brand-navy">
       <StatusBar style="light" />
       <View pointerEvents="none" className="absolute inset-0">
         <BrandWaves />
       </View>
-      <View className="flex-1 items-center justify-center px-6 pb-16">
-        <View className="rounded-3xl bg-white/10 p-2">
-          <BrandMark size={88} variant="inverse" />
+
+      <View className="flex-1 items-center justify-between px-6 pb-12 pt-10">
+        <View />
+
+        <View className="items-center">
+          <View className="items-center justify-center">
+            <Animated.View
+              style={haloStyle}
+              className="absolute size-48 rounded-full border border-white/15 bg-bright-blue/15"
+            />
+            <Animated.View
+              entering={ZoomIn.springify()
+                .damping(15)
+                .stiffness(150)
+                .reduceMotion(ReduceMotion.System)}
+            >
+              <Animated.View
+                style={floatStyle}
+                className="rounded-3xl border border-white/25 bg-white/12 p-3 shadow-2xl shadow-black/30"
+              >
+                <BrandMark size={112} variant="inverse" />
+              </Animated.View>
+            </Animated.View>
+          </View>
+
+          <Animated.View
+            entering={FadeInUp.delay(140)
+              .duration(400)
+              .reduceMotion(ReduceMotion.System)}
+            className="mt-9 items-center"
+          >
+            <Text
+              variant="display"
+              className="text-center tracking-tight text-primary-foreground"
+            >
+              Mediusware PMS
+            </Text>
+          </Animated.View>
         </View>
-        <Text
-          variant="display"
-          className="text-primary-foreground mt-7"
-        >
-          Mediusware PMS
-        </Text>
-        <Text variant="small" className="mt-1.5 font-normal text-blue-200">
-          Project Management System
-        </Text>
-        <View
+
+        <Animated.View
+          entering={FadeIn.delay(240)
+            .duration(360)
+            .reduceMotion(ReduceMotion.System)}
           accessibilityRole="progressbar"
           accessibilityLabel="Checking your session"
-          className="mt-16 items-center gap-4"
+          className="flex-row items-center gap-2.5"
         >
-          <View className="animate-spin motion-reduce:animate-none">
-            <Icon
-              as={LoaderCircle}
-              size={38}
-              className="text-primary-foreground"
-            />
-          </View>
-          <Text variant="small" className="text-blue-100">
-            Checking your session...
-          </Text>
-        </View>
+          <PulseDot delay={0} />
+          <PulseDot delay={160} />
+          <PulseDot delay={320} />
+        </Animated.View>
       </View>
     </SafeAreaView>
   );

@@ -1,0 +1,448 @@
+import * as WebBrowser from "expo-web-browser";
+import { CornerDownRight, MessageSquare, PencilLine } from "lucide-react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  buildCommentInput,
+  CommentAttachmentRow,
+  CommentAuthorHeader,
+  CommentComposerCard,
+  CommentReactionBar,
+  CommentRichText,
+  formatCommentBody,
+} from "@/components/ui/comment-ui";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { resolveMediaUrl } from "@/lib/api/config";
+import {
+  useBoardTaskComments,
+  useCreateBoardTaskComment,
+  useDeleteBoardTaskComment,
+  useToggleBoardTaskCommentReaction,
+} from "@/lib/api/hooks/use-boards-blockers";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import type {
+  BoardCommentReactionGroup,
+  SprintTaskComment,
+} from "@/lib/api/types";
+import { pickFiles, pickImages, type UploadFile } from "@/lib/api/uploads";
+import { useBoardCommentAction, useBoardMentionableUsers } from "./queries";
+
+export function BoardTaskComments({
+  unitId,
+  boardId,
+  columnId,
+  taskId,
+  canEdit,
+  canManage,
+}: {
+  unitId: number;
+  boardId: number;
+  columnId: number;
+  taskId: number;
+  canEdit: boolean;
+  canManage: boolean;
+}) {
+  const query = useBoardTaskComments(unitId, boardId, columnId, taskId);
+  useAttachInfiniteScroll(query);
+  const people = useBoardMentionableUsers(unitId, boardId, columnId, taskId);
+  const me = useCurrentEmployee();
+  const add = useCreateBoardTaskComment(unitId, boardId, columnId, taskId);
+  const remove = useDeleteBoardTaskComment(unitId, boardId, columnId, taskId);
+  const extra = useBoardCommentAction(unitId, boardId, columnId, taskId);
+  const react = useToggleBoardTaskCommentReaction(unitId, boardId, taskId);
+
+  const [body, setBody] = useState("");
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [error, setError] = useState<unknown>();
+
+  const [replyTo, setReplyTo] = useState<number>();
+  const [replyBody, setReplyBody] = useState("");
+  const [replyFiles, setReplyFiles] = useState<UploadFile[]>([]);
+  const [replyError, setReplyError] = useState<unknown>();
+
+  const [editing, setEditing] = useState<number>();
+  const [editBody, setEditBody] = useState("");
+  const [editFiles, setEditFiles] = useState<UploadFile[]>([]);
+  const [editError, setEditError] = useState<unknown>();
+
+  const busy = add.isPending || extra.isPending;
+  const mentionOptions =
+    people.data?.map((person) => ({
+      id: person.id,
+      label: person.full_name ?? person.name ?? "Member",
+      image: person.image,
+      email: person.email,
+    })) ?? [];
+
+  function closeReply() {
+    setReplyTo(undefined);
+    setReplyBody("");
+    setReplyFiles([]);
+    setReplyError(undefined);
+  }
+
+  function closeEdit() {
+    setEditing(undefined);
+    setEditBody("");
+    setEditFiles([]);
+    setEditError(undefined);
+  }
+
+  async function submitTopLevel() {
+    if (!body.trim() && !files.length) {
+      setError(new Error("Write a comment or attach a file."));
+      return;
+    }
+    setError(undefined);
+    try {
+      await add.mutateAsync(
+        buildCommentInput(body, files, undefined, mentionOptions),
+      );
+      setBody("");
+      setFiles([]);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function submitReply(parentId: number) {
+    if (!replyBody.trim() && !replyFiles.length) {
+      setReplyError(new Error("Write a reply or attach a file."));
+      return;
+    }
+    setReplyError(undefined);
+    try {
+      await add.mutateAsync(
+        buildCommentInput(replyBody, replyFiles, parentId, mentionOptions),
+      );
+      closeReply();
+    } catch (err) {
+      setReplyError(err);
+    }
+  }
+
+  async function submitEdit(commentId: number) {
+    if (!editBody.trim() && !editFiles.length) {
+      setEditError(new Error("Write a comment or attach a file."));
+      return;
+    }
+    setEditError(undefined);
+    try {
+      await extra.mutateAsync({
+        kind: "edit",
+        commentId,
+        input: buildCommentInput(editBody, editFiles, undefined, mentionOptions),
+      });
+      closeEdit();
+    } catch (err) {
+      setEditError(err);
+    }
+  }
+
+  function renderComment(
+    row: SprintTaskComment,
+    nested = false,
+    threadParentId?: number,
+  ) {
+    const own = Boolean(
+      me.data?.email &&
+        row.author_detail?.email?.toLowerCase() === me.data.email.toLowerCase(),
+    );
+    const reactions = (
+      row as SprintTaskComment & { reactions?: BoardCommentReactionGroup[] }
+    ).reactions;
+    const isEditingThis = editing === row.id;
+    const isReplyingHere = !nested && replyTo === row.id;
+    const hasThreadContent = (row.replies?.length ?? 0) > 0 || isReplyingHere;
+    const attachments = [
+      ...(row.comment_attachments ?? []),
+      ...(row.file_url &&
+      !(row.comment_attachments ?? []).some((a) => a.file === row.file_url)
+        ? [{ id: -row.id, file: row.file_url }]
+        : []),
+    ];
+
+    const content = isEditingThis ? (
+      <CommentComposerCard
+        title="Edit comment"
+        inputLabel="Edit board comment"
+        submitLabel="Save comment"
+        autoFocus
+        body={editBody}
+        onChangeBody={setEditBody}
+        mentionOptions={mentionOptions}
+        mentionError={people.error}
+        submitError={editError}
+        files={editFiles}
+        onPickImages={() => {
+          void pickImages()
+            .then((picked) => setEditFiles((old) => [...old, ...picked]))
+            .catch(setEditError);
+        }}
+        onPickFiles={() => {
+          void pickFiles()
+            .then((picked) => setEditFiles((old) => [...old, ...picked]))
+            .catch(setEditError);
+        }}
+        onRemoveFile={(index) =>
+          setEditFiles((old) => old.filter((_, i) => i !== index))
+        }
+        busy={busy}
+        editing
+        replying={false}
+        onCancelContext={closeEdit}
+        onSubmit={() => void submitEdit(row.id)}
+      />
+    ) : (
+      <View className="gap-2.5">
+        <View className="flex-row items-start justify-between gap-2">
+          <View className="flex-1">
+            <CommentAuthorHeader
+              name={row.author_detail?.name ?? "Member"}
+              image={row.author_detail?.image}
+              createdAt={row.created_at}
+              own={own}
+              compact={nested}
+            />
+          </View>
+          {canEdit && (own || canManage) ? (
+            <View className="flex-row items-center gap-0.5">
+              {own ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 rounded-full"
+                  accessibilityLabel={`Edit comment ${row.id}`}
+                  onPress={() => {
+                    closeReply();
+                    setEditing(row.id);
+                    setEditBody(formatCommentBody(row.body));
+                    setEditFiles([]);
+                    setEditError(undefined);
+                  }}
+                >
+                  <Icon
+                    as={PencilLine}
+                    size={14}
+                    className="text-muted-foreground"
+                  />
+                </Button>
+              ) : null}
+              <ConfirmAction
+                title="Delete comment?"
+                triggerVariant="ghost"
+                triggerSize="sm"
+                triggerClassName="h-7 rounded-full px-2.5"
+                triggerTextClassName="text-xs font-medium text-destructive"
+                onConfirm={() => remove.mutateAsync(row.id)}
+              >
+                Delete
+              </ConfirmAction>
+            </View>
+          ) : null}
+        </View>
+
+        <CommentRichText
+          raw={row.body}
+          hasAttachments={attachments.length > 0}
+        />
+
+        {attachments.map((attachment) => (
+          <CommentAttachmentRow
+            key={attachment.id}
+            file={attachment.file}
+            onOpen={() => {
+              const url = resolveMediaUrl(attachment.file);
+              if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
+            }}
+            rightAction={
+              canEdit && (own || canManage) && attachment.id > 0 ? (
+                <ConfirmAction
+                  title="Remove attachment?"
+                  onConfirm={() =>
+                    extra.mutateAsync({
+                      kind: "attachment",
+                      commentId: row.id,
+                      attachmentId: attachment.id,
+                    })
+                  }
+                >
+                  Remove
+                </ConfirmAction>
+              ) : undefined
+            }
+          />
+        ))}
+
+        <CommentReactionBar
+          commentId={row.id}
+          reactions={Array.isArray(reactions) ? reactions : []}
+          canReact={canEdit}
+          pending={react.isPending}
+          onReact={(reaction) => react.mutate({ commentId: row.id, reaction })}
+          extraActions={
+            canEdit ? (
+              <Button
+                variant={replyTo === (nested ? (threadParentId ?? row.parent ?? row.id) : row.id) ? "secondary" : "ghost"}
+                size="sm"
+                className="h-8 gap-1 rounded-full px-2.5"
+                accessibilityLabel={`Reply to comment ${row.id}`}
+                onPress={() => {
+                  const targetParent = nested
+                    ? (threadParentId ?? row.parent ?? row.id)
+                    : row.id;
+                  closeEdit();
+                  if (replyTo === targetParent && !nested) {
+                    closeReply();
+                    return;
+                  }
+                  setReplyTo(targetParent);
+                  setReplyBody("");
+                  setReplyFiles([]);
+                  setReplyError(undefined);
+                }}
+              >
+                <Icon
+                  as={CornerDownRight}
+                  size={13}
+                  className="text-muted-foreground"
+                />
+                <Text className="text-xs text-muted-foreground">Reply</Text>
+              </Button>
+            ) : null
+          }
+        />
+
+        {hasThreadContent ? (
+          <View className="mt-1 gap-2.5 border-l-2 border-primary/25 pl-3">
+            {row.replies?.map((reply) => renderComment(reply, true, row.id))}
+            {isReplyingHere ? (
+              <CommentComposerCard
+                title={`Reply to ${row.author_detail?.name ?? "comment"}`}
+                inputLabel="Reply to board comment"
+                placeholder="Write a reply..."
+                submitLabel="Reply"
+                autoFocus
+                body={replyBody}
+                onChangeBody={setReplyBody}
+                mentionOptions={mentionOptions}
+                mentionError={people.error}
+                submitError={replyError}
+                files={replyFiles}
+                onPickImages={() => {
+                  void pickImages()
+                    .then((picked) =>
+                      setReplyFiles((old) => [...old, ...picked]),
+                    )
+                    .catch(setReplyError);
+                }}
+                onPickFiles={() => {
+                  void pickFiles()
+                    .then((picked) =>
+                      setReplyFiles((old) => [...old, ...picked]),
+                    )
+                    .catch(setReplyError);
+                }}
+                onRemoveFile={(index) =>
+                  setReplyFiles((old) => old.filter((_, i) => i !== index))
+                }
+                busy={busy}
+                editing={false}
+                replying
+                onCancelContext={closeReply}
+                onSubmit={() => void submitReply(row.id)}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+    );
+
+    if (nested) {
+      return (
+        <View
+          key={row.id}
+          className="rounded-2xl border border-border/50 bg-muted/35 p-3.5"
+        >
+          {content}
+        </View>
+      );
+    }
+
+    return (
+      <Card
+        key={row.id}
+        className="rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5"
+      >
+        {content}
+      </Card>
+    );
+  }
+
+  return (
+    <View className="gap-3">
+      <ApiFeedback
+        error={error ?? query.error ?? remove.error ?? react.error}
+        loading={query.isLoading}
+        skeletonVariant="comments"
+        onRetry={() => void query.refetch()}
+      />
+      {canEdit ? (
+        <CommentComposerCard
+          inputLabel="Board comment"
+          body={body}
+          onChangeBody={setBody}
+          mentionOptions={mentionOptions}
+          mentionError={people.error}
+          files={files}
+          onPickImages={() => {
+            void pickImages()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
+          onPickFiles={() => {
+            void pickFiles()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
+          onRemoveFile={(index) =>
+            setFiles((old) => old.filter((_, i) => i !== index))
+          }
+          busy={busy}
+          editing={false}
+          replying={false}
+          onCancelContext={() => {
+            setBody("");
+            setFiles([]);
+          }}
+          onSubmit={() => void submitTopLevel()}
+        />
+      ) : null}
+      {query.data?.pages
+        .flatMap((page) => page.results)
+        .map((row) => renderComment(row))}
+      {!query.isLoading &&
+      !query.isError &&
+      !query.data?.pages.some((page) => page.results.length) ? (
+        <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
+          <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+            <Icon as={MessageSquare} size={18} className="text-primary" />
+          </View>
+          <Text className="text-sm font-semibold text-foreground">
+            No comments yet
+          </Text>
+          <Text className="text-center text-xs text-muted-foreground">
+            Start the conversation above.
+          </Text>
+        </Card>
+      ) : null}
+      <LoadMore {...query} />
+    </View>
+  );
+}

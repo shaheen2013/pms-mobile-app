@@ -19,6 +19,7 @@ import {
   useToggleMessageLike,
 } from "@/lib/api/hooks/use-communication";
 import { pickFiles } from "@/lib/api/uploads";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getCommunicationClient } from "@/lib/ws/communication-client";
 import { useAuthStore } from "@/store/use-auth-store";
 import { emptyDraft, useChatStore } from "@/store/use-chat-store";
@@ -33,6 +34,7 @@ export function ChatTimeline({
   onThread?: (id: number) => void;
 }) {
   const query = useMessages(channelId, parentId);
+  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
   const send = useSendMessage(channelId, parentId);
   const like = useToggleMessageLike(channelId);
   const connected = useChatStore((s) => s.connected);
@@ -173,6 +175,7 @@ export function ChatTimeline({
         keyExtractor={(row) => String(row.id)}
         contentContainerClassName="gap-3 p-4"
         keyboardShouldPersistTaps="handled"
+        {...historyInfinite.flatListProps}
         ListHeaderComponent={
           <View className="gap-2">
             <LoadMore {...query} />
@@ -194,7 +197,7 @@ export function ChatTimeline({
               <Text className="text-xs font-semibold text-primary">
                 {item.sender?.full_name ?? "Member"}
               </Text>
-              <Text className="text-[10px] text-muted-foreground">
+              <Text className="text-micro text-muted-foreground">
                 {new Date(item.created_at).toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -255,7 +258,7 @@ export function ChatTimeline({
         )}
       />
       <View className="gap-2 border-t border-border bg-card p-3 pb-5">
-        <Text className="text-[11px] text-muted-foreground">
+        <Text className="text-caption text-muted-foreground">
           {connected
             ? Object.values(typing).length
               ? `${Object.values(typing)

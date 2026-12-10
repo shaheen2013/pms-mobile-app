@@ -1,7 +1,7 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import {
   CircleCheck,
-  Flag,
+  Kanban,
   Home,
   MessageSquare,
   UserRound,
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 const TAB_ICONS = {
   home: Home,
-  milestones: Flag,
+  boards: Kanban,
   inbox: MessageSquare,
   "my-work": CircleCheck,
   account: UserRound,
@@ -46,11 +46,11 @@ export function AppTabBar({
         }}
       >
         <TabsList
-          className="h-auto w-full rounded-none bg-transparent p-0"
+          className="h-auto w-full rounded-none border-0 bg-transparent p-0"
           accessibilityLabel="Main navigation"
         >
-          {state.routes.map((route, index) => {
-            const focused = state.index === index;
+          {state.routes.filter((route) => route.name !== "milestones").map((route) => {
+            const focused = state.routes[state.index].key === route.key;
             const options = descriptors[route.key].options;
             const name = route.name as keyof typeof TAB_ICONS;
             return (
@@ -60,17 +60,18 @@ export function AppTabBar({
                 value={route.key}
                 aria-controls={`tab-panel-${route.name}`}
                 accessibilityLabel={options.title ?? route.name}
-                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:bg-transparent"
+                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:border-transparent dark:bg-transparent"
                 onLongPress={() =>
                   emitter.emit({ type: "tabLongPress", target: route.key })
                 }
               >
-                <View
-                  className={cn(
-                    "h-8 w-14 items-center justify-center rounded-full",
-                    focused && "bg-primary/12",
-                  )}
-                >
+                <View className="relative h-8 w-14 items-center justify-center overflow-hidden rounded-2xl">
+                  {focused ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-2xl bg-pastel-info"
+                    />
+                  ) : null}
                   <Icon
                     as={TAB_ICONS[name] ?? Home}
                     size={20}
@@ -83,7 +84,7 @@ export function AppTabBar({
                 <Text
                   numberOfLines={1}
                   className={cn(
-                    "text-[11px]",
+                    "text-caption",
                     focused
                       ? "font-semibold text-primary"
                       : "font-medium text-muted-foreground",

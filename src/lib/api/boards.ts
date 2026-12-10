@@ -1,24 +1,26 @@
 import { pageQuery, requestAll } from "./pages";
-import { appendUpload } from "./uploads";
+import { appendUpload, UPLOAD_TIMEOUT_MS } from "./uploads";
 import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { collectPages, type ApiRequestClient } from "./pagination";
-import type {
-  Board,
-  BoardColumn,
-  BoardColumnInput,
-  BoardCommentReaction,
-  BoardInput,
-  BoardMember,
-  BoardsOverviewStats,
-  BoardTask,
-  BoardTaskInput,
-  BoardTaskUpdateInput,
-  SprintTaskActivity,
-  SprintTaskActivityPage,
-  SprintTaskComment,
-  SprintTaskCommentInput,
-  SprintTaskCommentPage,
+import {
+  BOARD_COMMENT_REACTIONS,
+  type Board,
+  type BoardColumn,
+  type BoardColumnInput,
+  type BoardCommentReaction,
+  type BoardCommentReactionGroup,
+  type BoardInput,
+  type BoardMember,
+  type BoardsOverviewStats,
+  type BoardTask,
+  type BoardTaskInput,
+  type BoardTaskUpdateInput,
+  type SprintTaskActivity,
+  type SprintTaskActivityPage,
+  type SprintTaskComment,
+  type SprintTaskCommentInput,
+  type SprintTaskCommentPage,
 } from "./types";
 
 export const BOARD_OPERATIONS = {
@@ -272,7 +274,11 @@ export async function fetchColumnTasks(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BoardTask[]> {
-  return requestAll<BoardTask>(BOARD_OPERATIONS.columnTasks, { path: { unitId, boardId, columnId }, signal }, client);
+  return requestAll<BoardTask>(
+    BOARD_OPERATIONS.columnTasks,
+    { path: { unitId, boardId, columnId }, signal },
+    client,
+  );
 }
 
 export async function fetchBoardTasks(
@@ -448,6 +454,66 @@ export async function fetchBoardTask(
   return res as BoardTask;
 }
 
+export function normalizeBoardComment(
+  raw: SprintTaskComment,
+): SprintTaskComment {
+  const comment = raw as SprintTaskComment & {
+    file?: string | null;
+    board_task_comment_attachments?: { id: number; file: string }[];
+    reactions?: BoardCommentReactionGroup[];
+    author_detail:
+      | (NonNullable<SprintTaskComment["author_detail"]> & {
+          full_name?: string;
+        })
+      | null;
+  };
+  const normalizedReactions = Array.isArray(comment.reactions)
+    ? comment.reactions
+        .filter(
+          (group) =>
+            BOARD_COMMENT_REACTIONS.includes(group.reaction) &&
+            group.count > 0,
+        )
+        .sort(
+          (a, b) =>
+            BOARD_COMMENT_REACTIONS.indexOf(a.reaction) -
+            BOARD_COMMENT_REACTIONS.indexOf(b.reaction),
+        )
+    : undefined;
+  return {
+    ...comment,
+    author_detail: comment.author_detail
+      ? {
+          ...comment.author_detail,
+          name: comment.author_detail.full_name ?? comment.author_detail.name,
+        }
+      : null,
+    file_url: comment.file_url || comment.file || null,
+    comment_attachments:
+      comment.board_task_comment_attachments ??
+      comment.comment_attachments ??
+      [],
+    ...(normalizedReactions !== undefined
+      ? { reactions: normalizedReactions }
+      : {}),
+    replies: (comment.replies ?? []).map(normalizeBoardComment),
+  };
+}
+
+export function normalizeBoardActivity(
+  raw: SprintTaskActivity,
+): SprintTaskActivity {
+  const entry = raw as SprintTaskActivity & {
+    display_text?: string;
+    actor_detail?: SprintTaskActivity["actor"];
+  };
+  return {
+    ...entry,
+    actor: entry.actor_detail ?? entry.actor,
+    description: entry.display_text ?? entry.description,
+  };
+}
+
 export async function fetchBoardTaskComments(
   unitId: number,
   boardId: number,
@@ -462,9 +528,10 @@ export async function fetchBoardTaskComments(
     query: pageQuery(next),
     signal,
   });
-  return Array.isArray(res)
+  const page = Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskComment[] }
     : (res as SprintTaskCommentPage);
+  return { ...page, results: page.results.map(normalizeBoardComment) };
 }
 
 export async function createBoardTaskComment(
@@ -490,8 +557,9 @@ export async function createBoardTaskComment(
     path: { unitId, boardId, columnId, taskId },
     body: formData,
     signal,
+    ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
   });
-  return res as SprintTaskComment;
+  return normalizeBoardComment(res as SprintTaskComment);
 }
 
 export async function deleteBoardTaskComment(
@@ -539,7 +607,8 @@ export async function fetchBoardTaskActivity(
     query: pageQuery(next),
     signal,
   });
-  return Array.isArray(res)
+  const page = Array.isArray(res)
     ? { next: null, previous: null, results: res as SprintTaskActivity[] }
     : (res as SprintTaskActivityPage);
+  return { ...page, results: page.results.map(normalizeBoardActivity) };
 }

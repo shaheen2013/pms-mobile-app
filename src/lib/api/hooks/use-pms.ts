@@ -12,7 +12,6 @@ import {
 } from "../milestones";
 import { requestPage } from "../pages";
 import { TASK_OPERATIONS } from "../tasks";
-import type { MyTask } from "../types";
 import { qk } from "../query-keys";
 import {
   createSprintTask,
@@ -44,6 +43,7 @@ import {
   type TaskScope,
 } from "../tasks";
 import type {
+  MyTask,
   SprintChecklistItemInput,
   SprintDependencyStatus,
   SprintTaskCommentInput,
@@ -59,7 +59,12 @@ export function useMyTasks(enabled = true) {
   return useInfiniteQuery({
     queryKey: qk.tasks.myTasks(),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => requestPage<MyTask>(TASK_OPERATIONS.myTasks, { query: { limit: 20 }, signal }, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      requestPage<MyTask>(
+        TASK_OPERATIONS.myTasks,
+        { query: { limit: 20 }, signal },
+        pageParam,
+      ),
     getNextPageParam: (lastPage) => lastPage.next ?? undefined,
     enabled,
   });

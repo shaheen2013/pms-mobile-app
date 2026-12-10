@@ -57,10 +57,31 @@ xcrun simctl ui booted appearance light
 | IOS-08 | Sign-in, workspace switch, all tabs, dialogs, sign-out | Correct state and navigation; no ReactNativeJS runtime errors |
 | IOS-09 | HTTPS/ATS, offline, timeout, expired token | Actionable error, no infinite loading or duplicate mutation; no token in logs |
 
-The shared Maestro flow performs an interactive **demo** sign-in and navigation without a backend; it does not test real authentication. Native-only cases that need physical autofill, VoiceOver, Dynamic Type or network conditions remain explicit manual acceptance checks until automated on suitable devices.
+The saved Maestro flow targets the historical demo sign-in. It needs a staging-backed update before exercising current authentication; it is not counted as current native acceptance. Native-only cases that need physical autofill, VoiceOver, Dynamic Type or network conditions remain explicit manual acceptance checks until automated on suitable devices.
 
-## Backend integration, later
+## Live backend acceptance
 
-Each endpoint's backend-only AUTH/TENANT/BOUNDARY/RACE/IO cases are listed in the generated matrix. Use a disposable staging dataset and independently validate responses/state. In particular the imported client token pattern is `^[A-HJ-NP-Z2-9]{6}$`, while the current UI demo accepts all six ASCII uppercase letters/digits; the server's narrower policy must be integrated deliberately. Tests must not pretend that mocked error responses prove server enforcement.
+Each endpoint's backend-only AUTH/TENANT/BOUNDARY/RACE/IO cases are listed in the generated matrix. Use a disposable staging dataset and independently validate responses/state. In particular the imported client token pattern is `^[A-HJ-NP-Z2-9]{6}$`, while local client-code validation accepts all six ASCII uppercase letters/digits; the server's narrower policy must be integrated deliberately. Tests must not pretend that mocked error responses prove server enforcement.
 
 Record actual command, platform/device, pass/fail counts and remaining checks in [test-results.md](./test-results.md). A skipped native/live check must never be reported as passed.
+
+
+## Phase 0–4 regression matrix (2026-12-04)
+
+All automated API checks use injected mock transports, never the configured live backend.
+
+| Area | Cases | Executable evidence |
+| --- | --- | --- |
+| Notifications | Unread filters/cursors, server count, mark-one/all, failed mark-all keeps unread rows, scoped task navigation | `tests/api/phase4.test.ts`, `tests/mobile/phase4-flows.test.tsx` |
+| Preferences | Single/bulk payloads, staff/client identity scoping | Same Phase 4 API/UI files |
+| Channels | Public/private payloads, member user vs membership IDs, history/thread cursors, rich-text/mention rendering, DRF errors/cancellation | `tests/api/phase4.test.ts` |
+| Confirmed sends | Match channel/client ID, ignore another sender, reject ambiguous acknowledgements, retain retry identity, timeout, background/resume with fresh token, malformed frames | `tests/mobile/collaboration.test.ts` |
+| Live cache | Duplicate creates/likes, paginated history, edits preserve reactions/reply counts, deleted-message tombstones | `tests/mobile/collaboration.test.ts` |
+| Task forms/uploads | Required title, project membership IDs, calendar/range validation, Unicode native file parts, indexed attachment payload, multipart mentions, cursor history | Phase 4 API/UI files and collaboration tests |
+| Board movement | Viewer/editor/manager rules, Done prerequisites, column route updates before subsequent requests | Collaboration tests and Phase 4 UI tests |
+| Session races | Cancel reads/writes on unit switch, clear private cache/drafts, reject stale refresh/workspace results, empty workspace response, no tokenless demo sign-in | `tests/mobile/session-races.test.ts` |
+| Slack | Invited-channel scope, invitation replacement, stable send idempotency, thread/mentions payload, account authorization and delivery routes | `tests/api/phase4.test.ts` |
+
+The UI suite uses real Reusables controls and mocked API responses. Its select portal renders in place because Jest has no native layout measurements. This verifies selection and navigation behavior, not native overlay positioning. The hook pagination test reads the same data properties a screen reads during render, so TanStack Query tracks data changes.
+
+Native acceptance still needs an Android/iPhone build: real keyboard/safe areas and select placement; document picker cancellation and file upload; background/resume reconnect; accessible controls; Slack authorization and protected downloads. Live acceptance needs an explicitly configured staging account and dataset. JavaScript bundle exports do not replace signed native builds.

@@ -10,7 +10,7 @@ import {
   ChevronUpIcon,
 } from "lucide-react-native";
 import * as React from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
@@ -83,11 +83,15 @@ function SelectContent({
   children,
   position = "popper",
   portalHost,
+  style,
+  onEndReached,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content> & {
   className?: string;
   portalHost?: string;
+  onEndReached?: () => void;
 }) {
+  const { triggerPosition } = SelectPrimitive.useRootContext();
   return (
     <SelectPrimitive.Portal hostName={portalHost}>
       <FullWindowOverlay>
@@ -123,6 +127,14 @@ function SelectContent({
                   className,
                 )}
                 position={position}
+                style={
+                  Platform.OS !== "web" && triggerPosition?.width
+                    ? (StyleSheet.flatten([
+                        { minWidth: triggerPosition.width },
+                        style,
+                      ]) ?? undefined)
+                    : style
+                }
                 {...props}
               >
                 <SelectScrollUpButton />
@@ -138,7 +150,37 @@ function SelectContent({
                       ),
                   )}
                 >
-                  {children}
+                  {Platform.OS === "web" ? (
+                    children
+                  ) : (
+                    <ScrollView
+                      className="max-h-60 w-full"
+                      keyboardShouldPersistTaps="handled"
+                      nestedScrollEnabled
+                      scrollEventThrottle={32}
+                      onScroll={
+                        onEndReached
+                          ? (event) => {
+                              const {
+                                layoutMeasurement,
+                                contentOffset,
+                                contentSize,
+                              } = event.nativeEvent;
+                              if (
+                                layoutMeasurement.height > 0 &&
+                                contentSize.height -
+                                  (contentOffset.y + layoutMeasurement.height) <=
+                                  80
+                              ) {
+                                onEndReached();
+                              }
+                            }
+                          : undefined
+                      }
+                    >
+                      {children}
+                    </ScrollView>
+                  )}
                 </SelectPrimitive.Viewport>
                 <SelectScrollDownButton />
               </SelectPrimitive.Content>

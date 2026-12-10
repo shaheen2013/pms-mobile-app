@@ -11,13 +11,14 @@ export default function AppLayout() {
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
         <AppHeader />
-        <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+        <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
           <Tabs
             screenOptions={{ headerShown: false, tabBarHideOnKeyboard: true }}
             tabBar={(props) => <AppTabBar {...props} />}
           >
             <Tabs.Screen name="home" options={{ title: "Home" }} />
-            <Tabs.Screen name="milestones" options={{ title: "Milestones" }} />
+            <Tabs.Screen name="boards" options={{ title: "Boards" }} />
+            <Tabs.Screen name="milestones" options={{ title: "Milestones", href: null }} />
             <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
             <Tabs.Screen name="my-work" options={{ title: "My Work" }} />
             <Tabs.Screen name="account" options={{ title: "Account" }} />

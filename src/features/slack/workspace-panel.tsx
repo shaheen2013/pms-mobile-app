@@ -6,6 +6,7 @@ import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import {
   Dialog,
   DialogContent,
@@ -237,27 +238,20 @@ export function SlackWorkspacePanel({
           </Button>
         </DialogContent>
       </Dialog>
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Disconnect workspace?</DialogTitle>
-          </DialogHeader>
-          <Text className="text-sm">
-            Its channels will become unavailable in this product.
-          </Text>
-          <Button
-            variant="destructive"
-            disabled={action.isPending}
-            onPress={() =>
-              action.mutate(() => slackApi.disconnect(workspace.id), {
-                onSuccess: () => setConfirm(false),
-              })
-            }
-          >
-            <Text>Disconnect workspace</Text>
-          </Button>
-        </DialogContent>
-      </Dialog>
+      <ConfirmAlertDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Disconnect workspace?"
+        description="Its channels will become unavailable in this product."
+        confirmLabel="Disconnect workspace"
+        pending={action.isPending}
+        error={action.error}
+        onConfirm={() =>
+          action.mutate(() => slackApi.disconnect(workspace.id), {
+            onSuccess: () => setConfirm(false),
+          })
+        }
+      />
     </Card>
   );
 }

@@ -1,31 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  Check,
+  Clock3,
+  SlidersHorizontal,
+} from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { AssigneePicker } from "@/components/ui/assignee-picker";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmAction } from "@/components/ui/confirm-action";
+import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { useUpdateBoardTask } from "@/lib/api/hooks/use-boards-blockers";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { qk } from "@/lib/api/query-keys";
 import type { BoardMember, BoardTask, TaskPriority } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import { validTaskDates } from "@/features/tasks/task-fields";
+import { doneRuleProblem } from "./permissions";
 
 type TimeEntry = {
   id: number;
   working_time: number;
   work_note?: string;
   end_date_time: string;
+  user?:
+    | string
+    | number
+    | { id?: number; email?: string | null; full_name?: string; name?: string }
+    | null;
 };
 export function BoardTaskProperties({
   unitId,
@@ -33,24 +43,50 @@ export function BoardTaskProperties({
   task,
   members,
   canEdit,
+  canManage = false,
+  doneColumn = false,
 }: {
   unitId: number;
   boardId: number;
   task: BoardTask;
   members: BoardMember[];
   canEdit: boolean;
+  canManage?: boolean;
+  doneColumn?: boolean;
 }) {
   const update = useUpdateBoardTask(unitId, boardId);
   const qc = useQueryClient();
+  const me = useCurrentEmployee();
+  const myself = me.data?.email
+    ? members.find(
+        (member) =>
+          member.user.email?.trim().toLowerCase() ===
+          me.data?.email?.trim().toLowerCase(),
+      )
+    : undefined;
+  const canLog = canEdit && !!myself && task.assignee_ids.includes(myself.id);
   const [priority, setPriority] = useState<TaskPriority>(
-    task.priority ?? "normal",
+    task.priority === "normal" ? "low" : (task.priority ?? "low"),
   );
   const [assignees, setAssignees] = useState(task.assignee_ids);
   const [start, setStart] = useState(task.start_date ?? "");
   const [due, setDue] = useState(task.due_date ?? "");
   const [minutes, setMinutes] = useState("30");
   const [note, setNote] = useState("");
+  const [endedAt, setEndedAt] = useState("");
+  const [showCustomEnd, setShowCustomEnd] = useState(false);
   const [error, setError] = useState<unknown>();
+
+  const initialPriority: TaskPriority =
+    task.priority === "normal" ? "low" : (task.priority ?? "low");
+  const assigneesChanged =
+    assignees.length !== task.assignee_ids.length ||
+    assignees.some((id) => !task.assignee_ids.includes(id));
+  const isDirty =
+    priority !== initialPriority ||
+    start !== (task.start_date ?? "") ||
+    due !== (task.due_date ?? "") ||
+    assigneesChanged;
   const path = `/business-unit/${unitId}/${boardId}/columns/${task.column}/tasks/${task.id}/time-entries/`;
   const time = useQuery({
     queryKey: [
@@ -71,8 +107,14 @@ export function BoardTaskProperties({
   const timeAction = useMutation({
     mutationFn: async (entryId?: number) => {
       const value = Number(minutes);
-      if (!entryId && (!Number.isFinite(value) || value <= 0))
-        throw new Error("Enter a positive number of minutes.");
+      if (!entryId && (!Number.isInteger(value) || value <= 0))
+        throw new Error("Enter a positive whole number of minutes.");
+      if (!entryId && !canLog)
+        throw new Error("Only task assignees can log time.");
+      if (!entryId && endedAt.trim() && !Number.isFinite(Date.parse(endedAt)))
+        throw new Error(
+          "Enter a valid end date and time, or leave it empty to use now.",
+        );
       await apiClient.request(
         {
           method: entryId ? "DELETE" : "POST",
@@ -82,125 +124,443 @@ export function BoardTaskProperties({
           ? {}
           : {
               body: {
-                end_date_time: new Date().toISOString(),
-                working_time: Math.round(value),
+                end_date_time: endedAt.trim()
+                  ? new Date(endedAt).toISOString()
+                  : new Date().toISOString(),
+                working_time: value,
                 work_note: note,
               },
             },
       );
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.tasks(unitId, boardId) });
+      setNote("");
+      setEndedAt("");
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
     },
   });
+  function isMyEntry(entry: TimeEntry) {
+    if (!me.data) return false;
+    if (typeof entry.user === "number") return entry.user === me.data.id;
+    if (typeof entry.user === "string")
+      return [me.data.full_name, me.data.name, me.data.email].some(
+        (value) =>
+          value &&
+          value.trim().toLowerCase() ===
+            String(entry.user).trim().toLowerCase(),
+      );
+    return (
+      !!entry.user &&
+      ((entry.user.email &&
+        entry.user.email.toLowerCase() === me.data.email?.toLowerCase()) ||
+        (entry.user.id !== undefined && entry.user.id === me.data.id))
+    );
+  }
+  const priorityOptions: {
+    value: TaskPriority;
+    label: string;
+    dot: string;
+  }[] = [
+    { value: "urgent", label: "Urgent", dot: "bg-destructive" },
+    { value: "high", label: "High", dot: "bg-warning" },
+    { value: "low", label: "Low", dot: "bg-primary" },
+  ];
+
+  const durationPresets = [
+    { value: "15", label: "15m" },
+    { value: "30", label: "30m" },
+    { value: "60", label: "1h" },
+    { value: "120", label: "2h" },
+  ];
+
   return (
-    <Card className="gap-3 rounded-xl p-4 shadow-none">
-      <Text className="font-semibold">Properties & time</Text>
-      <ApiFeedback
-        error={error ?? update.error ?? timeAction.error ?? time.error}
-      />
-      {canEdit ? (
-        <>
-          <Select
-            value={{ value: priority, label: priority }}
-            onValueChange={(option) => {
-              if (option) setPriority(option.value as TaskPriority);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Priority" />
-            </SelectTrigger>
-            <SelectContent>
-              {["urgent", "high", "normal", "low"].map((p) => (
-                <SelectItem key={p} value={p} label={p} />
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            placeholder="Start date (YYYY-MM-DD)"
-            value={start}
-            onChangeText={setStart}
-          />
-          <Input
-            placeholder="Due date (YYYY-MM-DD)"
-            value={due}
-            onChangeText={setDue}
-          />
-          <Text className="text-xs font-semibold">Assignees</Text>
-          {members.map((member) => (
-            <View key={member.id} className="flex-row items-center gap-3">
-              <Checkbox
-                accessibilityLabel={`Assign ${member.user.full_name}`}
-                checked={assignees.includes(member.id)}
-                onCheckedChange={(checked) =>
-                  setAssignees((old) =>
-                    checked
-                      ? [...old, member.id]
-                      : old.filter((id) => id !== member.id),
-                  )
-                }
-              />
-              <Text className="text-sm">{member.user.full_name}</Text>
+    <View className="gap-4">
+      <Card className="gap-4 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-2.5">
+            <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+              <Icon as={SlidersHorizontal} size={16} className="text-primary" />
             </View>
-          ))}
-          <Button
-            variant="outline"
-            disabled={update.isPending}
-            onPress={() => {
-              const problem = validTaskDates(start, due);
-              if (problem) {
-                setError(new Error(problem));
-                return;
-              }
-              setError(undefined);
-              update.mutate({
-                columnId: task.column,
-                taskId: task.id,
-                input: {
-                  priority,
-                  start_date: start || null,
-                  due_date: due || null,
-                  assignees,
-                },
-              });
-            }}
-          >
-            <Text>Save properties</Text>
-          </Button>
-          <View className="flex-row gap-2">
-            <Input
-              accessibilityLabel="Board task minutes"
-              keyboardType="number-pad"
-              value={minutes}
-              onChangeText={setMinutes}
-              className="w-24"
-            />
-            <Button
-              className="flex-1"
-              disabled={timeAction.isPending}
-              onPress={() => timeAction.mutate(undefined)}
-            >
-              <Text>Log minutes</Text>
-            </Button>
+            <View className="gap-0.5">
+              <Text className="text-sm font-semibold text-foreground">
+                Properties
+              </Text>
+              <Text className="text-micro text-muted-foreground">
+                Priority, schedule & owners
+              </Text>
+            </View>
           </View>
-          <Input placeholder="Work note" value={note} onChangeText={setNote} />
-        </>
-      ) : null}
-      {time.data?.map((entry) => (
-        <View key={entry.id} className="flex-row items-center gap-2">
-          <Text className="flex-1 text-xs">
-            {entry.working_time}m · {entry.work_note}
-          </Text>
-          {canEdit ? (
-            <ConfirmAction
-              title="Delete time entry?"
-              onConfirm={() => timeAction.mutateAsync(entry.id)}
+          {canEdit && isDirty ? (
+            <Badge
+              variant="secondary"
+              className="rounded-xl bg-pastel-warning px-2.5 py-0.5"
             >
-              Delete
-            </ConfirmAction>
+              <Text className="text-micro font-bold text-warning">Unsaved</Text>
+            </Badge>
           ) : null}
         </View>
-      ))}
-    </Card>
+
+        <ApiFeedback error={error ?? update.error} />
+
+        {canEdit ? (
+          <>
+            <View className="gap-2">
+              <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+                Priority
+              </Text>
+              <View className="flex-row gap-2">
+                {priorityOptions.map((item) => {
+                  const active = priority === item.value;
+                  const activeTone =
+                    item.value === "urgent"
+                      ? "border-destructive/45 bg-destructive/12"
+                      : item.value === "high"
+                        ? "border-warning/50 bg-pastel-warning"
+                        : "border-primary/45 bg-pastel-info";
+                  const activeText =
+                    item.value === "urgent"
+                      ? "text-destructive"
+                      : item.value === "high"
+                        ? "text-warning"
+                        : "text-primary";
+                  return (
+                    <Button
+                      key={`${item.value}-${active ? "on" : "off"}`}
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        "h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 shadow-none",
+                        active ? activeTone : "border-border/80 bg-card",
+                      )}
+                      accessibilityLabel={`Priority ${item.label}`}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setPriority(item.value)}
+                    >
+                      <View className={cn("size-2 rounded-full", item.dot)} />
+                      <Text
+                        className={cn(
+                          "text-xs",
+                          active
+                            ? cn("font-semibold", activeText)
+                            : "font-medium text-foreground",
+                        )}
+                      >
+                        {item.label}
+                      </Text>
+                    </Button>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View className="flex-row gap-2">
+              <View className="min-w-0 flex-1 gap-1.5">
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={CalendarDays}
+                    size={12}
+                    className="text-primary"
+                  />
+                  <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+                    Start date
+                  </Text>
+                </View>
+                <DateTimePickerField
+                  compact
+                  label="Start date"
+                  placeholder="Start date"
+                  accessibilityLabel="Start date"
+                  value={start}
+                  onChange={setStart}
+                  maxDate={due || undefined}
+                  rangeStart={start}
+                  rangeEnd={due}
+                  className="border-pastel-info-border/80 bg-pastel-info/20"
+                />
+              </View>
+              <View className="min-w-0 flex-1 gap-1.5">
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={CalendarDays}
+                    size={12}
+                    className="text-warning"
+                  />
+                  <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+                    Due date
+                  </Text>
+                </View>
+                <DateTimePickerField
+                  compact
+                  label="Due date"
+                  placeholder="Due date"
+                  accessibilityLabel="Due date"
+                  value={due}
+                  onChange={setDue}
+                  minDate={start || undefined}
+                  rangeStart={start}
+                  rangeEnd={due}
+                  isDue
+                  className="border-warning/35 bg-pastel-warning/25"
+                />
+              </View>
+            </View>
+
+            <AssigneePicker
+              people={members.map((member) => ({
+                id: member.id,
+                name: member.user.full_name,
+                email: member.user.email,
+                image: member.user.image,
+              }))}
+              value={assignees}
+              onChange={setAssignees}
+              meEmail={me.data?.email}
+              emptyText="Invite board members to assign tasks."
+            />
+
+            <Button
+              variant={isDirty ? "navy" : "outline"}
+              className={cn(
+                "h-11 gap-2 rounded-xl",
+                !isDirty && "border-border/80 bg-muted/30 opacity-75 shadow-none",
+              )}
+              disabled={update.isPending}
+              onPress={() => {
+                const problem = validTaskDates(start, due);
+                if (problem) {
+                  setError(new Error(problem));
+                  return;
+                }
+                const doneProblem =
+                  doneColumn && assigneesChanged
+                    ? doneRuleProblem(
+                        { category: 3 },
+                        { ...task, assignee_ids: assignees },
+                      )
+                    : null;
+                if (doneProblem) {
+                  setError(new Error(doneProblem));
+                  return;
+                }
+                setError(undefined);
+                update.mutate({
+                  columnId: task.column,
+                  taskId: task.id,
+                  input: {
+                    priority,
+                    start_date: start || null,
+                    due_date: due || null,
+                    ...(assigneesChanged ? { assignees } : {}),
+                  },
+                });
+              }}
+            >
+              <Icon
+                as={Check}
+                size={15}
+                className={isDirty ? "text-white" : "text-muted-foreground"}
+              />
+              <Text
+                className={cn(
+                  "font-semibold",
+                  isDirty ? "text-white" : "text-foreground",
+                )}
+              >
+                {update.isPending ? "Saving..." : "Save properties"}
+              </Text>
+            </Button>
+          </>
+        ) : (
+          <View className="flex-row flex-wrap gap-2">
+            <Badge variant="secondary" className="rounded-full px-3 py-1">
+              <Text className="text-xs">
+                Priority:{" "}
+                {task.priority === "normal"
+                  ? "Low"
+                  : (task.priority ?? "low")[0].toUpperCase() +
+                    (task.priority ?? "low").slice(1)}
+              </Text>
+            </Badge>
+            {task.start_date ? (
+              <Badge variant="secondary" className="rounded-full px-3 py-1">
+                <Text className="text-xs">Start: {task.start_date}</Text>
+              </Badge>
+            ) : null}
+            {task.due_date ? (
+              <Badge variant="secondary" className="rounded-full px-3 py-1">
+                <Text className="text-xs">Due: {task.due_date}</Text>
+              </Badge>
+            ) : null}
+          </View>
+        )}
+      </Card>
+
+      <Card className="gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-2.5">
+            <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+              <Icon as={Clock3} size={16} className="text-primary" />
+            </View>
+            <View className="gap-0.5">
+              <Text className="text-sm font-semibold text-foreground">
+                Time tracking
+              </Text>
+              <Text className="text-micro text-muted-foreground">
+                Quick log work duration
+              </Text>
+            </View>
+          </View>
+          <Badge
+            variant="secondary"
+            className={cn(
+              "rounded-xl px-2.5 py-1",
+              Number(task.tracked_time ?? 0) > 0
+                ? "bg-pastel-success"
+                : "bg-pastel-info",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-xs font-bold",
+                Number(task.tracked_time ?? 0) > 0
+                  ? "text-success"
+                  : "text-primary",
+              )}
+            >
+              {Number(task.tracked_time ?? 0)}m logged
+            </Text>
+          </Badge>
+        </View>
+
+        <ApiFeedback error={timeAction.error ?? time.error} />
+
+        {canEdit ? (
+          canLog ? (
+            <View className="gap-3">
+              <View className="flex-row gap-1 rounded-2xl border border-border/70 bg-secondary p-1">
+                {durationPresets.map((preset) => {
+                  const selected = minutes === preset.value;
+                  return (
+                    <Button
+                      key={`${preset.value}-${selected ? "on" : "off"}`}
+                      variant={selected ? "navy" : "ghost"}
+                      size="sm"
+                      className={cn(
+                        "h-8 flex-1 rounded-xl px-1 shadow-none",
+                        !selected && "bg-transparent",
+                      )}
+                      onPress={() => setMinutes(preset.value)}
+                    >
+                      <Text
+                        className={cn(
+                          "text-xs",
+                          selected
+                            ? "font-semibold text-white"
+                            : "font-medium text-muted-foreground",
+                        )}
+                      >
+                        {preset.label}
+                      </Text>
+                    </Button>
+                  );
+                })}
+              </View>
+              <View className="flex-row gap-2">
+                <Input
+                  accessibilityLabel="Board task minutes"
+                  keyboardType="number-pad"
+                  value={minutes}
+                  onChangeText={setMinutes}
+                  placeholder="Min"
+                  className="h-11 w-24 rounded-xl border-border/80 bg-muted/30 text-center font-bold shadow-none"
+                />
+                <Button
+                  variant="navy"
+                  className="h-11 flex-1 gap-1.5 rounded-xl shadow-xs"
+                  disabled={timeAction.isPending}
+                  onPress={() => timeAction.mutate(undefined)}
+                >
+                  <Icon as={Clock3} size={15} className="text-white" />
+                  <Text className="font-semibold text-white">
+                    {timeAction.isPending ? "Logging..." : "Log minutes"}
+                  </Text>
+                </Button>
+              </View>
+              <Input
+                accessibilityLabel="Work note"
+                placeholder="What did you work on?"
+                value={note}
+                onChangeText={setNote}
+                className="h-11 rounded-xl border-border/80 bg-muted/30 px-3.5 shadow-none"
+              />
+              <View className="gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 self-start rounded-xl bg-pastel-info/55 px-3"
+                  onPress={() => setShowCustomEnd((prev) => !prev)}
+                >
+                  <Text className="text-xs font-semibold text-primary">
+                    {showCustomEnd
+                      ? "Hide custom end time"
+                      : "+ Add custom end time"}
+                  </Text>
+                </Button>
+                {showCustomEnd ? (
+                  <DateTimePickerField
+                    mode="datetime"
+                    label="Work ended at"
+                    placeholder="End date & time (optional)"
+                    accessibilityLabel="Work ended at"
+                    value={endedAt}
+                    onChange={setEndedAt}
+                  />
+                ) : null}
+              </View>
+            </View>
+          ) : (
+            <View className="rounded-xl border border-dashed border-border/80 bg-muted/25 p-3">
+              <Text className="text-xs leading-5 text-muted-foreground">
+                Only assigned board members can log time on this task.
+              </Text>
+            </View>
+          )
+        ) : null}
+
+        {(time.data?.length ?? 0) > 0 ? (
+          <View className="gap-2 border-t border-border/60 pt-3">
+            {time.data?.map((entry) => (
+              <View
+                key={entry.id}
+                className="flex-row items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-3 py-2.5"
+              >
+                <Badge
+                  variant="secondary"
+                  className="rounded-xl bg-pastel-success px-2.5 py-0.5"
+                >
+                  <Text className="text-xs font-bold text-success">
+                    {entry.working_time}m
+                  </Text>
+                </Badge>
+                <Text
+                  numberOfLines={2}
+                  className="flex-1 text-xs leading-4 text-foreground"
+                >
+                  {entry.work_note?.trim() || "Logged work"}
+                </Text>
+                {canEdit && (canManage || isMyEntry(entry)) ? (
+                  <ConfirmAction
+                    title="Delete time entry?"
+                    onConfirm={() => timeAction.mutateAsync(entry.id)}
+                  >
+                    Delete
+                  </ConfirmAction>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+    </View>
   );
 }

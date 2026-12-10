@@ -64,10 +64,16 @@ import {
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
+import { TaskDetailSkeleton } from "@/components/ui/app-skeletons";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { TaskTools } from "@/features/tasks/task-tools";
 import { TaskComments } from "@/features/tasks/task-comments";
+import {
+  ScrollLoadMoreProvider,
+  useInfiniteScroll,
+  useScrollLoadMoreContainer,
+} from "@/hooks/use-infinite-scroll";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
@@ -106,6 +112,10 @@ export default function TaskDetailScreen() {
   const checklistQuery = useTaskChecklist(scope);
   const timeQuery = useTaskTimeEntries(scope);
   const activityQuery = useTaskActivity(scope);
+  const scrollContainer = useScrollLoadMoreContainer();
+  const activityInfinite = useInfiniteScroll(activityQuery, {
+    enabled: tab === "time",
+  });
 
   const updateStatus = useUpdateTaskStatus(scope);
   const updateTask = useUpdateTask(scope);
@@ -220,9 +230,9 @@ export default function TaskDetailScreen() {
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -239,9 +249,9 @@ export default function TaskDetailScreen() {
           {task ? (
             <>
               <Button
-                variant="ghost"
+                variant="navyGhost"
                 size="icon"
-                className="size-9 rounded-full bg-white/15"
+                className="size-9"
                 disabled={!permissions.canChange}
                 accessibilityLabel="Edit task"
                 onPress={() => {
@@ -266,9 +276,15 @@ export default function TaskDetailScreen() {
         </SafeAreaView>
 
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+          <ScrollLoadMoreProvider register={scrollContainer.register}>
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-12 pt-5"
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              scrollContainer.handleScroll(event);
+              activityInfinite.handleScroll(event);
+            }}
             refreshControl={
               <RefreshControl
                 refreshing={taskQuery.isRefetching}
@@ -312,6 +328,8 @@ export default function TaskDetailScreen() {
                 </CardContent>
               </Card>
             ) : null}
+
+            {taskQuery.isLoading && !task ? <TaskDetailSkeleton /> : null}
 
             {task ? (
               <Card className="rounded-2xl border-border/70 py-0 shadow-none">
@@ -394,18 +412,27 @@ export default function TaskDetailScreen() {
             {tab === "overview" && task ? (
               <View className="gap-4">
                 <TaskTools scope={scope} canChange={permissions.canChange} />
-                <Card className="rounded-2xl py-0 shadow-none">
-                  <CardContent className="gap-2 p-4">
-                    <Text className="text-xs font-semibold text-muted-foreground">
+                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
+                  <CardContent className="gap-2.5 p-4">
+                    <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Description
                     </Text>
-                    <Text className="text-sm leading-6">
-                      {messageText(task.description) || "No description provided."}
-                    </Text>
+                    <View className="rounded-xl border border-border/50 bg-muted/30 p-3.5">
+                      <Text
+                        className={
+                          messageText(task.description)
+                            ? "text-sm leading-6 text-foreground"
+                            : "text-sm italic leading-6 text-muted-foreground"
+                        }
+                      >
+                        {messageText(task.description) ||
+                          "No description provided."}
+                      </Text>
+                    </View>
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl py-0 shadow-none">
+                <Card className="rounded-2xl border-border/80 py-0 shadow-sm shadow-black/5">
                   <CardContent className="gap-3 p-4">
                     <Text className="text-xs font-semibold text-muted-foreground">
                       Assignees ({task.assignees.length})
@@ -423,7 +450,7 @@ export default function TaskDetailScreen() {
                               <Avatar alt={person.name} className="size-5">
                                 {uri ? <AvatarImage source={{ uri }} /> : null}
                                 <AvatarFallback className="bg-primary/15">
-                                  <Text className="text-[9px] font-bold text-primary">
+                                  <Text className="text-micro font-bold text-primary">
                                     {person.name.slice(0, 2).toUpperCase()}
                                   </Text>
                                 </AvatarFallback>
@@ -496,7 +523,7 @@ export default function TaskDetailScreen() {
                           variant="secondary"
                           className="border-0 bg-muted"
                         >
-                          <Text className="text-[10px]">{sub.status_name}</Text>
+                          <Text className="text-micro">{sub.status_name}</Text>
                         </Badge>
                       </Button>
                     ))}
@@ -525,7 +552,7 @@ export default function TaskDetailScreen() {
                               {dep.depend_on_task.title}
                             </Text>
                             {dep.reason ? (
-                              <Text className="text-[11px] text-muted-foreground">
+                              <Text className="text-caption text-muted-foreground">
                                 {dep.reason}
                               </Text>
                             ) : null}
@@ -545,7 +572,7 @@ export default function TaskDetailScreen() {
                               })
                             }
                           >
-                            <Text className="text-[10px]">
+                            <Text className="text-micro">
                               {dep.status === "active" ? "Resolve" : "Resolved"}
                             </Text>
                           </Button>
@@ -771,7 +798,6 @@ export default function TaskDetailScreen() {
                 <Text className="pt-2 text-xs font-semibold text-muted-foreground">
                   Activity Log ({activities.length})
                 </Text>
-                <LoadMore {...activityQuery} />
                 {activities.map((act) => (
                   <Card key={act.id} className="rounded-xl py-0 shadow-none">
                     <CardContent className="gap-1 p-3">
@@ -791,9 +817,11 @@ export default function TaskDetailScreen() {
                     </CardContent>
                   </Card>
                 ))}
+                <LoadMore {...activityQuery} />
               </View>
             ) : null}
           </ScrollView>
+          </ScrollLoadMoreProvider>
         </KeyboardAvoidingView>
       </View>
 

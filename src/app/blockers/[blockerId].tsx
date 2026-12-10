@@ -51,9 +51,9 @@ export default function BlockerDetailScreen() {
           className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/10"
+            className="size-10"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -68,9 +68,9 @@ export default function BlockerDetailScreen() {
             </Text>
           </View>
           <Button
-            variant="ghost"
+            variant="navyGhost"
             size="icon"
-            className="size-10 rounded-full bg-white/15"
+            className="size-10"
             accessibilityLabel="Delete blocker"
             onPress={() => {
               void deleteMutation.mutateAsync(validId).then(() => {

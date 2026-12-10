@@ -22,12 +22,12 @@ Use this workflow for API integration and its tests in this repository. For an u
 - Every operation inherits Bearer security, including login/OTP. Confirm actual public auth behavior; do not assume a caller already has a token to log in.
 - Two DELETE operations have no response contract. Report the gap and verify with backend owners; the transport-only 204 test is not a documented backend promise.
 - Several success bodies and error codes are incompletely described. Do not invent token keys, paginated shapes, tenant scoping, validation bounds or OTP/password policy.
-- The current screens use an in-memory demo provider. Local form validation and demo sign-in are not server authentication. Backend integration is a separate change to explicitly implement and test.
+- Phase 0–4 feature screens are integrated through API hooks. The in-memory demo provider is legacy test support. Local mocked tests do not prove live backend behavior; review current source and docs/test-results.md.
 - Preserve Reusables composition and the light startup policy. NativeWind 5 uses Appearance, not v4 cssInterop/Babel configuration. Transform animation belongs on a native View around an SVG Icon.
 
 ## Implement and verify
 
-Use the tested [API transport](../../src/lib/api/client.ts) for method/path encoding, Bearer injection, multipart handling, timeout and cancellation. Supply an explicit base URL, current token getter and operation metadata. Validate actual domain responses at the feature boundary once confirmed. Keep auth credentials out of bundled Swagger files and logs; use Expo SecureStore when persistent native auth is implemented.
+Use the tested [API transport](../../src/lib/api/client.ts) for method/path encoding, Bearer injection, multipart handling, timeout and cancellation. Supply an explicit base URL, current token getter and operation metadata. Validate actual domain responses at the feature boundary once confirmed. Keep auth credentials out of bundled Swagger files and logs; preserve the existing Expo SecureStore persistence for native authentication.
 
 For the selected feature, add concrete success, validation and failure assertions plus relevant tenant/race cases. Cancel or ignore stale requests on workspace switch, sign-out and unmount. Never automatically retry a mutation without confirmed idempotency semantics.
 

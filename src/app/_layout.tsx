@@ -18,6 +18,7 @@ import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/api/query-client";
@@ -73,9 +74,11 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <RootNavigator />
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <RootNavigator />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -107,7 +110,7 @@ function RootNavigator() {
           },
         }}
       >
-        <Stack.Screen name="index" />
+        <Stack.Screen name="index" options={{ animation: "fade" }} />
         <Stack.Screen name="login/[token]" />
         <Stack.Screen name="(auth)" />
         <Stack.Protected guard={signedIn}>
@@ -121,7 +124,6 @@ function RootNavigator() {
           <Stack.Screen name="projects/[projectId]" />
           <Stack.Screen name="milestones/[milestoneId]" />
           <Stack.Screen name="tasks/[taskId]" />
-          <Stack.Screen name="boards/index" />
           <Stack.Screen name="boards/[boardId]" />
           <Stack.Screen name="boards/[boardId]/tasks/[taskId]" />
           <Stack.Screen name="blockers/index" />

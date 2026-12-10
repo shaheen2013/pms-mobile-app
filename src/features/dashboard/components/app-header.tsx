@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { BrandMark } from "@/components/brand/brand-mark";
+import { BrandMark, BrandWaves } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +18,10 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useUnseenCount } from "@/lib/api/hooks/use-notifications";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
+import {
+  useGlobalSearch,
+  useTaskSearch,
+} from "@/lib/api/hooks/use-search-favorites";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
 import { useAuthStore } from "@/store/use-auth-store";
 import { ApiFeedback } from "@/components/ui/api-feedback";
@@ -30,73 +34,167 @@ export function AppHeader() {
   const unread = unseen.data ?? 0;
   const tasks = useMyTasks(searchOpen);
   const projects = useBusinessUnitProjects(unitId);
-  const results = useMemo(
-    () =>
-      [
-        ...(projects.data ?? []).map((project) => ({
+  const globalSearch = useGlobalSearch(query, searchOpen);
+  const taskSearch = useTaskSearch(query, searchOpen);
+
+  const results = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    const seen = new Set<string>();
+    const combined: {
+      id: string;
+      title: string;
+      type: string;
+      href: Parameters<typeof router.push>[0];
+    }[] = [];
+
+    const pushUnique = (item: (typeof combined)[number]) => {
+      if (seen.has(item.id)) return;
+      seen.add(item.id);
+      combined.push(item);
+    };
+
+    for (const item of globalSearch.data?.results ?? []) {
+      if (item.type === "project") {
+        pushUnique({
+          id: `project-${item.project_id || item.id}`,
+          title: item.name,
+          type: item.unit_name ? `Project · ${item.unit_name}` : "Project",
+          href: {
+            pathname: "/projects/[projectId]",
+            params: { projectId: String(item.project_id || item.id) },
+          },
+        });
+      } else if (item.type === "milestone" && item.milestone_id) {
+        pushUnique({
+          id: `milestone-${item.milestone_id}`,
+          title: item.name,
+          type: item.project_name
+            ? `Milestone · ${item.project_name}`
+            : "Milestone",
+          href: {
+            pathname: "/milestones/[milestoneId]",
+            params: {
+              milestoneId: String(item.milestone_id),
+              projectId: String(item.project_id),
+              unitId: String(item.unit_id),
+            },
+          },
+        });
+      } else if (item.type === "board") {
+        const bId = item.board_id ?? item.id;
+        pushUnique({
+          id: `board-${bId}`,
+          title: item.name,
+          type: item.unit_name ? `Board · ${item.unit_name}` : "Board",
+          href: {
+            pathname: "/boards/[boardId]",
+            params: { boardId: String(bId), unitId: String(item.unit_id) },
+          },
+        });
+      }
+    }
+
+    for (const task of taskSearch.data ?? []) {
+      pushUnique({
+        id: `task-${task.id}`,
+        title: task.title,
+        type: task.project_title ? `Task · ${task.project_title}` : "Task",
+        href: {
+          pathname: "/tasks/[taskId]",
+          params: {
+            taskId: String(task.id),
+            unitId: String(task.unit_id),
+            projectId: String(task.project_id),
+            milestoneId: String(task.milestone_id),
+            sprintId: String(task.sprint_id),
+          },
+        },
+      });
+    }
+
+    for (const project of projects.data ?? []) {
+      if (!trimmed || project.title.toLowerCase().includes(trimmed)) {
+        pushUnique({
           id: `project-${project.id}`,
           title: project.title,
           type: "Project",
           href: {
-            pathname: "/projects/[projectId]" as const,
+            pathname: "/projects/[projectId]",
             params: { projectId: String(project.id) },
           },
-        })),
-        ...(tasks.data?.pages.flatMap((page) => page.results) ?? [])
-          .filter((task) => task.unit_id === unitId)
-          .map((task) => ({
-            id: `task-${task.id}`,
-            title: task.title,
-            type: "Assigned task",
-            href: {
-              pathname: "/tasks/[taskId]" as const,
-              params: {
-                taskId: String(task.id),
-                unitId: String(task.unit_id),
-                projectId: String(task.project_id),
-                milestoneId: String(task.milestone_id),
-                sprintId: String(task.sprint),
-              },
+        });
+      }
+    }
+
+    for (const task of tasks.data?.pages.flatMap((page) => page.results) ?? []) {
+      if (
+        task.unit_id === unitId &&
+        (!trimmed || task.title.toLowerCase().includes(trimmed))
+      ) {
+        pushUnique({
+          id: `task-${task.id}`,
+          title: task.title,
+          type: "Assigned task",
+          href: {
+            pathname: "/tasks/[taskId]",
+            params: {
+              taskId: String(task.id),
+              unitId: String(task.unit_id),
+              projectId: String(task.project_id),
+              milestoneId: String(task.milestone_id),
+              sprintId: String(task.sprint),
             },
-          })),
-      ]
-        .filter((item) =>
-          item.title.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-        .slice(0, 20),
-    [projects.data, tasks.data, unitId, query],
-  );
+          },
+        });
+      }
+    }
+
+    return combined.slice(0, 25);
+  }, [
+    globalSearch.data,
+    taskSearch.data,
+    projects.data,
+    tasks.data,
+    unitId,
+    query,
+  ]);
 
   return (
-    <SafeAreaView edges={["top"]} className="bg-brand-navy">
-      <View className="h-16 flex-row items-center gap-2 px-5">
-        <BrandMark size={30} variant="inverse" />
-        <Text className="ml-1 flex-1 text-[15px] font-semibold tracking-tight text-white">
+    <SafeAreaView
+      edges={["top"]}
+      className="relative overflow-hidden bg-brand-navy"
+    >
+      <View pointerEvents="none" className="absolute inset-0">
+        <BrandWaves />
+      </View>
+      <View className="h-16 flex-row items-center gap-2.5 px-5">
+        <BrandMark size={34} variant="inverse" className="rounded-xl" />
+        <Text className="ml-0.5 flex-1 text-subhead font-semibold tracking-tight text-white">
           Mediusware PMS
         </Text>
         <Button
-          variant="ghost"
+          variant="navyGhost"
           size="icon"
-          className="size-11 rounded-full active:bg-white/10 sm:size-11"
+          className="size-10 rounded-2xl sm:size-10"
           accessibilityLabel="Search workspace"
           onPress={() => setSearchOpen(true)}
         >
-          <Icon as={Search} size={21} className="text-white" />
+          <Icon as={Search} size={20} className="text-white" />
         </Button>
         <Button
-          variant="ghost"
+          variant="navyGhost"
           size="icon"
-          className="relative size-11 rounded-full active:bg-white/10 sm:size-11"
+          className="relative size-10 rounded-2xl sm:size-10"
           accessibilityLabel={
             unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
           }
           onPress={() => router.push("/notifications")}
         >
-          <Icon as={Bell} size={21} className="text-white" />
+          <Icon as={Bell} size={20} className="text-white" />
           {unread > 0 && (
             <View
               pointerEvents="none"
-              className="absolute right-3 top-2 size-2 rounded-full border border-brand-navy bg-orange-500"
+              className="absolute right-2.5 top-2 size-2 rounded-full border border-brand-navy bg-warning"
             />
           )}
         </Button>
@@ -119,7 +217,11 @@ export function AppHeader() {
           />
           <ApiFeedback
             error={tasks.error ?? projects.error}
-            loading={tasks.isLoading}
+            loading={
+              tasks.isLoading ||
+              globalSearch.isFetching ||
+              taskSearch.isFetching
+            }
           />
           <ScrollView className="max-h-80" keyboardShouldPersistTaps="handled">
             {results.map((result) => (

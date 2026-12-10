@@ -128,5 +128,18 @@ export const qk = {
   favorites: ["favorites"] as const,
   search: (scope: string, query: string) => ["search", scope, query] as const,
   credentials: (unitId: number) => ["credentials", unitId] as const,
+  credentialCategories: (unitId: number) =>
+    ["credential-categories", unitId] as const,
   guidance: (unitId: number) => ["guidance", unitId] as const,
+  trash: ["trash"] as const,
+  meetings: (unitId: number, projectId: number) =>
+    ["meetings", unitId, projectId] as const,
+  meetingDetail: (unitId: number, projectId: number, meetingId: number) =>
+    ["meetings", unitId, projectId, meetingId] as const,
+  activityLogs: (unitId: number, projectId?: number) =>
+    ["activity-logs", unitId, projectId ?? "unit"] as const,
+  clients: (unitId: number, clientType: string) =>
+    ["business-unit-clients", unitId, clientType] as const,
+  projectKnowledge: (unitId: number, projectId: number, tab: string) =>
+    ["project-knowledge", unitId, projectId, tab] as const,
 } as const;

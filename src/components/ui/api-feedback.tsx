@@ -1,17 +1,36 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
+
+import { getApiErrorMessage } from "@/lib/api/config";
+import {
+  CardListSkeleton,
+  CommentListSkeleton,
+  CompactRowSkeleton,
+  LoadMoreSkeleton,
+  TaskDetailSkeleton,
+} from "./app-skeletons";
 import { Button } from "./button";
 import { Text } from "./text";
-import { getApiErrorMessage } from "@/lib/api/config";
+
+export type ApiFeedbackSkeletonVariant =
+  | "compact"
+  | "cards"
+  | "comments"
+  | "detail";
 
 export function ApiFeedback({
   error,
   loading,
   empty,
+  skeleton,
+  skeletonVariant = "compact",
   onRetry,
 }: {
   error?: unknown;
   loading?: boolean;
   empty?: string;
+  skeleton?: ReactNode;
+  skeletonVariant?: ApiFeedbackSkeletonVariant;
   onRetry?: () => void;
 }) {
   if (error)
@@ -27,10 +46,13 @@ export function ApiFeedback({
         ) : null}
       </View>
     );
-  if (loading)
-    return (
-      <Text className="p-3 text-sm text-muted-foreground">Loading...</Text>
-    );
+  if (loading) {
+    if (skeleton) return <>{skeleton}</>;
+    if (skeletonVariant === "cards") return <CardListSkeleton />;
+    if (skeletonVariant === "comments") return <CommentListSkeleton />;
+    if (skeletonVariant === "detail") return <TaskDetailSkeleton />;
+    return <CompactRowSkeleton />;
+  }
   return empty ? (
     <Text className="p-3 text-center text-sm text-muted-foreground">
       {empty}
@@ -42,20 +64,29 @@ export function LoadMore({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  label = "Load more",
 }: {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => unknown;
+  label?: string;
 }) {
-  return hasNextPage ? (
+  if (!hasNextPage && !isFetchingNextPage) return null;
+
+  if (isFetchingNextPage) {
+    return <LoadMoreSkeleton />;
+  }
+
+  return (
     <Button
       variant="outline"
-      disabled={isFetchingNextPage}
+      size="sm"
+      className="self-center rounded-full px-5"
       onPress={() => {
         void fetchNextPage();
       }}
     >
-      <Text>{isFetchingNextPage ? "Loading..." : "Load more"}</Text>
+      <Text className="text-xs">{label}</Text>
     </Button>
-  ) : null;
+  );
 }
