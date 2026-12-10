@@ -21,6 +21,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react-native";
+import { messageText } from "@/lib/api/communication";
 import type { Notification } from "@/lib/api/types/notifications";
 
 export type NotificationTone =
@@ -224,19 +225,65 @@ export type RichTextSegment = {
 };
 
 /**
+ * Strips raw or truncated BlockNote JSON arrays (e.g. `"[{"id":"...","type":"paragraph",...`)
+ * embedded by the backend inside comment notifications and replaces them with
+ * human-readable text.
+ */
+export function sanitizeBlockNoteNotification(raw: string): string {
+  if (!raw || !raw.includes('[{"id":')) return raw;
+
+  const startIdx = raw.indexOf('[{"id":');
+  const before = raw.slice(0, startIdx).replace(/["“”'*]+$/, "").trim();
+  const jsonPart = raw.slice(startIdx).replace(/["“”'*]+$/, "").trim();
+
+  // 1. Try full BlockNote extraction via messageText()
+  const extracted = messageText(jsonPart).trim();
+  if (extracted && !extracted.startsWith('[{"id":')) {
+    return before ? `${before} "${extracted}"` : extracted;
+  }
+
+  // 2. Fallback for backend-truncated BlockNote JSON: salvage any `"text":"..."` chunks
+  const salvaged: string[] = [];
+  const textRegex = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = textRegex.exec(jsonPart)) !== null) {
+    try {
+      const decoded = JSON.parse(`"${m[1]}"`) as string;
+      if (decoded.trim()) salvaged.push(decoded.trim());
+    } catch {
+      if (m[1].trim()) salvaged.push(m[1].trim());
+    }
+  }
+  if (salvaged.length > 0) {
+    const joined = salvaged.join(" ");
+    return before ? `${before} "${joined}"` : joined;
+  }
+
+  // 3. No readable text before truncation: drop the raw JSON cleanly
+  if (before) {
+    return before.replace(/:\s*$/, "");
+  }
+  return "Added a comment";
+}
+
+/**
  * Parses `**bold**` and `@[Name](id)` tokens in notification messages so raw
  * markdown/mention syntax never leaks into the UI.
  */
 export function parseRichNotificationText(raw: string): RichTextSegment[] {
-  if (!raw) return [];
+  const cleaned = sanitizeBlockNoteNotification(raw);
+  if (!cleaned) return [];
   const tokenRegex = /(\*\*[^*]+\*\*|@\[([^\]]+)\]\([^)]+\))/g;
   const segments: RichTextSegment[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = tokenRegex.exec(raw)) !== null) {
+  while ((match = tokenRegex.exec(cleaned)) !== null) {
     if (match.index > lastIndex) {
-      segments.push({ text: raw.slice(lastIndex, match.index), kind: "plain" });
+      segments.push({
+        text: cleaned.slice(lastIndex, match.index),
+        kind: "plain",
+      });
     }
     const token = match[0];
     if (token.startsWith("**") && token.endsWith("**")) {
@@ -247,8 +294,8 @@ export function parseRichNotificationText(raw: string): RichTextSegment[] {
     lastIndex = match.index + token.length;
   }
 
-  if (lastIndex < raw.length) {
-    segments.push({ text: raw.slice(lastIndex), kind: "plain" });
+  if (lastIndex < cleaned.length) {
+    segments.push({ text: cleaned.slice(lastIndex), kind: "plain" });
   }
   return segments;
 }

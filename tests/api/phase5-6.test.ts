@@ -36,6 +36,7 @@ import type { Notification } from "@/lib/api/types/notifications";
 import {
   formatShortAgo,
   parseRichNotificationText,
+  sanitizeBlockNoteNotification,
 } from "@/features/notifications/notification-format";
 
 const json = (value: unknown, status = 200) =>
@@ -208,6 +209,18 @@ describe("Phase 5 & 6 API parity", () => {
       { text: "@Ada Lovelace", kind: "mention" },
       { text: " now", kind: "plain" },
     ]);
+
+    expect(
+      sanitizeBlockNoteNotification(
+        'Md. Faysal Ahmmad commented: "[{"id":"767283f2","type":"paragraph","props":{"bac...',
+      ),
+    ).toBe("Md. Faysal Ahmmad commented");
+
+    expect(
+      sanitizeBlockNoteNotification(
+        'Md. Faysal Ahmmad commented: "[{"id":"1","type":"paragraph","content":[{"type":"text","text":"Looks great!"}]}]"',
+      ),
+    ).toBe('Md. Faysal Ahmmad commented: "Looks great!"');
 
     const now = Date.parse("2026-12-10T10:00:00Z");
     expect(formatShortAgo("2026-12-10T09:59:40Z", now)).toBe("now");
