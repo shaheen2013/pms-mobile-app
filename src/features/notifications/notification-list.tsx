@@ -86,7 +86,7 @@ export function NotificationList() {
     <FlatList
       data={feedRows}
       keyExtractor={(entry) => entry.key}
-      contentContainerClassName="gap-2.5 p-5 pb-10"
+      contentContainerClassName="gap-2.5 px-5 pb-10 pt-3"
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
