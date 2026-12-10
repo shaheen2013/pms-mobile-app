@@ -2,7 +2,6 @@ import {
   Bell,
   ChevronDown,
   ChevronUp,
-  Mail,
   Search,
   Smartphone,
   X,
@@ -26,32 +25,12 @@ import {
 } from "@/lib/api/hooks/use-notifications";
 import { cn } from "@/lib/utils";
 
-function channelMeta(key: string) {
-  switch (key) {
-    case "websocket":
-    case "in_app":
-      return { label: "In-app", icon: Bell };
-    case "email":
-      return { label: "Email", icon: Mail };
-    case "webpush":
-    case "push":
-      return { label: "Push", icon: Smartphone };
-    default:
-      return {
-        label: key
-          .replace(/_/g, " ")
-          .replace(/\b\w/g, (c) => c.toUpperCase()),
-        icon: Bell,
-      };
-  }
-}
-
 export default function NotificationPreferencesScreen() {
   const query = useNotificationPreferences();
   const update = useUpdateNotificationPreferences();
   const updateChannels = useUpdateNotificationPreferenceChannels();
   const [search, setSearch] = useState("");
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const rows = useMemo(() => query.data ?? [], [query.data]);
   const trimmed = search.trim().toLowerCase();
@@ -73,30 +52,30 @@ export default function NotificationPreferencesScreen() {
     [filteredRows],
   );
 
+  const firstGroup = groups[0];
+  const totalEnabled = rows.filter((row) => row.is_enabled).length;
+  const allRowsEnabled = rows.length > 0 && totalEnabled === rows.length;
   const busy = update.isPending || updateChannels.isPending;
 
-  function toggleChannel(
-    id: number,
-    current: string[],
-    channelKey: string,
-  ) {
-    const next = current.includes(channelKey)
-      ? current.filter((c) => c !== channelKey)
-      : [...current, channelKey];
+  function togglePush(id: number, currentChannels: string[]) {
+    const hasPush = currentChannels.includes("webpush");
+    const next = hasPush
+      ? currentChannels.filter((c) => c !== "webpush")
+      : [...currentChannels, "webpush"];
     updateChannels.mutate({ ids: [id], channels: next });
   }
 
   return (
     <FeatureScreen
       title="Notification preferences"
-      subtitle="Choose which updates and channels you receive"
+      subtitle="Control which workspace updates you receive"
     >
       <Page>
         <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
           <Icon as={Search} size={16} className="text-muted-foreground" />
           <Input
             accessibilityLabel="Search notification preferences"
-            placeholder="Search notification events..."
+            placeholder="Search notification settings..."
             value={search}
             onChangeText={setSearch}
             className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
@@ -120,30 +99,71 @@ export default function NotificationPreferencesScreen() {
           onRetry={() => void query.refetch()}
         />
 
+        {rows.length > 0 && !trimmed ? (
+          <Card className="flex-row items-center justify-between gap-3 rounded-2xl border-pastel-info-border bg-pastel-info/35 p-4 shadow-none">
+            <View className="flex-1 flex-row items-center gap-3">
+              <View className="size-10 items-center justify-center rounded-xl bg-brand-navy">
+                <Icon as={Bell} size={18} className="text-white" />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <Text className="text-sm font-bold text-foreground">
+                  All notifications
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                  {totalEnabled} of {rows.length} events enabled
+                </Text>
+              </View>
+            </View>
+            <Button
+              variant={allRowsEnabled ? "outline" : "navy"}
+              size="sm"
+              className="h-9 rounded-xl px-3"
+              disabled={busy}
+              onPress={() =>
+                update.mutate({
+                  ids: rows.map((row) => row.id),
+                  enabled: !allRowsEnabled,
+                })
+              }
+            >
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  allRowsEnabled ? "text-foreground" : "text-white",
+                )}
+              >
+                {allRowsEnabled ? "Mute all" : "Enable all"}
+              </Text>
+            </Button>
+          </Card>
+        ) : null}
+
         {groups.map((group) => {
           const members = filteredRows.filter((row) => row.group === group);
           const enabledCount = members.filter((row) => row.is_enabled).length;
           const allEnabled = enabledCount === members.length;
-          const isCollapsed = Boolean(collapsed[group]) && !trimmed;
+          const isOpen =
+            Boolean(trimmed) ||
+            (group in openGroups ? openGroups[group] : group === firstGroup);
 
           return (
             <Card
               key={group}
-              className="gap-0 overflow-hidden rounded-2xl py-0 shadow-none"
+              className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none"
             >
               <View className="flex-row items-center justify-between gap-2 bg-secondary/40 px-4 py-3">
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
-                    setCollapsed((prev) => ({
+                    setOpenGroups((prev) => ({
                       ...prev,
-                      [group]: !prev[group],
+                      [group]: !isOpen,
                     }))
                   }
                   className="flex-1 flex-row items-center gap-2"
                 >
                   <Icon
-                    as={isCollapsed ? ChevronDown : ChevronUp}
+                    as={isOpen ? ChevronUp : ChevronDown}
                     size={16}
                     className="text-muted-foreground"
                   />
@@ -176,7 +196,7 @@ export default function NotificationPreferencesScreen() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-lg px-2.5"
+                  className="h-8 rounded-lg border-border/80 bg-background px-2.5"
                   disabled={busy}
                   onPress={() =>
                     update.mutate({
@@ -191,17 +211,71 @@ export default function NotificationPreferencesScreen() {
                 </Button>
               </View>
 
-              {!isCollapsed ? (
+              {isOpen ? (
                 <View>
-                  {members.map((row, idx) => (
-                    <View
-                      key={row.id}
-                      className={cn(
-                        "gap-2 px-4 py-3",
-                        idx > 0 && "border-t border-border/60",
-                      )}
-                    >
-                      <View className="flex-row items-center gap-3">
+                  {members.map((row, idx) => {
+                    const offersPush =
+                      row.available_channels?.includes("webpush") ?? false;
+                    const rowChannels = row.channels ?? [];
+                    const pushActive = rowChannels.includes("webpush");
+
+                    return (
+                      <View
+                        key={row.id}
+                        className={cn(
+                          "flex-row items-center gap-3 px-4 py-3",
+                          idx > 0 && "border-t border-border/60",
+                        )}
+                      >
+                        <Text
+                          numberOfLines={2}
+                          className={cn(
+                            "flex-1 text-sm font-medium",
+                            row.is_enabled
+                              ? "text-foreground"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {row.event_label}
+                        </Text>
+
+                        {offersPush ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Push for ${row.event_label}`}
+                            accessibilityState={{ selected: pushActive }}
+                            disabled={busy || !row.is_enabled}
+                            onPress={() => togglePush(row.id, rowChannels)}
+                            className={cn(
+                              "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                              !row.is_enabled && "opacity-40",
+                              pushActive
+                                ? "border-pastel-info-border bg-pastel-info"
+                                : "border-border/80 bg-secondary/40",
+                            )}
+                          >
+                            <Icon
+                              as={Smartphone}
+                              size={11}
+                              className={
+                                pushActive
+                                  ? "text-brand-primary"
+                                  : "text-muted-foreground"
+                              }
+                            />
+                            <Text
+                              className={cn(
+                                "text-caption font-semibold",
+                                pushActive
+                                  ? "text-brand-primary"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              Push
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
                         <Checkbox
                           checked={row.is_enabled}
                           disabled={busy}
@@ -210,74 +284,9 @@ export default function NotificationPreferencesScreen() {
                             update.mutate({ ids: [row.id], enabled })
                           }
                         />
-                        <Text className="flex-1 text-sm font-medium text-foreground">
-                          {row.event_label}
-                        </Text>
                       </View>
-
-                      {(() => {
-                        const available =
-                          row.available_channels &&
-                          row.available_channels.length > 0
-                            ? row.available_channels
-                            : Array.isArray(row.channels)
-                              ? [...new Set(["websocket", "email", ...row.channels])]
-                              : [];
-                        if (available.length === 0) return null;
-                        const rowChannels = row.channels ?? [];
-                        return (
-                          <View className="flex-row flex-wrap gap-2 pl-8">
-                            {available.map((channelKey) => {
-                              const meta = channelMeta(channelKey);
-                              const active = rowChannels.includes(channelKey);
-                              return (
-                                <Pressable
-                                  key={channelKey}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: active }}
-                                  disabled={busy || !row.is_enabled}
-                                  onPress={() =>
-                                    toggleChannel(
-                                      row.id,
-                                      rowChannels,
-                                      channelKey,
-                                    )
-                                  }
-                                  className={cn(
-                                    "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                                    !row.is_enabled && "opacity-45",
-                                    active
-                                      ? "border-pastel-info-border bg-pastel-info"
-                                      : "border-border/80 bg-secondary/40",
-                                  )}
-                                >
-                                  <Icon
-                                    as={meta.icon}
-                                    size={11}
-                                    className={
-                                      active
-                                        ? "text-brand-primary"
-                                        : "text-muted-foreground"
-                                    }
-                                  />
-                                  <Text
-                                    className={cn(
-                                      "text-xs font-semibold",
-                                      active
-                                        ? "text-brand-primary"
-                                        : "text-muted-foreground",
-                                    )}
-                                  >
-                                    {meta.label}
-                                  </Text>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        );
-                      })()}
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               ) : null}
             </Card>
