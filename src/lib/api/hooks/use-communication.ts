@@ -92,10 +92,12 @@ export function useSendMessage(channelId: number, parentId?: number) {
       clientId,
       body,
       fileIds,
+      mentionIds,
     }: {
       clientId: string;
       body: string;
       fileIds: number[];
+      mentionIds?: number[];
     }) => {
       const client = getCommunicationClient();
       if (!client)
@@ -106,6 +108,7 @@ export function useSendMessage(channelId: number, parentId?: number) {
         clientId,
         body,
         fileIds,
+        mentionIds,
       });
     },
     onSuccess: () => {

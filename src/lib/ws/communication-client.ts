@@ -21,6 +21,7 @@ type Draft = {
   body: string;
   parentId: number | null;
   fileIds: number[];
+  mentionIds?: number[];
 };
 type Pending = {
   draft: Draft;
@@ -119,6 +120,9 @@ export function createCommunicationClient(
             body: draft.body,
             ...(draft.parentId === null ? {} : { parent_id: draft.parentId }),
             file_ids: draft.fileIds,
+            ...(draft.mentionIds?.length
+              ? { mention_ids: draft.mentionIds }
+              : {}),
           })
         ) {
           clearTimeout(timer);

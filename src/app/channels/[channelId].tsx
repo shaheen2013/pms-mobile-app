@@ -92,6 +92,8 @@ export default function ChannelScreen() {
           key={`${channelId}:${parentId ?? "channel"}`}
           channelId={channelId}
           parentId={parentId}
+          members={members.data ?? everyone.data ?? []}
+          presence={presence.data ?? {}}
           onThread={
             parentId
               ? undefined
@@ -104,9 +106,12 @@ export default function ChannelScreen() {
         />
       )}
       <Dialog open={settings} onOpenChange={setSettings}>
-        <DialogContent className="max-h-[85%] rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Channel details</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">
+              Channel details
+            </DialogTitle>
           </DialogHeader>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -179,12 +184,13 @@ export default function ChannelScreen() {
                     variant="outline"
                     size="sm"
                     disabled={actions.isPending}
-                    onPress={() =>
+                    onPress={() => {
+                      if (member.membership_id == null) return;
                       actions.mutate({
                         kind: "remove-member",
-                        membershipId: member.membership_id!,
-                      })
-                    }
+                        membershipId: member.membership_id,
+                      });
+                    }}
                   >
                     <Text>Remove</Text>
                   </Button>
