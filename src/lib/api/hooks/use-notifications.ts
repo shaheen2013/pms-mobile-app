@@ -44,36 +44,98 @@ export function useUnseenCount() {
 export function useReadNotifications() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ["notifications", "read"],
     mutationFn: async (id: number | "all"): Promise<unknown> =>
       id === "all" ? markAllNotificationsRead() : markNotificationRead(id),
-    onSuccess: (_data, id) => {
-      qc.setQueriesData<InfiniteData<PageResult<Notification>>>(
-        { queryKey: [...qk.notifications.all, "list"] },
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              results: page.results.map((row) =>
-                id === "all" || row.id === id
-                  ? {
-                      ...row,
-                      is_unread: false,
-                      read_at: new Date().toISOString(),
-                    }
-                  : row,
-              ),
-            })),
-          },
-      );
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: qk.notifications.all });
+      const prevLists = qc.getQueriesData<
+        InfiniteData<PageResult<Notification>>
+      >({ queryKey: [...qk.notifications.all, "list"] });
+      const prevUnseen = qc.getQueryData<number>(qk.notifications.unseenCount);
+      const readAt = new Date().toISOString();
+
       if (id === "all") {
-        qc.setQueryData(qk.notifications.unseenCount, 0);
-      } else {
-        qc.setQueryData<number>(qk.notifications.unseenCount, (old) =>
-          typeof old === "number" ? Math.max(0, old - 1) : old,
+        qc.setQueryData<InfiniteData<PageResult<Notification>>>(
+          [...qk.notifications.all, "list", false],
+          (data) =>
+            data && {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                results: page.results.map((row) =>
+                  row.is_unread
+                    ? { ...row, is_unread: false, read_at: readAt }
+                    : row,
+                ),
+              })),
+            },
         );
+        qc.setQueryData<InfiniteData<PageResult<Notification>>>(
+          [...qk.notifications.all, "list", true],
+          (data) =>
+            data && data.pages.length > 0
+              ? {
+                  pages: [
+                    { ...data.pages[0], count: 0, next: null, results: [] },
+                  ],
+                  pageParams: [data.pageParams[0]],
+                }
+              : data,
+        );
+        qc.setQueryData<number>(qk.notifications.unseenCount, 0);
+      } else {
+        let foundInLists = false;
+        let wasUnread = false;
+        qc.setQueryData<InfiniteData<PageResult<Notification>>>(
+          [...qk.notifications.all, "list", false],
+          (data) =>
+            data && {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                results: page.results.map((row) => {
+                  if (row.id !== id) return row;
+                  foundInLists = true;
+                  if (row.is_unread) wasUnread = true;
+                  return { ...row, is_unread: false, read_at: readAt };
+                }),
+              })),
+            },
+        );
+        qc.setQueryData<InfiniteData<PageResult<Notification>>>(
+          [...qk.notifications.all, "list", true],
+          (data) =>
+            data && {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                results: page.results.filter((row) => {
+                  if (row.id !== id) return true;
+                  foundInLists = true;
+                  if (row.is_unread) wasUnread = true;
+                  return false;
+                }),
+              })),
+            },
+        );
+        if (wasUnread || !foundInLists) {
+          qc.setQueryData<number>(qk.notifications.unseenCount, (old) =>
+            typeof old === "number" ? Math.max(0, old - 1) : old,
+          );
+        }
       }
-      void qc.invalidateQueries({ queryKey: qk.notifications.all });
+
+      return { prevLists, prevUnseen };
+    },
+    onError: (_err, _id, ctx) => {
+      if (!ctx) return;
+      for (const [key, data] of ctx.prevLists) {
+        qc.setQueryData(key, data);
+      }
+      if (ctx.prevUnseen !== undefined) {
+        qc.setQueryData(qk.notifications.unseenCount, ctx.prevUnseen);
+      }
     },
   });
 }

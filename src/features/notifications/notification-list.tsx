@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import {
   BellOff,
@@ -21,9 +20,9 @@ import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   useNotifications,
   useReadNotifications,
+  useUnseenCount,
 } from "@/lib/api/hooks/use-notifications";
 import { notificationDestination } from "@/lib/api/notifications";
-import { qk } from "@/lib/api/query-keys";
 import type { Notification } from "@/lib/api/types/notifications";
 import { cn } from "@/lib/utils";
 import {
@@ -41,8 +40,8 @@ type FeedRow =
 
 export function NotificationList() {
   const [filter, setFilter] = useState("all");
-  const qc = useQueryClient();
   const query = useNotifications(filter === "unread");
+  const unseenQuery = useUnseenCount();
   const read = useReadNotifications();
   const infinite = useInfiniteScroll(query);
 
@@ -54,13 +53,10 @@ export function NotificationList() {
     [query.data, filter],
   );
 
-  const cachedUnseen = qc.getQueryData<number>(qk.notifications.unseenCount);
   const unreadInRows = rows.filter((row) => row.is_unread).length;
   const unreadBadgeCount =
-    typeof cachedUnseen === "number"
-      ? Math.max(cachedUnseen, unreadInRows)
-      : unreadInRows;
-  const hasUnread = unreadBadgeCount > 0;
+    typeof unseenQuery.data === "number" ? unseenQuery.data : unreadInRows;
+  const hasUnread = unreadBadgeCount > 0 || unreadInRows > 0;
 
   const feedRows = useMemo<FeedRow[]>(() => {
     const grouped: FeedRow[] = [];
@@ -91,7 +87,10 @@ export function NotificationList() {
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching && !query.isFetchingNextPage}
-          onRefresh={() => void query.refetch()}
+          onRefresh={() => {
+            void query.refetch();
+            void unseenQuery.refetch();
+          }}
         />
       }
       ListHeaderComponent={
