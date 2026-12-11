@@ -19,8 +19,9 @@ import {
   Users,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -324,7 +325,7 @@ export default function TaskDetailScreen() {
           ) : null}
         </SafeAreaView>
 
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1 overflow-hidden rounded-t-2xl bg-background">
+        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-2xl bg-background">
           <ScrollLoadMoreProvider register={scrollContainer.register}>
           <ScrollView
             className="flex-1"
@@ -1140,7 +1141,7 @@ export default function TaskDetailScreen() {
             ) : null}
           </ScrollView>
           </ScrollLoadMoreProvider>
-        </KeyboardAvoidingView>
+        </KeyboardSafeView>
       </View>
 
       <Dialog

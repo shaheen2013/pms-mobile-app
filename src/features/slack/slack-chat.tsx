@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import type { SlackMessage } from "@/lib/api/types/slack";
 import { pickFiles, type UploadFile } from "@/lib/api/uploads";
 import { shareDownloadedFile } from "@/lib/files";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { watchSlackConversation } from "@/lib/ws/slack-live";
 import { newDraftId } from "@/store/use-chat-store";
 
@@ -50,6 +52,9 @@ export function SlackChat({
   const [edit, setEdit] = useState<SlackMessage>();
   const [editText, setEditText] = useState("");
   const [remove, setRemove] = useState<SlackMessage>();
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
+  const list = useRef<FlatList<SlackMessage>>(null);
   const id = useRef(newDraftId());
   const [attempted, setAttempted] = useState(false);
   const search = body.match(/@([^@\n]*)$/)?.[1];
@@ -70,6 +75,13 @@ export function SlackChat({
     watchSlackConversation(conversationId);
     return () => watchSlackConversation(null);
   }, [conversationId]);
+  useEffect(() => {
+    if (keyboardHeight <= 0 || rows.length === 0) return;
+    const timer = setTimeout(() => {
+      list.current?.scrollToEnd({ animated: true });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [keyboardHeight, rows.length]);
   async function submit() {
     if (send.isPending || (!body.trim() && !files.length)) return;
     setError(undefined);
@@ -95,8 +107,10 @@ export function SlackChat({
   return (
     <View className="flex-1">
       <FlatList<SlackMessage>
+        ref={list}
         data={rows}
         keyExtractor={(m) => String(m.id)}
+        keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-3 p-4"
         {...historyInfinite.flatListProps}
         ListHeaderComponent={
@@ -181,7 +195,13 @@ export function SlackChat({
           </Card>
         )}
       />
-      <View className="gap-2 border-t border-border bg-card p-3 pb-5">
+      <View
+        className="gap-2 border-t border-border bg-card px-3 pt-3"
+        style={{
+          paddingBottom:
+            keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 12) + 6,
+        }}
+      >
         <ApiFeedback error={error ?? options.error} />
         {!canSend ? (
           <Text className="text-sm text-muted-foreground">

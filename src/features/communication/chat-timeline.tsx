@@ -11,7 +11,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import {
   deleteChannelFiles,
   messageText,
@@ -79,6 +80,8 @@ export function ChatTimeline({
   const [typing, setTyping] = useState<
     Record<number, { name: string; until: number }>
   >({});
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const lastTyping = useRef(0);
   const list = useRef<FlatList<ApiMessage>>(null);
   const controller = useRef<AbortController | null>(null);
@@ -124,6 +127,14 @@ export function ChatTimeline({
       controller.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (keyboardHeight <= 0 || rows.length === 0) return;
+    const timer = setTimeout(() => {
+      list.current?.scrollToEnd({ animated: true });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [keyboardHeight, rows.length]);
 
   useEffect(() => {
     if (!connected || !latest) return;
@@ -531,9 +542,12 @@ export function ChatTimeline({
       ) : null}
 
       {/* Modern SafeArea bottom composer */}
-      <SafeAreaView
-        edges={["bottom"]}
-        className="border-t border-border/70 bg-card px-3 pb-2 pt-2.5"
+      <View
+        className="border-t border-border/70 bg-card px-3 pt-2.5"
+        style={{
+          paddingBottom:
+            keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 10) + 6,
+        }}
       >
         <View className="gap-2">
           {!connected || typingNames.length > 0 ? (
@@ -630,6 +644,11 @@ export function ChatTimeline({
               multiline
               editable={!busy && !draft.attempted}
               value={draft.body}
+              onFocus={() =>
+                requestAnimationFrame(() =>
+                  list.current?.scrollToEnd({ animated: true }),
+                )
+              }
               onSelectionChange={(e) =>
                 setCursorPos(e.nativeEvent.selection.end)
               }
@@ -663,7 +682,7 @@ export function ChatTimeline({
             </Button>
           </View>
         </View>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }

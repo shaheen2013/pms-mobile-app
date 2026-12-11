@@ -3,14 +3,13 @@ import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, FileText, PencilLine, Star } from "lucide-react-native";
 import { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
@@ -192,10 +191,7 @@ function BoardTaskContent({
             </Button>
           ) : null}
         </SafeAreaView>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="flex-1 overflow-hidden rounded-t-3xl bg-background"
-        >
+        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-3xl bg-background">
           <ScrollLoadMoreProvider register={scrollContainer.register}>
             <ScrollView
               className="flex-1"
@@ -510,7 +506,7 @@ function BoardTaskContent({
             ) : null}
           </ScrollView>
           </ScrollLoadMoreProvider>
-        </KeyboardAvoidingView>
+        </KeyboardSafeView>
       </View>
     </View>
   );
