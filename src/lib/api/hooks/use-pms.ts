@@ -6,9 +6,17 @@ import {
 } from "@tanstack/react-query";
 
 import {
+  createMilestoneSprint,
+  createProjectMilestone,
+  deleteMilestoneSprint,
+  deleteProjectMilestone,
   fetchProjectMilestones,
   fetchProjectMilestoneSprints,
   fetchSprintStatuses,
+  updateMilestoneSprint,
+  updateProjectMilestone,
+  type MilestoneInput,
+  type SprintInput,
 } from "../milestones";
 import { requestPage } from "../pages";
 import { TASK_OPERATIONS } from "../tasks";
@@ -82,6 +90,59 @@ export function useProjectMilestones(
   });
 }
 
+export function useCreateMilestone(unitId: number, projectId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MilestoneInput) =>
+      createProjectMilestone(unitId, projectId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+}
+
+export function useUpdateMilestone(unitId: number, projectId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      milestoneId,
+      input,
+    }: {
+      milestoneId: number;
+      input: Partial<MilestoneInput>;
+    }) => updateProjectMilestone(unitId, projectId, milestoneId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+}
+
+export function useDeleteMilestone(unitId: number, projectId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (milestoneId: number) =>
+      deleteProjectMilestone(unitId, projectId, milestoneId),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+}
+
 export function useMilestoneSprints(
   unitId: number | undefined,
   projectId: number | undefined,
@@ -101,6 +162,80 @@ export function useMilestoneSprints(
       isPositiveId(unitId) &&
       isPositiveId(projectId) &&
       isPositiveId(milestoneId),
+  });
+}
+
+export function useCreateSprint(
+  unitId: number,
+  projectId: number,
+  milestoneId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SprintInput) =>
+      createMilestoneSprint(unitId, projectId, milestoneId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(unitId, projectId, milestoneId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+}
+
+export function useUpdateSprint(
+  unitId: number,
+  projectId: number,
+  milestoneId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sprintId,
+      input,
+    }: {
+      sprintId: number;
+      input: Partial<SprintInput>;
+    }) => updateMilestoneSprint(unitId, projectId, milestoneId, sprintId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(unitId, projectId, milestoneId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+}
+
+export function useDeleteSprint(
+  unitId: number,
+  projectId: number,
+  milestoneId: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sprintId: number) =>
+      deleteMilestoneSprint(unitId, projectId, milestoneId, sprintId),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(unitId, projectId, milestoneId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
   });
 }
 
