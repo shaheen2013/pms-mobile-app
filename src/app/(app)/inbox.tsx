@@ -33,49 +33,42 @@ export default function InboxScreen() {
 
   return (
     <View nativeID="tab-panel-inbox" className="flex-1 bg-background">
-      <View className="gap-3 border-b border-border/60 bg-background px-5 pb-3.5 pt-4">
+      <View className="gap-2.5 border-b border-border/60 bg-background px-4 pb-3 pt-3">
         <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-1 gap-0.5">
-            <View className="flex-row items-center gap-2">
-              <Text
-                role="heading"
-                aria-level={1}
-                className="text-2xl font-bold tracking-tight text-foreground"
-              >
-                Inbox
-              </Text>
-              {connected ? (
-                <View className="flex-row items-center gap-1 rounded-full bg-pastel-success px-2 py-0.5">
-                  <View className="size-1.5 rounded-full bg-success" />
-                  <Text className="text-micro font-bold text-success">
-                    Live
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            <Text className="text-xs text-muted-foreground">
-              Updates, project channels & Slack conversations
+          <View className="flex-row items-center gap-2">
+            <Text
+              role="heading"
+              aria-level={1}
+              className="text-xl font-bold tracking-tight text-foreground"
+            >
+              Inbox
             </Text>
+            {connected ? (
+              <View className="flex-row items-center gap-1 rounded-full bg-pastel-success px-2 py-0.5">
+                <View className="size-1.5 rounded-full bg-success" />
+                <Text className="text-micro font-bold text-success">Live</Text>
+              </View>
+            ) : null}
           </View>
 
           <Button
             variant="outline"
             size="icon"
-            className="size-10 rounded-xl border-border/80 bg-card shadow-none"
+            className="size-9 rounded-xl border-border/80 bg-card shadow-none"
             accessibilityLabel="Notification preferences"
             onPress={() => router.push("/notification-preferences")}
           >
             <Icon
               as={SlidersHorizontal}
-              size={17}
+              size={16}
               className="text-foreground"
             />
           </Button>
         </View>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
-          <TabsList className="w-full">
-            <TabsTrigger value="notifications" className="flex-1 px-1.5">
+          <TabsList className="h-10 w-full rounded-xl p-1">
+            <TabsTrigger value="notifications" className="flex-1 rounded-lg px-2">
               <View className="flex-row items-center gap-1.5">
                 <Icon
                   as={Bell}
@@ -113,7 +106,7 @@ export default function InboxScreen() {
               </View>
             </TabsTrigger>
 
-            <TabsTrigger value="channels" className="flex-1 px-1.5">
+            <TabsTrigger value="channels" className="flex-1 rounded-lg px-2">
               <View className="flex-row items-center gap-1.5">
                 <Icon
                   as={Hash}
@@ -128,7 +121,7 @@ export default function InboxScreen() {
               </View>
             </TabsTrigger>
 
-            <TabsTrigger value="slack" className="flex-1 px-1.5">
+            <TabsTrigger value="slack" className="flex-1 rounded-lg px-2">
               <View className="flex-row items-center gap-1.5">
                 <Icon
                   as={MessageSquare}
@@ -147,7 +140,7 @@ export default function InboxScreen() {
       </View>
 
       {tab === "notifications" ? (
-        <NotificationList />
+        <NotificationList embedded />
       ) : tab === "channels" ? (
         <ChannelList />
       ) : (

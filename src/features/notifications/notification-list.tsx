@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
@@ -38,7 +37,11 @@ type FeedRow =
   | { kind: "header"; key: string; label: string }
   | { kind: "item"; key: string; item: Notification };
 
-export function NotificationList() {
+export function NotificationList({
+  embedded = false,
+}: {
+  embedded?: boolean;
+} = {}) {
   const [filter, setFilter] = useState("all");
   const query = useNotifications(filter === "unread");
   const unseenQuery = useUnseenCount();
@@ -82,7 +85,7 @@ export function NotificationList() {
     <FlatList
       data={feedRows}
       keyExtractor={(entry) => entry.key}
-      contentContainerClassName="gap-2.5 px-5 pb-10 pt-3"
+      contentContainerClassName="gap-2 px-4 pb-10 pt-3"
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -94,70 +97,115 @@ export function NotificationList() {
         />
       }
       ListHeaderComponent={
-        <View className="gap-3 pb-1">
-          <Tabs value={filter} onValueChange={setFilter}>
-            <TabsList className="w-full">
-              <TabsTrigger value="all" className="flex-1">
-                <Text>All</Text>
-              </TabsTrigger>
-              <TabsTrigger value="unread" className="flex-1">
-                <View className="flex-row items-center gap-1.5">
-                  <Text>Unread</Text>
-                  {unreadBadgeCount > 0 ? (
-                    <View className="rounded-full bg-pastel-info px-1.5 py-0.5">
-                      <Text className="text-micro font-bold text-primary">
-                        {unreadBadgeCount > 99 ? "99+" : unreadBadgeCount}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
+        <View className="gap-2.5 pb-1">
           <View className="flex-row items-center justify-between gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-xl border-border/80 px-3"
-              onPress={() => router.push("/notification-preferences")}
-            >
-              <Icon
-                as={SlidersHorizontal}
-                size={14}
-                className="text-muted-foreground"
-              />
-              <Text className="text-xs font-semibold">Preferences</Text>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn(
-                "h-9 rounded-xl px-3",
-                hasUnread
-                  ? "border-pastel-info-border bg-pastel-info/60"
-                  : "border-border/80",
-              )}
-              disabled={read.isPending || !hasUnread}
-              onPress={() => read.mutate("all")}
-            >
-              <Icon
-                as={CheckCheck}
-                size={14}
-                className={
-                  hasUnread ? "text-primary" : "text-muted-foreground"
-                }
-              />
-              <Text
+            <View className="flex-row items-center gap-1.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: filter === "all" }}
+                onPress={() => setFilter("all")}
                 className={cn(
-                  "text-xs font-semibold",
-                  hasUnread ? "text-primary" : "text-muted-foreground",
+                  "h-8 items-center justify-center rounded-full border px-3",
+                  filter === "all"
+                    ? "border-brand-navy bg-brand-navy"
+                    : "border-border/80 bg-card",
                 )}
               >
-                Mark all read
-              </Text>
-            </Button>
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    filter === "all" ? "text-white" : "text-foreground",
+                  )}
+                >
+                  All
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: filter === "unread" }}
+                onPress={() => setFilter("unread")}
+                className={cn(
+                  "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
+                  filter === "unread"
+                    ? "border-brand-navy bg-brand-navy"
+                    : "border-border/80 bg-card",
+                )}
+              >
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    filter === "unread" ? "text-white" : "text-foreground",
+                  )}
+                >
+                  Unread
+                </Text>
+                {unreadBadgeCount > 0 ? (
+                  <View
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5",
+                      filter === "unread" ? "bg-white/20" : "bg-pastel-info",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold",
+                        filter === "unread" ? "text-white" : "text-primary",
+                      )}
+                    >
+                      {unreadBadgeCount > 99 ? "99+" : unreadBadgeCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+
+            <View className="flex-row items-center gap-1.5">
+              {!embedded ? (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-8 rounded-full border-border/80 bg-card shadow-none"
+                  accessibilityLabel="Notification preferences"
+                  onPress={() => router.push("/notification-preferences")}
+                >
+                  <Icon
+                    as={SlidersHorizontal}
+                    size={14}
+                    className="text-muted-foreground"
+                  />
+                </Button>
+              ) : null}
+
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "h-8 gap-1 rounded-full px-3 py-0 shadow-none",
+                  hasUnread
+                    ? "border-pastel-info-border bg-pastel-info/70"
+                    : "border-border/80 bg-card",
+                )}
+                disabled={read.isPending || !hasUnread}
+                onPress={() => read.mutate("all")}
+              >
+                <Icon
+                  as={CheckCheck}
+                  size={13}
+                  className={
+                    hasUnread ? "text-primary" : "text-muted-foreground"
+                  }
+                />
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    hasUnread ? "text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  Mark all read
+                </Text>
+              </Button>
+            </View>
           </View>
 
           <ApiFeedback
@@ -202,12 +250,16 @@ export function NotificationList() {
               accessibilityRole="button"
               accessibilityLabel={`${item.is_unread ? "Unread: " : ""}${item.title}`}
               onPress={() => open(item)}
-              className="flex-row items-start gap-3 p-3.5 active:bg-secondary/40"
+              className="flex-row items-stretch active:bg-secondary/40"
             >
+              {item.is_unread ? (
+                <View className="w-1 bg-primary" />
+              ) : null}
+              <View className="flex-1 flex-row items-start gap-3 p-3">
               {/* Actor avatar + event type overlay icon */}
               <View className="relative pt-0.5">
                 {actor.name ? (
-                  <Avatar alt={actor.name} className="size-10">
+                  <Avatar alt={actor.name} className="size-9">
                     {actor.image ? (
                       <AvatarImage source={{ uri: actor.image }} />
                     ) : null}
@@ -220,13 +272,13 @@ export function NotificationList() {
                 ) : (
                   <View
                     className={cn(
-                      "size-10 items-center justify-center rounded-full",
+                      "size-9 items-center justify-center rounded-full",
                       visual.badgeBg,
                     )}
                   >
                     <Icon
                       as={visual.icon}
-                      size={18}
+                      size={16}
                       className={visual.iconColor}
                     />
                   </View>
@@ -234,30 +286,30 @@ export function NotificationList() {
                 {actor.name ? (
                   <View
                     className={cn(
-                      "absolute -bottom-0.5 -right-0.5 size-5 items-center justify-center rounded-full border-2 border-card",
+                      "absolute -bottom-0.5 -right-0.5 size-4 items-center justify-center rounded-full border-2 border-card",
                       visual.badgeBg,
                     )}
                   >
                     <Icon
                       as={visual.icon}
-                      size={10}
+                      size={9}
                       className={visual.iconColor}
                     />
                   </View>
                 ) : null}
               </View>
 
-              <View className="min-w-0 flex-1 gap-1">
+              <View className="min-w-0 flex-1 gap-0.5">
                 <View className="flex-row items-start justify-between gap-2">
                   <Text
-                    numberOfLines={2}
-                    className="flex-1 text-sm font-semibold leading-5 text-foreground"
+                    numberOfLines={1}
+                    className="flex-1 text-sm font-bold leading-5 text-foreground"
                   >
                     {item.title}
                   </Text>
                   <View className="flex-row items-center gap-1.5 pt-0.5">
                     {timeAgo ? (
-                      <Text className="text-xs font-medium text-muted-foreground">
+                      <Text className="text-micro font-medium text-muted-foreground">
                         {timeAgo}
                       </Text>
                     ) : null}
@@ -269,14 +321,14 @@ export function NotificationList() {
 
                 {segments.length > 0 ? (
                   <Text
-                    numberOfLines={3}
-                    className="text-xs leading-5 text-muted-foreground"
+                    numberOfLines={2}
+                    className="text-xs leading-4 text-muted-foreground"
                   >
                     {segments.map((seg, idx) => (
                       <Text
                         key={idx}
                         className={cn(
-                          "text-xs leading-5",
+                          "text-xs leading-4",
                           seg.kind === "bold" && "font-semibold text-foreground",
                           seg.kind === "mention" &&
                             "font-semibold text-primary",
@@ -288,40 +340,33 @@ export function NotificationList() {
                   </Text>
                 ) : null}
 
-                <View className="mt-1 flex-row items-center justify-between gap-2">
-                  <View className="flex-row flex-wrap items-center gap-1.5">
+                {source || destination ? (
+                  <View className="mt-1 flex-row items-center justify-between gap-2">
                     {source ? (
                       <Badge
                         variant="secondary"
-                        className="border-0 bg-secondary px-2 py-0.5"
+                        className="max-w-[85%] border-0 bg-secondary/80 px-2 py-0.5"
                       >
                         <Text
                           numberOfLines={1}
-                          className="text-caption font-medium text-muted-foreground"
+                          className="text-micro font-medium text-muted-foreground"
                         >
                           {source}
                         </Text>
                       </Badge>
-                    ) : null}
-                    {item.is_unread ? (
-                      <Badge
-                        variant="secondary"
-                        className="border-0 bg-pastel-info px-2 py-0.5"
-                      >
-                        <Text className="text-micro font-bold text-primary">
-                          New
-                        </Text>
-                      </Badge>
+                    ) : (
+                      <View />
+                    )}
+                    {destination ? (
+                      <Icon
+                        as={ChevronRight}
+                        size={14}
+                        className="text-muted-foreground"
+                      />
                     ) : null}
                   </View>
-                  {destination ? (
-                    <Icon
-                      as={ChevronRight}
-                      size={15}
-                      className="text-muted-foreground"
-                    />
-                  ) : null}
-                </View>
+                ) : null}
+              </View>
               </View>
             </Pressable>
           </Card>
