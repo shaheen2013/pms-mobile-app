@@ -371,8 +371,9 @@ function BoardWorkspace({
                     <Button
                       key={`${entry.value}-${active ? "on" : "off"}`}
                       variant={active ? "navy" : "ghost"}
+                      size="sm"
                       className={cn(
-                        "h-full gap-1 rounded-lg px-2.5 shadow-none",
+                        "h-full gap-1.5 rounded-lg px-3 py-0 shadow-none",
                         !active && "bg-transparent",
                       )}
                       accessibilityState={{ selected: active }}
