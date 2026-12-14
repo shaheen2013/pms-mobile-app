@@ -103,7 +103,7 @@ export default function InboxScreen() {
                         "text-micro font-bold",
                         tab === "notifications"
                           ? "text-white"
-                          : "text-brand-primary",
+                          : "text-primary",
                       )}
                     >
                       {unreadCount > 99 ? "99+" : unreadCount}
@@ -192,7 +192,7 @@ function InboxSlackPanel() {
         {list.length > 0 ? (
           <View className="gap-2">
             <View className="flex-row items-center gap-1.5">
-              <Icon as={Sparkles} size={13} className="text-brand-primary" />
+              <Icon as={Sparkles} size={13} className="text-primary" />
               <Text className="text-xs font-semibold text-muted-foreground">
                 {list.length} {list.length === 1 ? "project" : "projects"}{" "}
                 available
@@ -205,7 +205,7 @@ function InboxSlackPanel() {
                   variant="secondary"
                   className="border-0 bg-pastel-info px-2.5 py-1"
                 >
-                  <Text className="text-xs font-semibold text-brand-primary">
+                  <Text className="text-xs font-semibold text-primary">
                     {proj.name}
                   </Text>
                 </Badge>

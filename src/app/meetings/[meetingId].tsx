@@ -103,7 +103,7 @@ export default function MeetingDetailScreen() {
               return (
                 <Card key={kp.id} className="gap-2 rounded-2xl p-3.5 shadow-none">
                   <View className="flex-row items-center justify-between gap-2">
-                    <Text className="flex-1 text-xs font-bold uppercase tracking-wider text-brand-primary">
+                    <Text className="flex-1 text-xs font-bold uppercase tracking-wider text-primary">
                       {kp.topic}
                     </Text>
                     <Badge

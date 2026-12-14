@@ -112,15 +112,15 @@ function priorityBadgeStyle(priority?: string) {
   }
   if (key === "low") {
     return {
-      pill: "border-border bg-secondary",
-      dot: "bg-muted-foreground",
-      text: "text-muted-foreground",
+      pill: "border-success/30 bg-pastel-success/75",
+      dot: "bg-success",
+      text: "text-success",
     };
   }
   return {
-    pill: "border-pastel-info-border bg-pastel-info",
-    dot: "bg-brand-primary",
-    text: "text-brand-primary",
+    pill: "border-pastel-info-border bg-pastel-info/75",
+    dot: "bg-primary",
+    text: "text-primary",
   };
 }
 
@@ -428,9 +428,9 @@ export default function TaskDetailScreen() {
                         <Icon
                           as={Clock3}
                           size={12}
-                          className="text-brand-primary"
+                          className="text-primary"
                         />
-                        <Text className="text-xs font-semibold text-brand-primary">
+                        <Text className="text-xs font-semibold text-primary">
                           {timeEntries.reduce(
                             (sum, e) => sum + (Number(e.working_time) || 0),
                             0,
@@ -510,7 +510,7 @@ export default function TaskDetailScreen() {
                         <Icon
                           as={FileText}
                           size={14}
-                          className="text-brand-primary"
+                          className="text-primary"
                         />
                       </View>
                       <Text className="text-sm font-bold text-foreground">
@@ -569,7 +569,7 @@ export default function TaskDetailScreen() {
                               <Avatar alt={person.name} className="size-6">
                                 {uri ? <AvatarImage source={{ uri }} /> : null}
                                 <AvatarFallback className="bg-pastel-info">
-                                  <Text className="text-micro font-bold text-brand-primary">
+                                  <Text className="text-micro font-bold text-primary">
                                     {person.name.slice(0, 2).toUpperCase()}
                                   </Text>
                                 </AvatarFallback>
@@ -598,7 +598,7 @@ export default function TaskDetailScreen() {
                           <Icon
                             as={GitBranch}
                             size={14}
-                            className="text-brand-primary"
+                            className="text-primary"
                           />
                         </View>
                         <Text className="text-sm font-bold text-foreground">
@@ -782,7 +782,7 @@ export default function TaskDetailScreen() {
                           <Icon
                             as={Paperclip}
                             size={14}
-                            className="text-brand-primary"
+                            className="text-primary"
                           />
                         </View>
                         <Text className="text-sm font-bold text-foreground">
@@ -823,7 +823,7 @@ export default function TaskDetailScreen() {
                                 <Icon
                                   as={ExternalLink}
                                   size={14}
-                                  className="text-brand-primary"
+                                  className="text-primary"
                                 />
                                 <Text
                                   className="flex-1 text-xs font-medium text-foreground"
@@ -1002,7 +1002,7 @@ export default function TaskDetailScreen() {
                         <Icon
                           as={Clock3}
                           size={15}
-                          className="text-brand-primary"
+                          className="text-primary"
                         />
                       </View>
                       <Text className="text-sm font-bold text-foreground">
@@ -1013,7 +1013,7 @@ export default function TaskDetailScreen() {
                       variant="secondary"
                       className="border-0 bg-pastel-info px-2.5 py-1"
                     >
-                      <Text className="text-xs font-bold text-brand-primary">
+                      <Text className="text-xs font-bold text-primary">
                         {timeEntries.reduce(
                           (sum, e) => sum + (Number(e.working_time) || 0),
                           0,
@@ -1089,7 +1089,7 @@ export default function TaskDetailScreen() {
                             <Icon
                               as={Clock3}
                               size={14}
-                              className="text-brand-primary"
+                              className="text-primary"
                             />
                             <Text
                               numberOfLines={1}
@@ -1102,7 +1102,7 @@ export default function TaskDetailScreen() {
                             variant="secondary"
                             className="border-0 bg-pastel-info"
                           >
-                            <Text className="text-xs font-semibold text-brand-primary">
+                            <Text className="text-xs font-semibold text-primary">
                               {entry.working_time}m
                             </Text>
                           </Badge>

@@ -1,8 +1,8 @@
 import { View } from "react-native";
 import { CalendarDays, Clock3, GitBranch } from "lucide-react-native";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { PriorityPill } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 
@@ -38,22 +38,7 @@ export function BoardAvatars({ people }: { people: BoardPerson[] }) {
 }
 
 export function BoardPriorityBadge({ priority }: { priority?: BoardPriority }) {
-  if (!priority) return null;
-  const tone =
-    priority === "urgent"
-      ? "bg-destructive/10 text-destructive"
-      : priority === "high"
-        ? "bg-warning/15 text-warning"
-        : "bg-primary/8 text-primary";
-  return (
-    <Badge variant="secondary" className={`border-0 px-2 py-0.5 ${tone}`}>
-      <Text className={`text-micro font-semibold ${tone}`}>
-        {priority === "normal"
-          ? "Low"
-          : priority[0].toUpperCase() + priority.slice(1)}
-      </Text>
-    </Badge>
-  );
+  return <PriorityPill priority={priority} mapNormalToLow />;
 }
 
 export function BoardTaskMeta({

@@ -851,7 +851,7 @@ function BoardWorkspace({
                       size={11}
                       className={
                         board?.visibility === "sbu"
-                          ? "text-brand-primary"
+                          ? "text-primary"
                           : "text-planning"
                       }
                     />
@@ -859,7 +859,7 @@ function BoardWorkspace({
                       className={cn(
                         "text-xs font-semibold",
                         board?.visibility === "sbu"
-                          ? "text-brand-primary"
+                          ? "text-primary"
                           : "text-planning",
                       )}
                     >
@@ -1097,7 +1097,7 @@ function roleBadgeMeta(role: BoardRole) {
         label: "Admin",
         icon: ShieldCheck,
         badge: "border-pastel-info-border bg-pastel-info",
-        text: "text-brand-primary",
+        text: "text-primary",
       };
     case "editor":
       return {
@@ -1144,7 +1144,7 @@ function MemberAccessRow({
           </Text>
           {isCurrentUser ? (
             <View className="rounded-md bg-pastel-info px-1.5 py-0.5">
-              <Text className="text-xs font-bold text-brand-primary">
+              <Text className="text-xs font-bold text-primary">
                 You
               </Text>
             </View>

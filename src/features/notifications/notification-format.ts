@@ -43,7 +43,7 @@ const TONE_STYLES: Record<
   NotificationTone,
   { badgeBg: string; iconColor: string }
 > = {
-  info: { badgeBg: "bg-pastel-info", iconColor: "text-brand-primary" },
+  info: { badgeBg: "bg-pastel-info", iconColor: "text-primary" },
   success: { badgeBg: "bg-pastel-success", iconColor: "text-success" },
   warning: { badgeBg: "bg-pastel-warning", iconColor: "text-warning" },
   destructive: { badgeBg: "bg-destructive/15", iconColor: "text-destructive" },

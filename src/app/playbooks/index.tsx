@@ -89,7 +89,7 @@ export default function PlaybooksScreen() {
                       variant="secondary"
                       className="border-0 bg-pastel-info"
                     >
-                      <Text className="text-xs font-semibold text-brand-primary">
+                      <Text className="text-xs font-semibold text-primary">
                         {item.section}
                       </Text>
                     </Badge>

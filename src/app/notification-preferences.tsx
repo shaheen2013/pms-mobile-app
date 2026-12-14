@@ -173,7 +173,7 @@ export default function NotificationPreferencesScreen() {
                       className={cn(
                         "text-caption font-semibold",
                         enabledCount > 0
-                          ? "text-brand-primary"
+                          ? "text-primary"
                           : "text-muted-foreground",
                       )}
                     >

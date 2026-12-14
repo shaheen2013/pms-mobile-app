@@ -260,7 +260,7 @@ export function ChannelList() {
                     as={isPrivate ? Lock : Hash}
                     size={18}
                     className={
-                      isPrivate ? "text-planning" : "text-brand-primary"
+                      isPrivate ? "text-planning" : "text-primary"
                     }
                   />
                 </View>
@@ -314,7 +314,7 @@ export function ChannelList() {
 
                 <View className="flex-row items-center gap-2">
                   {hasUnread ? (
-                    <View className="min-w-6 items-center justify-center rounded-full bg-brand-primary px-2 py-0.5">
+                    <View className="min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5">
                       <Text className="text-xs font-bold text-white">
                         {item.unread_count > 99 ? "99+" : item.unread_count}
                       </Text>
@@ -403,7 +403,7 @@ export function ChannelList() {
                   size={15}
                   className={
                     visibility === "public"
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : "text-muted-foreground"
                   }
                 />
@@ -411,7 +411,7 @@ export function ChannelList() {
                   className={cn(
                     "text-xs font-semibold",
                     visibility === "public"
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : "text-foreground",
                   )}
                 >

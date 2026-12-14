@@ -225,9 +225,9 @@ export default function HoursScreen() {
                     <Icon
                       as={Clock}
                       size={11}
-                      className="text-brand-primary"
+                      className="text-primary"
                     />
-                    <Text className="text-xs font-bold text-brand-primary">
+                    <Text className="text-xs font-bold text-primary">
                       {formatHours(entry.minutes)}
                     </Text>
                   </Badge>

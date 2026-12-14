@@ -16,6 +16,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { PriorityPicker, PriorityPill } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { useUpdateBoardTask } from "@/lib/api/hooks/use-boards-blockers";
@@ -156,16 +157,6 @@ export function BoardTaskProperties({
         (entry.user.id !== undefined && entry.user.id === me.data.id))
     );
   }
-  const priorityOptions: {
-    value: TaskPriority;
-    label: string;
-    dot: string;
-  }[] = [
-    { value: "urgent", label: "Urgent", dot: "bg-destructive" },
-    { value: "high", label: "High", dot: "bg-warning" },
-    { value: "low", label: "Low", dot: "bg-primary" },
-  ];
-
   const durationPresets = [
     { value: "15", label: "15m" },
     { value: "30", label: "30m" },
@@ -208,49 +199,11 @@ export function BoardTaskProperties({
               <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                 Priority
               </Text>
-              <View className="flex-row gap-2">
-                {priorityOptions.map((item) => {
-                  const active = priority === item.value;
-                  const activeTone =
-                    item.value === "urgent"
-                      ? "border-destructive/45 bg-destructive/12"
-                      : item.value === "high"
-                        ? "border-warning/50 bg-pastel-warning"
-                        : "border-primary/45 bg-pastel-info";
-                  const activeText =
-                    item.value === "urgent"
-                      ? "text-destructive"
-                      : item.value === "high"
-                        ? "text-warning"
-                        : "text-primary";
-                  return (
-                    <Button
-                      key={`${item.value}-${active ? "on" : "off"}`}
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 shadow-none",
-                        active ? activeTone : "border-border/80 bg-card",
-                      )}
-                      accessibilityLabel={`Priority ${item.label}`}
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setPriority(item.value)}
-                    >
-                      <View className={cn("size-2 rounded-full", item.dot)} />
-                      <Text
-                        className={cn(
-                          "text-xs",
-                          active
-                            ? cn("font-semibold", activeText)
-                            : "font-medium text-foreground",
-                        )}
-                      >
-                        {item.label}
-                      </Text>
-                    </Button>
-                  );
-                })}
-              </View>
+              <PriorityPicker
+                value={priority === "normal" ? "low" : priority}
+                onChange={(next) => setPriority(next)}
+                options={["urgent", "high", "low"] as const}
+              />
             </View>
 
             <View className="flex-row gap-2">
@@ -371,16 +324,8 @@ export function BoardTaskProperties({
             </Button>
           </>
         ) : (
-          <View className="flex-row flex-wrap gap-2">
-            <Badge variant="secondary" className="rounded-full px-3 py-1">
-              <Text className="text-xs">
-                Priority:{" "}
-                {task.priority === "normal"
-                  ? "Low"
-                  : (task.priority ?? "low")[0].toUpperCase() +
-                    (task.priority ?? "low").slice(1)}
-              </Text>
-            </Badge>
+          <View className="flex-row flex-wrap items-center gap-2">
+            <PriorityPill priority={task.priority ?? "low"} mapNormalToLow />
             {task.start_date ? (
               <Badge variant="secondary" className="rounded-full px-3 py-1">
                 <Text className="text-xs">Start: {task.start_date}</Text>

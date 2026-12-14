@@ -327,7 +327,7 @@ export function ChatTimeline({
                     <AvatarImage source={{ uri: senderAvatar }} />
                   ) : null}
                   <AvatarFallback className="bg-pastel-info">
-                    <Text className="text-xs font-bold text-brand-primary">
+                    <Text className="text-xs font-bold text-primary">
                       {initialsOf(senderName)}
                     </Text>
                   </AvatarFallback>
@@ -381,7 +381,7 @@ export function ChatTimeline({
                             <Icon
                               as={Paperclip}
                               size={13}
-                              className="text-brand-primary"
+                              className="text-primary"
                             />
                             <Text
                               numberOfLines={1}
@@ -416,7 +416,7 @@ export function ChatTimeline({
                           size={12}
                           className={
                             item.liked_by_me
-                              ? "text-brand-primary"
+                              ? "text-primary"
                               : "text-muted-foreground"
                           }
                         />
@@ -424,7 +424,7 @@ export function ChatTimeline({
                           className={cn(
                             "text-micro font-semibold",
                             item.liked_by_me
-                              ? "text-brand-primary"
+                              ? "text-primary"
                               : "text-muted-foreground",
                           )}
                         >
@@ -472,7 +472,7 @@ export function ChatTimeline({
         <View className="mx-3 mb-2 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-lg shadow-black/10">
           <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3 py-2">
             <View className="flex-row items-center gap-1.5">
-              <Icon as={AtSign} size={13} className="text-brand-primary" />
+              <Icon as={AtSign} size={13} className="text-primary" />
               <Text className="text-xs font-bold text-foreground">
                 Mention a teammate
               </Text>
@@ -514,7 +514,7 @@ export function ChatTimeline({
                     <Avatar alt={member.name} className="size-8">
                       {avatar ? <AvatarImage source={{ uri: avatar }} /> : null}
                       <AvatarFallback className="bg-pastel-info">
-                        <Text className="text-micro font-bold text-brand-primary">
+                        <Text className="text-micro font-bold text-primary">
                           {initialsOf(member.name)}
                         </Text>
                       </AvatarFallback>
@@ -530,7 +530,7 @@ export function ChatTimeline({
                     {member.name}
                   </Text>
                   <View className="rounded-full bg-pastel-info px-2 py-0.5">
-                    <Text className="text-micro font-bold text-brand-primary">
+                    <Text className="text-micro font-bold text-primary">
                       @
                     </Text>
                   </View>
@@ -578,7 +578,7 @@ export function ChatTimeline({
                   <Icon
                     as={Paperclip}
                     size={12}
-                    className="text-brand-primary"
+                    className="text-primary"
                   />
                   <Text
                     className="max-w-36 text-xs font-medium text-foreground"
@@ -735,7 +735,7 @@ function ChatMessageBody({
           className={cn(
             "text-sm leading-5",
             seg.isMention
-              ? "font-bold text-brand-primary"
+              ? "font-bold text-primary"
               : "text-foreground",
           )}
         >

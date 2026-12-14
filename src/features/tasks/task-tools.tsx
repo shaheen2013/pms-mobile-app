@@ -51,7 +51,7 @@ export function TaskTools({
               .catch(setError);
           }}
         >
-          <Icon as={Paperclip} size={15} className="text-brand-primary" />
+          <Icon as={Paperclip} size={15} className="text-primary" />
           <Text className="text-xs font-semibold text-foreground">
             {action.isPending ? "Uploading..." : "Upload files"}
           </Text>

@@ -339,7 +339,7 @@ export function BoardForm({
                   size={15}
                   className={
                     visibility === "sbu"
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : "text-muted-foreground"
                   }
                 />
@@ -348,7 +348,7 @@ export function BoardForm({
                   className={cn(
                     "text-xs font-semibold",
                     visibility === "sbu"
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : "text-foreground",
                   )}
                 >
@@ -389,8 +389,8 @@ export function BoardForm({
                   setExpandedColumnIndex(nextIndex);
                 }}
               >
-                <Icon as={Plus} size={13} className="text-brand-primary" />
-                <Text className="text-xs font-semibold text-brand-primary">
+                <Icon as={Plus} size={13} className="text-primary" />
+                <Text className="text-xs font-semibold text-primary">
                   Add column
                 </Text>
               </Button>
@@ -592,14 +592,14 @@ export function BoardForm({
           <View className="gap-3 rounded-2xl border border-border/70 bg-card p-3.5">
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5">
-                <Icon as={Users} size={14} className="text-brand-primary" />
+                <Icon as={Users} size={14} className="text-primary" />
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Members & access
                 </Text>
               </View>
               {members.length > 0 ? (
                 <View className="rounded-full bg-pastel-info px-2 py-0.5">
-                  <Text className="text-xs font-semibold text-brand-primary">
+                  <Text className="text-xs font-semibold text-primary">
                     {members.length} invited
                   </Text>
                 </View>
@@ -612,7 +612,7 @@ export function BoardForm({
                 className={cn(
                   "flex-row items-center rounded-xl border bg-background px-3",
                   peopleFocused
-                    ? "border-brand-primary"
+                    ? "border-primary"
                     : "border-border/80",
                 )}
               >
@@ -621,7 +621,7 @@ export function BoardForm({
                   size={15}
                   className={
                     peopleFocused
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : "text-muted-foreground"
                   }
                 />
@@ -663,7 +663,7 @@ export function BoardForm({
                         setPeopleSearch("");
                       }}
                     >
-                      <Text className="text-xs font-semibold text-brand-primary">
+                      <Text className="text-xs font-semibold text-primary">
                         Done
                       </Text>
                     </Pressable>
@@ -717,9 +717,9 @@ export function BoardForm({
                             <Icon
                               as={UserPlus}
                               size={12}
-                              className="text-brand-primary"
+                              className="text-primary"
                             />
-                            <Text className="text-xs font-semibold text-brand-primary">
+                            <Text className="text-xs font-semibold text-primary">
                               Add
                             </Text>
                           </View>
@@ -791,7 +791,7 @@ export function BoardForm({
                         : "border-border/80 bg-secondary/60";
                   const roleTextTone =
                     member.role === "admin"
-                      ? "text-brand-primary"
+                      ? "text-primary"
                       : member.role === "editor"
                         ? "text-success"
                         : "text-muted-foreground";

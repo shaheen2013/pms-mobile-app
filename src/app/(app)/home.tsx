@@ -383,7 +383,7 @@ export default function DashboardScreen() {
             className="h-11 flex-1 justify-start gap-2.5 rounded-xl px-3.5 shadow-none sm:h-11"
             onPress={() => router.push("/hours")}
           >
-            <Icon as={Clock} size={17} className="text-brand-primary" />
+            <Icon as={Clock} size={17} className="text-primary" />
             <Text className="text-xs font-semibold">Hours & Billing</Text>
           </Button>
           <Button

@@ -105,7 +105,7 @@ export function NotificationList() {
                   <Text>Unread</Text>
                   {unreadBadgeCount > 0 ? (
                     <View className="rounded-full bg-pastel-info px-1.5 py-0.5">
-                      <Text className="text-micro font-bold text-brand-primary">
+                      <Text className="text-micro font-bold text-primary">
                         {unreadBadgeCount > 99 ? "99+" : unreadBadgeCount}
                       </Text>
                     </View>
@@ -146,13 +146,13 @@ export function NotificationList() {
                 as={CheckCheck}
                 size={14}
                 className={
-                  hasUnread ? "text-brand-primary" : "text-muted-foreground"
+                  hasUnread ? "text-primary" : "text-muted-foreground"
                 }
               />
               <Text
                 className={cn(
                   "text-xs font-semibold",
-                  hasUnread ? "text-brand-primary" : "text-muted-foreground",
+                  hasUnread ? "text-primary" : "text-muted-foreground",
                 )}
               >
                 Mark all read
@@ -262,7 +262,7 @@ export function NotificationList() {
                       </Text>
                     ) : null}
                     {item.is_unread ? (
-                      <View className="size-2 rounded-full bg-brand-primary" />
+                      <View className="size-2 rounded-full bg-primary" />
                     ) : null}
                   </View>
                 </View>
@@ -279,7 +279,7 @@ export function NotificationList() {
                           "text-xs leading-5",
                           seg.kind === "bold" && "font-semibold text-foreground",
                           seg.kind === "mention" &&
-                            "font-semibold text-brand-primary",
+                            "font-semibold text-primary",
                         )}
                       >
                         {seg.text}
@@ -308,7 +308,7 @@ export function NotificationList() {
                         variant="secondary"
                         className="border-0 bg-pastel-info px-2 py-0.5"
                       >
-                        <Text className="text-micro font-bold text-brand-primary">
+                        <Text className="text-micro font-bold text-primary">
                           New
                         </Text>
                       </Badge>

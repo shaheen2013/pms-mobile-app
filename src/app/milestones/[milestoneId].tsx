@@ -39,6 +39,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import {
+  PriorityPicker,
+  PriorityPill,
+  StatusPill,
+} from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import {
   SprintFormSheet,
@@ -671,26 +676,8 @@ export default function MilestoneSprintsScreen() {
                               {task.title}
                             </Text>
                             <View className="flex-row flex-wrap items-center gap-1.5">
-                              <View className="rounded-full bg-secondary px-2 py-0.5">
-                                <Text className="text-micro font-medium text-muted-foreground">
-                                  {task.status_name}
-                                </Text>
-                              </View>
-                              <View
-                                className={cn(
-                                  "rounded-full px-2 py-0.5",
-                                  p.pillBg,
-                                )}
-                              >
-                                <Text
-                                  className={cn(
-                                    "text-micro font-bold",
-                                    p.pillText,
-                                  )}
-                                >
-                                  {p.label}
-                                </Text>
-                              </View>
+                              <StatusPill label={task.status_name} />
+                              <PriorityPill priority={task.priority} />
                               {task.due_date ? (
                                 <View className="flex-row items-center gap-1">
                                   <Icon
@@ -774,39 +761,11 @@ export default function MilestoneSprintsScreen() {
               <Text className="text-xs font-semibold text-muted-foreground">
                 Priority
               </Text>
-              <View className="flex-row gap-1.5">
-                {(["urgent", "high", "normal", "low"] as const).map((level) => {
-                  const active = newPriority === level;
-                  const meta = PRIORITY_STYLE[level];
-                  return (
-                    <Pressable
-                      key={level}
-                      accessibilityRole="button"
-                      onPress={() => setNewPriority(level)}
-                      className={cn(
-                        "flex-1 flex-row items-center justify-center gap-1 rounded-xl border py-2",
-                        active ? meta.activeClass : meta.idleClass,
-                      )}
-                    >
-                      <View
-                        className={cn(
-                          "size-2 rounded-full",
-                          active ? "bg-white" : meta.dot,
-                        )}
-                      />
-                      <Text
-                        numberOfLines={1}
-                        className={cn(
-                          "text-xs font-semibold",
-                          active ? "text-white" : meta.idleText,
-                        )}
-                      >
-                        {meta.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <PriorityPicker
+                value={newPriority}
+                onChange={setNewPriority}
+                options={["urgent", "high", "normal", "low"]}
+              />
             </View>
 
             {statuses.length > 0 ? (
