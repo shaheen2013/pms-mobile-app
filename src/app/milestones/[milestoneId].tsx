@@ -155,9 +155,24 @@ export default function MilestoneSprintsScreen() {
     name: string;
   } | null>(null);
 
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
-  const statuses = statusesQuery.data ?? [];
+  const statuses = useMemo(
+    () => statusesQuery.data ?? [],
+    [statusesQuery.data],
+  );
+  const tasks = useMemo(() => {
+    const direct = tasksQuery.data ?? [];
+    if (direct.length > 0) return direct;
+    const fromStatuses = statuses.flatMap((st) =>
+      (st.tasks ?? []).map((t) => ({
+        ...t,
+        status_name: t.status_name || st.name,
+      })),
+    );
+    return fromStatuses;
+  }, [tasksQuery.data, statuses]);
   const defaultStatus = statuses[0]?.id;
+  const tasksLoading =
+    tasks.length === 0 && (tasksQuery.isLoading || statusesQuery.isLoading);
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -581,7 +596,7 @@ export default function MilestoneSprintsScreen() {
                   </ScrollView>
                 ) : null}
 
-                <ApiFeedback loading={tasksQuery.isLoading} skeletonVariant="compact" />
+                <ApiFeedback loading={tasksLoading} skeletonVariant="compact" />
 
                 {/* Task List */}
                 <View className="gap-2.5">
@@ -662,7 +677,7 @@ export default function MilestoneSprintsScreen() {
                     );
                   })}
 
-                  {!tasksQuery.isLoading && filteredTasks.length === 0 ? (
+                  {!tasksLoading && filteredTasks.length === 0 ? (
                     <EmptyState
                       icon={Zap}
                       title={

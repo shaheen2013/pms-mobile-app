@@ -235,7 +235,15 @@ export async function fetchSprintTasks(
     path: scope,
     signal,
   });
-  return Array.isArray(res) ? (res as SprintTask[]) : [];
+  if (Array.isArray(res)) return res as SprintTask[];
+  if (
+    res &&
+    typeof res === "object" &&
+    Array.isArray((res as { results?: unknown }).results)
+  ) {
+    return (res as { results: SprintTask[] }).results;
+  }
+  return [];
 }
 
 export async function fetchSprintTask(
