@@ -52,7 +52,7 @@ function TabsTrigger({
           }),
           props.disabled && "opacity-50",
           active
-            ? "border-brand-navy/20 bg-brand-navy shadow-xs shadow-black/10"
+            ? "border-brand-navy/20 bg-brand-navy shadow-xs shadow-black/10 active:bg-brand-navy/90"
             : "bg-transparent active:bg-muted/70",
           className,
         )}
