@@ -97,6 +97,7 @@ function Text({
   asChild = false,
   variant = "default",
   style,
+  maxFontSizeMultiplier = 1.25,
   ...props
 }: React.ComponentProps<typeof RNText> &
   TextVariantProps & {
@@ -106,10 +107,19 @@ function Text({
   const Component = asChild ? Slot : RNText;
   const mergedClassName = cn(textVariants({ variant }), textClass, className);
   const fontFamily = resolveInterFont(mergedClassName);
+  const androidMetrics =
+    Platform.OS === "android"
+      ? ({ includeFontPadding: false } as const)
+      : undefined;
   return (
     <Component
       className={mergedClassName}
-      style={[fontFamily ? { fontFamily } : undefined, style]}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      style={[
+        fontFamily ? { fontFamily } : undefined,
+        androidMetrics,
+        style,
+      ]}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}

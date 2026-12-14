@@ -357,9 +357,19 @@ function BoardWorkspace({
           className="flex-1 overflow-hidden rounded-t-3xl bg-background"
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         >
-          <View className="gap-2 border-b border-border/60 px-4 py-2.5">
-            <View className="flex-row items-center gap-1.5">
-              <View className="h-9 flex-row items-center gap-0.5 rounded-xl border border-border/70 bg-secondary p-0.5">
+          <View
+            className={cn(
+              "gap-2 border-b border-border/60 py-2.5",
+              width > 0 && width < 380 ? "px-3" : "px-4",
+            )}
+          >
+            <View
+              className={cn(
+                "flex-row items-center",
+                width > 0 && width < 380 ? "gap-1" : "gap-1.5",
+              )}
+            >
+              <View className="h-9 shrink-0 flex-row items-center gap-0.5 rounded-xl border border-border/70 bg-secondary p-0.5">
                 {(
                   [
                     { value: "board", icon: Kanban, label: "Board" },
@@ -373,7 +383,10 @@ function BoardWorkspace({
                       variant={active ? "navy" : "ghost"}
                       size="sm"
                       className={cn(
-                        "h-full gap-1.5 rounded-lg px-3 py-0 shadow-none",
+                        "h-full rounded-lg py-0 shadow-none",
+                        width > 0 && width < 380
+                          ? "gap-1 px-2"
+                          : "gap-1.5 px-3",
                         !active && "bg-transparent",
                       )}
                       accessibilityState={{ selected: active }}
@@ -387,6 +400,7 @@ function BoardWorkspace({
                         }
                       />
                       <Text
+                        numberOfLines={1}
                         className={cn(
                           "text-xs",
                           active
@@ -432,7 +446,10 @@ function BoardWorkspace({
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "h-9 flex-row items-center gap-1.5 rounded-xl border px-2 shadow-none",
+                  "h-9 flex-row items-center rounded-xl border py-0 shadow-none",
+                  width > 0 && width < 380
+                    ? "gap-1 px-1.5"
+                    : "gap-1.5 px-2",
                   meOnly
                     ? "border-brand-navy bg-brand-navy"
                     : "border-input bg-card",
@@ -465,6 +482,7 @@ function BoardWorkspace({
                   </AvatarFallback>
                 </Avatar>
                 <Text
+                  numberOfLines={1}
                   className={cn(
                     "text-xs",
                     meOnly

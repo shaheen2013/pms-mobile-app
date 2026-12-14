@@ -46,7 +46,7 @@ function TabsTrigger({
     >
       <TabsPrimitive.Trigger
         className={cn(
-          "flex h-full flex-row items-center justify-center gap-1.5 rounded-xl border border-transparent px-3 py-1.5 shadow-none",
+          "flex h-full flex-row items-center justify-center gap-1.5 rounded-xl border border-transparent px-3 py-0 shadow-none",
           Platform.select({
             web: "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring inline-flex cursor-default whitespace-nowrap transition-[color,background-color,box-shadow] focus-visible:outline-1 focus-visible:ring-[3px] disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           }),
