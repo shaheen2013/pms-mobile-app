@@ -17,6 +17,7 @@ import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FeatureScreen } from "@/components/layout/feature-screen";
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import {
@@ -60,7 +61,10 @@ import {
   useSprintTasks,
   useUpdateSprint,
 } from "@/lib/api/hooks/use-pms";
-import { useToggleFavorite } from "@/lib/api/hooks/use-search-favorites";
+import {
+  useFavorites,
+  useToggleFavorite,
+} from "@/lib/api/hooks/use-search-favorites";
 import { cn } from "@/lib/utils";
 
 type TaskPriority = "urgent" | "high" | "normal" | "low";
@@ -164,15 +168,27 @@ export default function MilestoneSprintsScreen() {
   const updateSprint = useUpdateSprint(unitId, projectId, milestoneId);
   const deleteSprint = useDeleteSprint(unitId, projectId, milestoneId);
   const toggleFav = useToggleFavorite();
+  const favoritesQuery = useFavorites(
+    "",
+    Number.isInteger(milestoneId) && milestoneId > 0,
+  );
   const permissions = useTaskPermissions(unitId, projectId);
 
-  const canAddSprint = permissions.can("pms.add_sprint") || permissions.canAdd;
-  const canEditSprint =
-    permissions.can("pms.change_sprint") || permissions.canChange;
-  const canDeleteSprint =
-    permissions.can("pms.delete_sprint") || permissions.canDelete;
+  const canAddSprint = permissions.can("pms.add_sprint");
+  const canEditSprint = permissions.can("pms.change_sprint");
+  const canDeleteSprint = permissions.can("pms.delete_sprint");
 
-  const [starred, setStarred] = useState(false);
+  const [starredOverride, setStarredOverride] = useState<boolean | null>(null);
+  const starred =
+    starredOverride ??
+    (favoritesQuery.data?.pages
+      .flatMap((p) => p.results)
+      .some(
+        (f) =>
+          (f.content_type.split(".").pop() ?? "").toLowerCase() ===
+            "milestone" && (f.milestone_id ?? f.target_id) === milestoneId,
+      ) ??
+      false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [taskSearch, setTaskSearch] = useState("");
 
@@ -242,6 +258,10 @@ export default function MilestoneSprintsScreen() {
       setCreateError("Enter a task title.");
       return;
     }
+    if (newStartDate && newDueDate && newDueDate < newStartDate) {
+      setCreateError("Due date must be on or after the start date.");
+      return;
+    }
     const targetStatus = newStatusId ?? defaultStatus;
     if (!activeSprint || !targetStatus) {
       setCreateError("Sprint statuses are still loading.");
@@ -271,6 +291,26 @@ export default function MilestoneSprintsScreen() {
     } catch (err) {
       setCreateError(getApiErrorMessage(err, "Unable to create task."));
     }
+  }
+
+  const invalidScope =
+    !Number.isInteger(unitId) ||
+    unitId <= 0 ||
+    !Number.isInteger(projectId) ||
+    projectId <= 0 ||
+    !Number.isInteger(milestoneId) ||
+    milestoneId <= 0;
+
+  if (invalidScope) {
+    return (
+      <FeatureScreen title="Milestone">
+        <View className="p-5">
+          <ApiFeedback
+            error={new Error("This milestone link is incomplete or invalid.")}
+          />
+        </View>
+      </FeatureScreen>
+    );
   }
 
   return (
@@ -315,7 +355,7 @@ export default function MilestoneSprintsScreen() {
                     name: params.title ?? "Milestone",
                   },
                   {
-                    onSuccess: (res) => setStarred(res.is_favorite),
+                    onSuccess: (res) => setStarredOverride(res.is_favorite),
                   },
                 );
               }}

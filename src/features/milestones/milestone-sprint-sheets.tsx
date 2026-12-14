@@ -102,7 +102,7 @@ function minutesStringToHours(raw?: string | number | null): string {
   const num = Number(raw);
   if (!Number.isFinite(num) || num <= 0) return "";
   // Backend stores minutes in estimated_hours for milestones/sprints.
-  const hours = num >= 60 ? Math.round((num / 60) * 10) / 10 : num;
+  const hours = Math.round((num / 60) * 10) / 10;
   return String(hours);
 }
 

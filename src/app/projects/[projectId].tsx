@@ -45,7 +45,10 @@ import {
   useProjectMilestones,
   useUpdateMilestone,
 } from "@/lib/api/hooks/use-pms";
-import { useToggleFavorite } from "@/lib/api/hooks/use-search-favorites";
+import {
+  useFavorites,
+  useToggleFavorite,
+} from "@/lib/api/hooks/use-search-favorites";
 import {
   useCompetitors,
   useDiscoveryLogs,
@@ -78,7 +81,18 @@ export default function ProjectDetailScreen() {
   const updateMilestone = useUpdateMilestone(unitId ?? 0, validProjectId ?? 0);
   const deleteMilestone = useDeleteMilestone(unitId ?? 0, validProjectId ?? 0);
   const toggleFav = useToggleFavorite();
-  const [starred, setStarred] = useState(false);
+  const favoritesQuery = useFavorites("", Boolean(validProjectId));
+  const [starredOverride, setStarredOverride] = useState<boolean | null>(null);
+  const starred =
+    starredOverride ??
+    (favoritesQuery.data?.pages
+      .flatMap((p) => p.results)
+      .some(
+        (f) =>
+          (f.content_type.split(".").pop() ?? "").toLowerCase() === "project" &&
+          (f.project_id ?? f.target_id) === validProjectId,
+      ) ??
+      false);
   const [focusMode, setFocusMode] = useState<"milestones" | "sprints">(
     "milestones",
   );
@@ -93,12 +107,9 @@ export default function ProjectDetailScreen() {
     useState<{ id: number; name: string } | null>(null);
 
   const perms = useTaskPermissions(unitId ?? 0, validProjectId ?? 0);
-  const canAddMilestone =
-    perms.can("pms.add_milestone") || perms.canAdd;
-  const canEditMilestone =
-    perms.can("pms.change_milestone") || perms.canChange;
-  const canDeleteMilestone =
-    perms.can("pms.delete_milestone") || perms.canDelete;
+  const canAddMilestone = perms.can("pms.add_milestone");
+  const canEditMilestone = perms.can("pms.change_milestone");
+  const canDeleteMilestone = perms.can("pms.delete_milestone");
   const canViewBrief = perms.can("pms.view_projectbrief");
   const canViewDiscovery = perms.can("pms.view_discoverylog");
   const canViewCompetitor = perms.can("pms.view_competitorresearch");
@@ -169,7 +180,7 @@ export default function ProjectDetailScreen() {
                     name: data?.project?.title ?? "Project",
                   },
                   {
-                    onSuccess: (res) => setStarred(res.is_favorite),
+                    onSuccess: (res) => setStarredOverride(res.is_favorite),
                   },
                 );
               }}
@@ -423,7 +434,7 @@ export default function ProjectDetailScreen() {
                                   start_date: m.start_date,
                                   end_date: m.end_date,
                                   estimated_hours: m.estimated_hours,
-                                  status: undefined as string | undefined,
+                                  status: m.status ?? undefined,
                                   is_active: m.is_active,
                                   order: m.order,
                                   tasks_done: m.completed_task_count,
@@ -539,6 +550,7 @@ export default function ProjectDetailScreen() {
                                         start_date: item.start_date,
                                         end_date: item.end_date,
                                         estimated_hours: item.estimated_hours,
+                                        status: item.status,
                                         is_active: item.is_active,
                                         order: item.order,
                                       });
