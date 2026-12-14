@@ -123,6 +123,7 @@ const PRIORITY_STYLE: Record<
 export default function MilestoneSprintsScreen() {
   const params = useLocalSearchParams<{
     milestoneId?: string;
+    sprintId?: string;
     unitId?: string;
     projectId?: string;
     title?: string;
@@ -131,13 +132,14 @@ export default function MilestoneSprintsScreen() {
   const unitId = Number(params.unitId);
   const projectId = Number(params.projectId);
   const milestoneId = Number(params.milestoneId);
+  const initialSprintId = Number(params.sprintId) || undefined;
 
   const sprintsQuery = useMilestoneSprints(unitId, projectId, milestoneId);
   const sprints = sprintsQuery.data ?? [];
   const sprintListRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [selectedSprintId, setSelectedSprintId] = useState<
-    number | undefined
-  >();
+  const [selectedSprintId, setSelectedSprintId] = useState<number | undefined>(
+    initialSprintId,
+  );
 
   const activeSprint =
     sprints.find((s) => s.id === selectedSprintId) ??
