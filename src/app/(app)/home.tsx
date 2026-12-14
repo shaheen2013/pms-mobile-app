@@ -12,7 +12,7 @@ import {
   Users,
   Zap,
 } from "lucide-react-native";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DashboardSkeleton } from "@/components/ui/app-skeletons";
@@ -24,6 +24,11 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { WorkspaceSwitcher } from "@/features/dashboard/components/workspace-switcher";
+import {
+  favoriteDisplayName,
+  favoriteVisualMeta,
+  resolveFavoriteHref,
+} from "@/features/favorites/favorite-helpers";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useBoards, useBoardsOverviewStats } from "@/lib/api/hooks/use-boards-blockers";
 import {
@@ -31,6 +36,8 @@ import {
   useBusinessUnitProjects,
   useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
+import { useFavorites } from "@/lib/api/hooks/use-search-favorites";
+import { cn } from "@/lib/utils";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -48,6 +55,10 @@ export default function DashboardScreen() {
   const projectsQuery = useBusinessUnitProjects(unitId);
   const boardsQuery = useBoards(unitId);
   const boardStatsQuery = useBoardsOverviewStats(unitId);
+  const favoritesQuery = useFavorites("", Boolean(unitId));
+  const pinnedFavorites =
+    favoritesQuery.data?.pages.flatMap((page) => page.results).slice(0, 6) ??
+    [];
 
   const dashboard = dashboardQuery.data;
   const projects = projectsQuery.data ?? [];
@@ -384,6 +395,95 @@ export default function DashboardScreen() {
             <Text className="text-xs font-semibold">Favorites</Text>
           </Button>
         </View>
+
+        {pinnedFavorites.length > 0 ? (
+          <View className="gap-2.5">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-1.5">
+                <Icon as={Star} size={15} className="text-warning" />
+                <Text
+                  role="heading"
+                  aria-level={2}
+                  className="text-base font-bold tracking-tight"
+                >
+                  Pinned Favorites
+                </Text>
+              </View>
+              <Button
+                variant="link"
+                className="h-8 px-0"
+                onPress={() => router.push("/favorites")}
+              >
+                <Text className="text-xs font-semibold text-primary">
+                  See all
+                </Text>
+              </Button>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2.5 pr-1"
+            >
+              {pinnedFavorites.map((fav) => {
+                const href = resolveFavoriteHref(fav);
+                const meta = favoriteVisualMeta(fav.content_type);
+                const title = favoriteDisplayName(fav);
+                return (
+                  <Pressable
+                    key={fav.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open pinned favorite ${title}`}
+                    disabled={!href}
+                    onPress={() => {
+                      if (href) router.push(href);
+                    }}
+                    className="w-44 gap-2 rounded-2xl border border-border/75 bg-card p-3 active:bg-secondary/45"
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <View
+                        className={cn(
+                          "size-8 items-center justify-center rounded-xl",
+                          meta.iconBg,
+                        )}
+                      >
+                        <Icon
+                          as={meta.icon}
+                          size={15}
+                          className={meta.iconColor}
+                        />
+                      </View>
+                      <View
+                        className={cn("rounded-full px-2 py-0.5", meta.pillBg)}
+                      >
+                        <Text
+                          className={cn("text-micro font-bold", meta.pillText)}
+                        >
+                          {meta.label}
+                        </Text>
+                      </View>
+                    </View>
+                    <View className="gap-0.5">
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs font-bold text-foreground"
+                      >
+                        {title}
+                      </Text>
+                      {fav.subtitle ? (
+                        <Text
+                          numberOfLines={1}
+                          className="text-micro text-muted-foreground"
+                        >
+                          {fav.subtitle}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
 
         <View className="gap-2.5">
           <View className="flex-row items-center justify-between">
