@@ -138,10 +138,14 @@ function BoardsWorkspace({
     view === "overview",
   );
   const taskRows = tasks.data?.pages.flatMap((page) => page.results) ?? [];
+  const savedCount = (boards.data ?? []).filter(
+    (board) => board.is_favorite,
+  ).length;
   const boardSearch = search.trim().toLowerCase();
   const boardRows = (boards.data ?? [])
     .filter(
       (board) =>
+        (view !== "saved" || Boolean(board.is_favorite)) &&
         (visibility === "all" || board.visibility === visibility) &&
         (scope === "all" ||
           (scope === "created"
@@ -273,7 +277,7 @@ function BoardsWorkspace({
                   Boards
                 </Text>
                 <Text className="text-xs text-muted-foreground">
-                  {workspaceName} · Plan, collaborate, deliver
+                  {workspaceName} · {boards.data?.length ?? 0} active boards
                 </Text>
               </View>
               {permissions.can("pms.add_board") ? (
@@ -356,9 +360,6 @@ function BoardsWorkspace({
                           className={metric.iconColor}
                         />
                       </View>
-                      {selected ? (
-                        <View className="size-2 rounded-full bg-primary" />
-                      ) : null}
                     </View>
                     <View className="gap-0.5">
                       {metric.value == null && stats.isLoading ? (
@@ -385,7 +386,7 @@ function BoardsWorkspace({
               })}
             </View>
 
-            {/* Primary Switcher */}
+            {/* Primary 3-Tab Pill Switcher */}
             <Tabs
               value={view}
               onValueChange={(value) => {
@@ -395,43 +396,72 @@ function BoardsWorkspace({
             >
               <TabsList className="h-12 w-full rounded-3xl border border-border/70 bg-secondary p-1">
                 <TabsTrigger
+                  value="all"
+                  className="relative flex-[1.2] overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
+                >
+                  {view === "all" ? (
+                    <View
+                      pointerEvents="none"
+                      style={{ borderRadius: 999 }}
+                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                    />
+                  ) : null}
+                  <Text
+                    numberOfLines={1}
+                    className={cn(
+                      "text-xs",
+                      view === "all"
+                        ? "font-semibold text-primary-foreground"
+                        : "font-medium text-foreground",
+                    )}
+                  >
+                    All boards ({boards.data?.length ?? 0})
+                  </Text>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="saved"
+                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
+                >
+                  {view === "saved" ? (
+                    <View
+                      pointerEvents="none"
+                      style={{ borderRadius: 999 }}
+                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                    />
+                  ) : null}
+                  <Text
+                    numberOfLines={1}
+                    className={cn(
+                      "text-xs",
+                      view === "saved"
+                        ? "font-semibold text-primary-foreground"
+                        : "font-medium text-foreground",
+                    )}
+                  >
+                    Saved ({savedCount})
+                  </Text>
+                </TabsTrigger>
+                <TabsTrigger
                   value="overview"
-                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent shadow-none dark:border-transparent dark:bg-transparent"
+                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
                 >
                   {overview ? (
                     <View
                       pointerEvents="none"
+                      style={{ borderRadius: 999 }}
                       className="absolute inset-0 rounded-3xl bg-brand-navy"
                     />
                   ) : null}
                   <Text
-                    className={
+                    numberOfLines={1}
+                    className={cn(
+                      "text-xs",
                       overview
                         ? "font-semibold text-primary-foreground"
-                        : "font-medium text-foreground"
-                    }
+                        : "font-medium text-foreground",
+                    )}
                   >
-                    Overview
-                  </Text>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="all"
-                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent shadow-none dark:border-transparent dark:bg-transparent"
-                >
-                  {!overview ? (
-                    <View
-                      pointerEvents="none"
-                      className="absolute inset-0 rounded-3xl bg-brand-navy"
-                    />
-                  ) : null}
-                  <Text
-                    className={
-                      !overview
-                        ? "font-semibold text-primary-foreground"
-                        : "font-medium text-foreground"
-                    }
-                  >
-                    All boards ({boards.data?.length ?? 0})
+                    Tasks ({stats.data?.open_tasks ?? taskRows.length})
                   </Text>
                 </TabsTrigger>
               </TabsList>

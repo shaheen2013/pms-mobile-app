@@ -1,8 +1,8 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import {
   CircleCheck,
-  Kanban,
   Home,
+  Kanban,
   MessageSquare,
   UserRound,
 } from "lucide-react-native";
@@ -31,7 +31,7 @@ export function AppTabBar({
   return (
     <SafeAreaView
       edges={["bottom"]}
-      className="border-t border-border/60 bg-card/95 shadow-lg shadow-black/5"
+      className="rounded-t-3xl border-t border-border/60 bg-card shadow-lg shadow-black/5"
     >
       <Tabs
         className="gap-0 px-3 pb-1.5 pt-2"
@@ -46,55 +46,57 @@ export function AppTabBar({
         }}
       >
         <TabsList
-          className="h-auto w-full rounded-none border-0 bg-transparent p-0"
+          className="h-auto w-full flex-row items-center justify-around rounded-none border-0 bg-transparent p-0"
           accessibilityLabel="Main navigation"
         >
-          {state.routes.filter((route) => route.name !== "milestones").map((route) => {
-            const focused = state.routes[state.index].key === route.key;
-            const options = descriptors[route.key].options;
-            const name = route.name as keyof typeof TAB_ICONS;
-            return (
-              <TabsTrigger
-                key={route.key}
-                testID={`nav-${route.name}`}
-                value={route.key}
-                aria-controls={`tab-panel-${route.name}`}
-                accessibilityLabel={options.title ?? route.name}
-                className="h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border-0 bg-transparent px-0 py-0 shadow-none dark:border-transparent dark:bg-transparent"
-                onLongPress={() =>
-                  emitter.emit({ type: "tabLongPress", target: route.key })
-                }
-              >
-                <View className="relative h-8 w-14 items-center justify-center overflow-hidden rounded-2xl">
-                  {focused ? (
-                    <View
-                      pointerEvents="none"
-                      className="absolute inset-0 rounded-2xl bg-pastel-info"
-                    />
-                  ) : null}
-                  <Icon
-                    as={TAB_ICONS[name] ?? Home}
-                    size={20}
-                    strokeWidth={focused ? 2.3 : 1.8}
-                    className={
-                      focused ? "text-primary" : "text-muted-foreground"
-                    }
-                  />
-                </View>
-                <Text
-                  numberOfLines={1}
+          {state.routes
+            .filter((route) => route.name !== "milestones")
+            .map((route) => {
+              const focused = state.routes[state.index].key === route.key;
+              const options = descriptors[route.key].options;
+              const name = route.name as keyof typeof TAB_ICONS;
+              return (
+                <TabsTrigger
+                  key={route.key}
+                  testID={`nav-${route.name}`}
+                  value={route.key}
+                  aria-controls={`tab-panel-${route.name}`}
+                  accessibilityLabel={options.title ?? route.name}
                   className={cn(
-                    "text-caption",
-                    focused
-                      ? "font-semibold text-primary"
-                      : "font-medium text-muted-foreground",
+                    "h-11 flex-row items-center justify-center rounded-full border-0 bg-transparent px-0 py-0 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent",
+                    focused ? "px-1" : "w-12",
                   )}
+                  onLongPress={() =>
+                    emitter.emit({ type: "tabLongPress", target: route.key })
+                  }
                 >
-                  {options.title ?? route.name}
-                </Text>
-              </TabsTrigger>
-            );
-          })}
+                  <View
+                    style={{ borderRadius: 999 }}
+                    className={cn(
+                      "h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-3xl",
+                      focused ? "bg-pastel-info px-4" : "w-11 bg-transparent",
+                    )}
+                  >
+                    <Icon
+                      as={TAB_ICONS[name] ?? Home}
+                      size={20}
+                      strokeWidth={focused ? 2.2 : 1.8}
+                      className={
+                        focused ? "text-primary" : "text-muted-foreground"
+                      }
+                    />
+                    {focused ? (
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs font-bold text-primary"
+                      >
+                        {options.title ?? route.name}
+                      </Text>
+                    ) : null}
+                  </View>
+                </TabsTrigger>
+              );
+            })}
         </TabsList>
       </Tabs>
     </SafeAreaView>

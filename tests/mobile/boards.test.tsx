@@ -280,7 +280,7 @@ describe("Mobile Board matches the web workflow", () => {
     );
     expect(await screen.findByText(preview)).toBeTruthy();
     expect(screen.queryByText(description)).toBeNull();
-    await fireEvent.press(screen.getByText("Overview"));
+    await fireEvent.press(screen.getByText(/^Tasks \(/));
     await fireEvent.press(screen.getByText("All boards (1)"));
     await fireEvent.press(
       await screen.findByLabelText("Open Product delivery"),
