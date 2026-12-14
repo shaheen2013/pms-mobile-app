@@ -20,17 +20,73 @@ import type { MilestoneInput, SprintInput } from "@/lib/api/milestones";
 import { cn } from "@/lib/utils";
 
 const STATUS_OPTIONS = [
-  { value: "planned", label: "Planned" },
-  { value: "in_progress", label: "In Progress" },
-  { value: "done", label: "Done" },
-  { value: "paused", label: "Paused" },
+  {
+    value: "planned",
+    label: "Planned",
+    dot: "bg-primary",
+    idleClass: "border-pastel-info-border bg-pastel-info/70",
+    idleText: "text-primary",
+    activeClass: "border-primary bg-primary",
+  },
+  {
+    value: "in_progress",
+    label: "In Progress",
+    dot: "bg-warning",
+    idleClass: "border-warning/35 bg-pastel-warning/75",
+    idleText: "text-warning",
+    activeClass: "border-warning bg-warning",
+  },
+  {
+    value: "done",
+    label: "Done",
+    dot: "bg-success",
+    idleClass: "border-success/30 bg-pastel-success/75",
+    idleText: "text-success",
+    activeClass: "border-success bg-success",
+  },
+  {
+    value: "paused",
+    label: "Paused",
+    dot: "bg-muted-foreground",
+    idleClass: "border-border/80 bg-secondary/60",
+    idleText: "text-muted-foreground",
+    activeClass: "border-foreground bg-foreground",
+  },
 ] as const;
 
 const PRIORITY_OPTIONS = [
-  { value: "urgent", label: "Urgent", activeClass: "border-destructive bg-destructive" },
-  { value: "high", label: "High", activeClass: "border-warning bg-warning" },
-  { value: "normal", label: "Normal", activeClass: "border-brand-navy bg-brand-navy" },
-  { value: "low", label: "Low", activeClass: "border-muted-foreground bg-muted-foreground" },
+  {
+    value: "urgent",
+    label: "Urgent",
+    dot: "bg-destructive",
+    idleClass: "border-destructive/30 bg-destructive/8",
+    idleText: "text-destructive",
+    activeClass: "border-destructive bg-destructive",
+  },
+  {
+    value: "high",
+    label: "High",
+    dot: "bg-warning",
+    idleClass: "border-warning/35 bg-pastel-warning/75",
+    idleText: "text-warning",
+    activeClass: "border-warning bg-warning",
+  },
+  {
+    value: "normal",
+    label: "Normal",
+    dot: "bg-primary",
+    idleClass: "border-pastel-info-border bg-pastel-info/75",
+    idleText: "text-primary",
+    activeClass: "border-primary bg-primary",
+  },
+  {
+    value: "low",
+    label: "Low",
+    dot: "bg-success",
+    idleClass: "border-success/30 bg-pastel-success/75",
+    idleText: "text-success",
+    activeClass: "border-success bg-success",
+  },
 ] as const;
 
 const HOUR_PRESETS = [8, 16, 40, 80] as const;
@@ -203,16 +259,20 @@ function MilestoneFormSheetBody({
                     accessibilityRole="button"
                     onPress={() => setStatus(opt.value)}
                     className={cn(
-                      "rounded-full border px-3 py-1.5",
-                      active
-                        ? "border-brand-navy bg-brand-navy"
-                        : "border-border/80 bg-card",
+                      "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                      active ? opt.activeClass : opt.idleClass,
                     )}
                   >
+                    <View
+                      className={cn(
+                        "size-2 rounded-full",
+                        active ? "bg-white" : opt.dot,
+                      )}
+                    />
                     <Text
                       className={cn(
                         "text-xs font-semibold",
-                        active ? "text-white" : "text-foreground",
+                        active ? "text-white" : opt.idleText,
                       )}
                     >
                       {opt.label}
@@ -272,7 +332,7 @@ function MilestoneFormSheetBody({
                     className={cn(
                       "rounded-full border px-2.5 py-1",
                       hours === String(preset)
-                        ? "border-brand-primary bg-pastel-info"
+                        ? "border-primary bg-pastel-info"
                         : "border-border/70 bg-secondary/40",
                     )}
                   >
@@ -280,7 +340,7 @@ function MilestoneFormSheetBody({
                       className={cn(
                         "text-xs font-semibold",
                         hours === String(preset)
-                          ? "text-brand-primary"
+                          ? "text-primary"
                           : "text-muted-foreground",
                       )}
                     >
@@ -473,14 +533,21 @@ function SprintFormSheetBody({
                     accessibilityRole="button"
                     onPress={() => setPriority(opt.value)}
                     className={cn(
-                      "flex-1 items-center rounded-xl border py-2",
-                      active ? opt.activeClass : "border-border/80 bg-card",
+                      "flex-1 flex-row items-center justify-center gap-1 rounded-xl border py-2",
+                      active ? opt.activeClass : opt.idleClass,
                     )}
                   >
+                    <View
+                      className={cn(
+                        "size-2 rounded-full",
+                        active ? "bg-white" : opt.dot,
+                      )}
+                    />
                     <Text
+                      numberOfLines={1}
                       className={cn(
                         "text-xs font-semibold",
-                        active ? "text-white" : "text-foreground",
+                        active ? "text-white" : opt.idleText,
                       )}
                     >
                       {opt.label}
@@ -504,16 +571,20 @@ function SprintFormSheetBody({
                     accessibilityRole="button"
                     onPress={() => setStatus(opt.value)}
                     className={cn(
-                      "rounded-full border px-3 py-1.5",
-                      active
-                        ? "border-brand-navy bg-brand-navy"
-                        : "border-border/80 bg-card",
+                      "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                      active ? opt.activeClass : opt.idleClass,
                     )}
                   >
+                    <View
+                      className={cn(
+                        "size-2 rounded-full",
+                        active ? "bg-white" : opt.dot,
+                      )}
+                    />
                     <Text
                       className={cn(
                         "text-xs font-semibold",
-                        active ? "text-white" : "text-foreground",
+                        active ? "text-white" : opt.idleText,
                       )}
                     >
                       {opt.label}
@@ -575,7 +646,7 @@ function SprintFormSheetBody({
                     className={cn(
                       "rounded-full border px-2.5 py-1",
                       hours === String(preset)
-                        ? "border-brand-primary bg-pastel-info"
+                        ? "border-primary bg-pastel-info"
                         : "border-border/70 bg-secondary/40",
                     )}
                   >
@@ -583,7 +654,7 @@ function SprintFormSheetBody({
                       className={cn(
                         "text-xs font-semibold",
                         hours === String(preset)
-                          ? "text-brand-primary"
+                          ? "text-primary"
                           : "text-muted-foreground",
                       )}
                     >

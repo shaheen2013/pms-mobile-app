@@ -275,11 +275,11 @@ export default function ProjectDetailScreen() {
                       <Card className="flex-1 rounded-2xl border border-pastel-info-border bg-pastel-info/70 py-0 shadow-none">
                         <CardContent className="gap-1.5 p-4">
                           <View className="flex-row items-center gap-2">
-                            <View className="size-7 items-center justify-center rounded-lg bg-brand-primary/15">
+                            <View className="size-7 items-center justify-center rounded-lg bg-primary/15">
                               <Icon
                                 as={Zap}
                                 size={15}
-                                className="text-brand-primary"
+                                className="text-primary"
                               />
                             </View>
                             <Text className="text-xs font-bold text-foreground">
@@ -292,7 +292,7 @@ export default function ProjectDetailScreen() {
                               {" "}/ {data.sprints.total}
                             </Text>
                           </Text>
-                          <Text className="text-caption font-medium text-brand-primary">
+                          <Text className="text-caption font-medium text-primary">
                             {data.sprints.running ?? 0} running
                           </Text>
                         </CardContent>
@@ -446,7 +446,7 @@ export default function ProjectDetailScreen() {
                                   variant="secondary"
                                   className="border-0 bg-pastel-info px-2 py-0.5"
                                 >
-                                  <Text className="text-micro font-bold text-brand-primary">
+                                  <Text className="text-micro font-bold text-primary">
                                     {item.pct}%
                                   </Text>
                                 </Badge>
@@ -564,7 +564,7 @@ export default function ProjectDetailScreen() {
                       <Icon
                         as={FileText}
                         size={16}
-                        className="text-brand-primary"
+                        className="text-primary"
                       />
                       <Text className="text-sm font-bold">
                         Product Briefs ({briefs.data?.results.length ?? 0})
@@ -747,7 +747,7 @@ export default function ProjectDetailScreen() {
                       <Icon
                         as={History}
                         size={18}
-                        className="text-brand-primary"
+                        className="text-primary"
                       />
                       <Text className="text-sm font-semibold">
                         Project Activity Logs

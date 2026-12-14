@@ -19,6 +19,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import {
+  addDaysIso,
+  DateTimePickerField,
+  todayIsoDate,
+} from "@/components/ui/date-time-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -57,30 +62,55 @@ type TaskPriority = "urgent" | "high" | "normal" | "low";
 
 const PRIORITY_STYLE: Record<
   TaskPriority,
-  { bar: string; pillBg: string; pillText: string; label: string }
+  {
+    bar: string;
+    dot: string;
+    pillBg: string;
+    pillText: string;
+    idleClass: string;
+    idleText: string;
+    activeClass: string;
+    label: string;
+  }
 > = {
   urgent: {
     bar: "bg-destructive",
+    dot: "bg-destructive",
     pillBg: "bg-destructive/12",
     pillText: "text-destructive",
+    idleClass: "border-destructive/30 bg-destructive/8",
+    idleText: "text-destructive",
+    activeClass: "border-destructive bg-destructive",
     label: "Urgent",
   },
   high: {
     bar: "bg-warning",
+    dot: "bg-warning",
     pillBg: "bg-pastel-warning",
     pillText: "text-warning",
+    idleClass: "border-warning/35 bg-pastel-warning/75",
+    idleText: "text-warning",
+    activeClass: "border-warning bg-warning",
     label: "High",
   },
   normal: {
-    bar: "bg-brand-primary",
+    bar: "bg-primary",
+    dot: "bg-primary",
     pillBg: "bg-pastel-info",
-    pillText: "text-brand-primary",
+    pillText: "text-primary",
+    idleClass: "border-pastel-info-border bg-pastel-info/75",
+    idleText: "text-primary",
+    activeClass: "border-primary bg-primary",
     label: "Normal",
   },
   low: {
-    bar: "bg-muted-foreground/40",
-    pillBg: "bg-secondary",
-    pillText: "text-muted-foreground",
+    bar: "bg-success",
+    dot: "bg-success",
+    pillBg: "bg-pastel-success",
+    pillText: "text-success",
+    idleClass: "border-success/30 bg-pastel-success/75",
+    idleText: "text-success",
+    activeClass: "border-success bg-success",
     label: "Low",
   },
 };
@@ -142,6 +172,9 @@ export default function MilestoneSprintsScreen() {
   // Task creation sheet state
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newStartDate, setNewStartDate] = useState("");
+  const [newDueDate, setNewDueDate] = useState("");
   const [newPriority, setNewPriority] = useState<TaskPriority>("normal");
   const [newStatusId, setNewStatusId] = useState<number | undefined>();
   const [createError, setCreateError] = useState<string | null>(null);
@@ -211,17 +244,20 @@ export default function MilestoneSprintsScreen() {
     try {
       await createTaskMutation.mutateAsync({
         title: trimmed,
-        description: "",
+        description: newDescription.trim(),
         status: targetStatus,
         original_status: targetStatus,
         sprint: activeSprint.id,
         priority: newPriority,
-        start_date: null,
-        due_date: null,
+        start_date: newStartDate || null,
+        due_date: newDueDate || null,
         position: tasks.length + 1,
         assignees: [],
       });
       setNewTitle("");
+      setNewDescription("");
+      setNewStartDate("");
+      setNewDueDate("");
       setNewPriority("normal");
       setNewStatusId(undefined);
       setCreateOpen(false);
@@ -387,7 +423,7 @@ export default function MilestoneSprintsScreen() {
                             as={Zap}
                             size={14}
                             className={
-                              selected ? "text-white" : "text-brand-primary"
+                              selected ? "text-white" : "text-primary"
                             }
                           />
                         </View>
@@ -395,7 +431,7 @@ export default function MilestoneSprintsScreen() {
                           variant="secondary"
                           className="border-0 bg-pastel-info px-2 py-0.5"
                         >
-                          <Text className="text-micro font-bold text-brand-primary">
+                          <Text className="text-micro font-bold text-primary">
                             {pct}%
                           </Text>
                         </Badge>
@@ -713,17 +749,26 @@ export default function MilestoneSprintsScreen() {
               {activeSprint ? `Adding to ${activeSprint.name}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <View className="gap-3">
-            <Input
-              accessibilityLabel="Task title"
-              value={newTitle}
-              onChangeText={setNewTitle}
-              placeholder="What needs to be done?"
-              returnKeyType="done"
-              onSubmitEditing={() => void handleCreateTask()}
-              className="h-11 rounded-xl"
-              autoFocus
-            />
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-3.5 pb-1"
+          >
+            <View className="gap-1.5">
+              <Text className="text-xs font-semibold text-muted-foreground">
+                Title
+              </Text>
+              <Input
+                accessibilityLabel="Task title"
+                value={newTitle}
+                onChangeText={setNewTitle}
+                placeholder="What needs to be done?"
+                returnKeyType="done"
+                onSubmitEditing={() => void handleCreateTask()}
+                className="h-11 rounded-xl"
+                autoFocus
+              />
+            </View>
 
             <View className="gap-1.5">
               <Text className="text-xs font-semibold text-muted-foreground">
@@ -739,16 +784,21 @@ export default function MilestoneSprintsScreen() {
                       accessibilityRole="button"
                       onPress={() => setNewPriority(level)}
                       className={cn(
-                        "flex-1 items-center rounded-xl border py-2",
-                        active
-                          ? "border-brand-navy bg-brand-navy"
-                          : "border-border/80 bg-card",
+                        "flex-1 flex-row items-center justify-center gap-1 rounded-xl border py-2",
+                        active ? meta.activeClass : meta.idleClass,
                       )}
                     >
+                      <View
+                        className={cn(
+                          "size-2 rounded-full",
+                          active ? "bg-white" : meta.dot,
+                        )}
+                      />
                       <Text
+                        numberOfLines={1}
                         className={cn(
                           "text-xs font-semibold",
-                          active ? "text-white" : "text-foreground",
+                          active ? "text-white" : meta.idleText,
                         )}
                       >
                         {meta.label}
@@ -771,18 +821,25 @@ export default function MilestoneSprintsScreen() {
                 >
                   {statuses.map((st) => {
                     const active = (newStatusId ?? defaultStatus) === st.id;
+                    const dotColor = st.color || "#0058CC";
                     return (
                       <Pressable
                         key={st.id}
                         accessibilityRole="button"
                         onPress={() => setNewStatusId(st.id)}
                         className={cn(
-                          "rounded-full border px-3 py-1.5",
+                          "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
                           active
                             ? "border-brand-navy bg-brand-navy"
                             : "border-border/80 bg-card",
                         )}
                       >
+                        <View
+                          className="size-2 rounded-full"
+                          style={{
+                            backgroundColor: active ? "#ffffff" : dotColor,
+                          }}
+                        />
                         <Text
                           className={cn(
                             "text-xs font-semibold",
@@ -798,31 +855,74 @@ export default function MilestoneSprintsScreen() {
               </View>
             ) : null}
 
+            <View className="flex-row gap-2.5">
+              <View className="flex-1">
+                <DateTimePickerField
+                  label="Start date"
+                  accessibilityLabel="Task start date"
+                  placeholder="Optional"
+                  value={newStartDate}
+                  onChange={setNewStartDate}
+                  rangeStart={newStartDate}
+                  rangeEnd={newDueDate}
+                  compact
+                />
+              </View>
+              <View className="flex-1">
+                <DateTimePickerField
+                  label="Due date"
+                  accessibilityLabel="Task due date"
+                  placeholder={addDaysIso(todayIsoDate(), 3)}
+                  value={newDueDate}
+                  onChange={setNewDueDate}
+                  minDate={newStartDate || undefined}
+                  rangeStart={newStartDate}
+                  rangeEnd={newDueDate}
+                  isDue
+                  compact
+                />
+              </View>
+            </View>
+
+            <View className="gap-1.5">
+              <Text className="text-xs font-semibold text-muted-foreground">
+                Description
+              </Text>
+              <Input
+                accessibilityLabel="Task description"
+                value={newDescription}
+                onChangeText={setNewDescription}
+                placeholder="Add context or acceptance criteria (optional)"
+                multiline
+                className="min-h-16 rounded-xl py-2.5"
+              />
+            </View>
+
             {createError ? (
               <Text className="text-xs font-medium text-destructive">
                 {createError}
               </Text>
             ) : null}
+          </ScrollView>
 
-            <View className="flex-row gap-2 pt-1">
-              <Button
-                variant="outline"
-                className="flex-1 rounded-xl"
-                onPress={() => setCreateOpen(false)}
-              >
-                <Text>Cancel</Text>
-              </Button>
-              <Button
-                variant="navy"
-                className="flex-1 rounded-xl"
-                disabled={createTaskMutation.isPending}
-                onPress={() => void handleCreateTask()}
-              >
-                <Text className="text-white">
-                  {createTaskMutation.isPending ? "Creating..." : "Create Task"}
-                </Text>
-              </Button>
-            </View>
+          <View className="flex-row gap-2 pt-1">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              onPress={() => setCreateOpen(false)}
+            >
+              <Text>Cancel</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="flex-1 rounded-xl"
+              disabled={createTaskMutation.isPending}
+              onPress={() => void handleCreateTask()}
+            >
+              <Text className="text-white">
+                {createTaskMutation.isPending ? "Creating..." : "Create Task"}
+              </Text>
+            </Button>
           </View>
         </DialogContent>
       </Dialog>

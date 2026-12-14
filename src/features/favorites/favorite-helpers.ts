@@ -40,9 +40,9 @@ export function favoriteVisualMeta(contentType: string): FavoriteVisualMeta {
         label: "Board",
         icon: Kanban,
         iconBg: "bg-pastel-info",
-        iconColor: "text-brand-primary",
+        iconColor: "text-primary",
         pillBg: "bg-pastel-info",
-        pillText: "text-brand-primary",
+        pillText: "text-primary",
       };
     case "boardtask":
       return {
@@ -90,9 +90,9 @@ export function favoriteVisualMeta(contentType: string): FavoriteVisualMeta {
         label: "Feature",
         icon: Layers,
         iconBg: "bg-pastel-info",
-        iconColor: "text-brand-primary",
+        iconColor: "text-primary",
         pillBg: "bg-pastel-info",
-        pillText: "text-brand-primary",
+        pillText: "text-primary",
       };
     case "channel":
       return {
