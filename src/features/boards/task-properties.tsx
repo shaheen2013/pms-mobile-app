@@ -46,6 +46,7 @@ export function BoardTaskProperties({
   canEdit,
   canManage = false,
   doneColumn = false,
+  section = "all",
 }: {
   unitId: number;
   boardId: number;
@@ -54,6 +55,7 @@ export function BoardTaskProperties({
   canEdit: boolean;
   canManage?: boolean;
   doneColumn?: boolean;
+  section?: "all" | "time";
 }) {
   const update = useUpdateBoardTask(unitId, boardId);
   const qc = useQueryClient();
@@ -166,6 +168,7 @@ export function BoardTaskProperties({
 
   return (
     <View className="gap-4">
+      {section === "all" ? (
       <Card className="gap-4 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
@@ -339,8 +342,9 @@ export function BoardTaskProperties({
           </View>
         )}
       </Card>
+      ) : null}
 
-      <Card className="gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
+      <Card className={cn("gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs", section === "time" && "border-0 bg-transparent p-0 shadow-none")}>
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
             <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
