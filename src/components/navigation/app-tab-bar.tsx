@@ -6,7 +6,8 @@ import {
   MessageSquare,
   UserRound,
 } from "lucide-react-native";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { type LayoutChangeEvent, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -15,6 +16,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 
 import { Icon } from "@/components/ui/icon";
@@ -30,12 +32,18 @@ const TAB_ICONS = {
   account: UserRound,
 };
 
-const PILL_LAYOUT = LinearTransition.springify()
-  .damping(22)
-  .stiffness(260)
-  .mass(0.65);
+const SPRING_CONFIG = {
+  damping: 20,
+  stiffness: 240,
+  mass: 0.75,
+};
 
-function AnimatedTabPill({
+const ITEM_LAYOUT = LinearTransition.springify()
+  .damping(22)
+  .stiffness(240)
+  .mass(0.75);
+
+function TabIconAnimated({
   focused,
   icon,
   label,
@@ -44,40 +52,45 @@ function AnimatedTabPill({
   icon: typeof Home;
   label: string;
 }) {
-  const scale = useSharedValue(focused ? 1.05 : 1);
+  const scale = useSharedValue(focused ? 1.08 : 1);
+  const translateY = useSharedValue(focused ? -0.5 : 0);
 
   useEffect(() => {
-    scale.value = withSpring(focused ? 1.05 : 1, {
+    scale.value = withSpring(focused ? 1.08 : 1, {
+      damping: 16,
+      stiffness: 300,
+      mass: 0.55,
+    });
+    translateY.value = withSpring(focused ? -0.5 : 0, {
       damping: 18,
       stiffness: 280,
-      mass: 0.6,
+      mass: 0.55,
     });
-  }, [focused, scale]);
+  }, [focused, scale, translateY]);
 
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [{ scale: scale.value }, { translateY: translateY.value }],
   }));
 
   return (
     <Animated.View
-      layout={PILL_LAYOUT}
-      style={{ borderRadius: 999 }}
+      layout={ITEM_LAYOUT}
       className={cn(
-        "h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-3xl",
-        focused ? "bg-pastel-info px-4" : "w-11 bg-transparent",
+        "h-11 flex-row items-center justify-center gap-2",
+        focused ? "px-4" : "w-11",
       )}
     >
       <Animated.View style={iconStyle}>
         <Icon
           as={icon}
           size={20}
-          strokeWidth={focused ? 2.2 : 1.8}
+          strokeWidth={focused ? 2.25 : 1.8}
           className={focused ? "text-primary" : "text-muted-foreground"}
         />
       </Animated.View>
       {focused ? (
         <Animated.View
-          entering={FadeIn.duration(160)}
+          entering={FadeIn.duration(180)}
           exiting={FadeOut.duration(90)}
         >
           <Text numberOfLines={1} className="text-xs font-bold text-primary">
@@ -95,6 +108,50 @@ export function AppTabBar({
   emitter,
   navigateToTab,
 }: BottomTabBarProps) {
+  const visibleRoutes = state.routes.filter(
+    (route) => route.name !== "milestones",
+  );
+  const activeKey = state.routes[state.index].key;
+
+  const layoutsRef = useRef<Record<string, { x: number; width: number }>>({});
+  const indicatorX = useSharedValue(0);
+  const indicatorW = useSharedValue(0);
+  const indicatorOpacity = useSharedValue(0);
+  const hasMeasuredRef = useRef(false);
+
+  const syncIndicator = (key: string, animate: boolean) => {
+    const rect = layoutsRef.current[key];
+    if (!rect || rect.width <= 0) return;
+    if (animate && hasMeasuredRef.current) {
+      indicatorX.value = withSpring(rect.x, SPRING_CONFIG);
+      indicatorW.value = withSpring(rect.width, SPRING_CONFIG);
+    } else {
+      indicatorX.value = rect.x;
+      indicatorW.value = rect.width;
+      indicatorOpacity.value = withTiming(1, { duration: 140 });
+      hasMeasuredRef.current = true;
+    }
+  };
+
+  useEffect(() => {
+    syncIndicator(activeKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    opacity: indicatorOpacity.value,
+    width: indicatorW.value,
+    transform: [{ translateX: indicatorX.value }],
+  }));
+
+  function handleTabLayout(key: string, event: LayoutChangeEvent) {
+    const { x, width } = event.nativeEvent.layout;
+    layoutsRef.current[key] = { x, width };
+    if (key === activeKey) {
+      syncIndicator(key, hasMeasuredRef.current);
+    }
+  }
+
   return (
     <SafeAreaView
       edges={["bottom"]}
@@ -102,7 +159,7 @@ export function AppTabBar({
     >
       <Tabs
         className="gap-0 px-3 pb-1.5 pt-2"
-        value={state.routes[state.index].key}
+        value={activeKey}
         onValueChange={(routeKey) => {
           const event = emitter.emit({
             type: "tabPress",
@@ -112,14 +169,20 @@ export function AppTabBar({
           if (!event.defaultPrevented) navigateToTab(routeKey);
         }}
       >
-        <TabsList
-          className="h-auto w-full flex-row items-center justify-around rounded-none border-0 bg-transparent p-0"
-          accessibilityLabel="Main navigation"
-        >
-          {state.routes
-            .filter((route) => route.name !== "milestones")
-            .map((route) => {
-              const focused = state.routes[state.index].key === route.key;
+        <View className="relative w-full">
+          {/* Fluid gliding pill indicator behind the active tab */}
+          <Animated.View
+            pointerEvents="none"
+            style={[{ borderRadius: 999 }, indicatorStyle]}
+            className="absolute bottom-0 top-0 h-11 overflow-hidden rounded-3xl bg-pastel-info"
+          />
+
+          <TabsList
+            className="h-11 w-full flex-row items-center justify-around rounded-none border-0 bg-transparent p-0"
+            accessibilityLabel="Main navigation"
+          >
+            {visibleRoutes.map((route) => {
+              const focused = activeKey === route.key;
               const options = descriptors[route.key].options;
               const name = route.name as keyof typeof TAB_ICONS;
               return (
@@ -129,15 +192,13 @@ export function AppTabBar({
                   value={route.key}
                   aria-controls={`tab-panel-${route.name}`}
                   accessibilityLabel={options.title ?? route.name}
-                  className={cn(
-                    "h-11 flex-row items-center justify-center rounded-full border-0 bg-transparent px-0 py-0 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent",
-                    focused ? "px-1" : "w-12",
-                  )}
+                  onLayout={(e) => handleTabLayout(route.key, e)}
+                  className="h-11 flex-row items-center justify-center rounded-3xl border-0 bg-transparent px-0 py-0 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
                   onLongPress={() =>
                     emitter.emit({ type: "tabLongPress", target: route.key })
                   }
                 >
-                  <AnimatedTabPill
+                  <TabIconAnimated
                     focused={focused}
                     icon={TAB_ICONS[name] ?? Home}
                     label={options.title ?? route.name}
@@ -145,7 +206,8 @@ export function AppTabBar({
                 </TabsTrigger>
               );
             })}
-        </TabsList>
+          </TabsList>
+        </View>
       </Tabs>
     </SafeAreaView>
   );
