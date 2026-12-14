@@ -65,14 +65,16 @@ export default function ChannelScreen() {
       actions={
         channel ? (
           <Button
-            variant="ghost"
+            variant="navyGhost"
+            size="sm"
+            className="h-9 rounded-full px-3.5"
             onPress={() => {
               setName(channel.name);
               setDescription(channel.description);
               setSettings(true);
             }}
           >
-            <Text className="text-white">Details</Text>
+            <Text className="text-xs font-semibold text-white">Details</Text>
           </Button>
         ) : undefined
       }

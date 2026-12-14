@@ -309,9 +309,9 @@ export default function TaskDetailScreen() {
                 <ConfirmAction
                   title="Delete task?"
                   description="This moves the task to Trash where it can be restored later."
-                  triggerVariant="ghost"
+                  triggerVariant="destructive"
                   triggerSize="sm"
-                  triggerClassName="h-9 rounded-full border-0 bg-destructive/25 px-3"
+                  triggerClassName="h-9 rounded-full border border-destructive/40 bg-destructive/85 px-3.5 active:bg-destructive"
                   triggerTextClassName="text-xs font-semibold text-white"
                   onConfirm={async () => {
                     await deleteTask.mutateAsync();
