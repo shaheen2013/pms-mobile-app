@@ -68,11 +68,14 @@ export default function InboxScreen() {
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
           <TabsList className="h-10 w-full rounded-xl p-1">
-            <TabsTrigger value="notifications" className="flex-1 rounded-lg px-2">
-              <View className="flex-row items-center gap-1.5">
+            <TabsTrigger
+              value="notifications"
+              className="flex-[1.35] rounded-lg px-2"
+            >
+              <View className="flex-row items-center justify-center gap-1">
                 <Icon
                   as={Bell}
-                  size={13}
+                  size={12}
                   className={
                     tab === "notifications"
                       ? "text-white"
@@ -107,10 +110,10 @@ export default function InboxScreen() {
             </TabsTrigger>
 
             <TabsTrigger value="channels" className="flex-1 rounded-lg px-2">
-              <View className="flex-row items-center gap-1.5">
+              <View className="flex-row items-center justify-center gap-1">
                 <Icon
                   as={Hash}
-                  size={13}
+                  size={12}
                   className={
                     tab === "channels" ? "text-white" : "text-muted-foreground"
                   }
@@ -121,11 +124,14 @@ export default function InboxScreen() {
               </View>
             </TabsTrigger>
 
-            <TabsTrigger value="slack" className="flex-1 rounded-lg px-2">
-              <View className="flex-row items-center gap-1.5">
+            <TabsTrigger
+              value="slack"
+              className="flex-[0.85] rounded-lg px-2"
+            >
+              <View className="flex-row items-center justify-center gap-1">
                 <Icon
                   as={MessageSquare}
-                  size={13}
+                  size={12}
                   className={
                     tab === "slack" ? "text-white" : "text-muted-foreground"
                   }
