@@ -13,7 +13,7 @@ import {
   X,
   Zap,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -99,6 +99,7 @@ export default function MilestoneSprintsScreen() {
 
   const sprintsQuery = useMilestoneSprints(unitId, projectId, milestoneId);
   const sprints = sprintsQuery.data ?? [];
+  const sprintListRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedSprintId, setSelectedSprintId] = useState<
     number | undefined
   >();
@@ -172,7 +173,9 @@ export default function MilestoneSprintsScreen() {
   }, [tasksQuery.data, statuses]);
   const defaultStatus = statuses[0]?.id;
   const tasksLoading =
-    tasks.length === 0 && (tasksQuery.isLoading || statusesQuery.isLoading);
+    tasks.length === 0 &&
+    tasksQuery.isLoading &&
+    statusesQuery.isLoading;
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -347,9 +350,10 @@ export default function MilestoneSprintsScreen() {
             {/* Sprints Carousel */}
             {sprints.length > 0 ? (
               <ScrollView
+                ref={sprintListRef}
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2.5 pr-1"
+                contentContainerClassName="gap-2.5 pr-2"
               >
                 {sprints.map((sprint) => {
                   const selected = sprint.id === activeSprint?.id;
@@ -366,7 +370,7 @@ export default function MilestoneSprintsScreen() {
                         setStatusFilter("all");
                       }}
                       className={cn(
-                        "w-56 gap-2 rounded-2xl border p-3.5",
+                        "w-48 gap-2 rounded-2xl border p-3.5",
                         selected
                           ? "border-brand-navy bg-brand-navy/6"
                           : "border-border/75 bg-card",
@@ -387,62 +391,14 @@ export default function MilestoneSprintsScreen() {
                             }
                           />
                         </View>
-                        <View className="flex-row items-center gap-1">
-                          <Badge
-                            variant="secondary"
-                            className="border-0 bg-pastel-info px-2 py-0.5"
-                          >
-                            <Text className="text-micro font-bold text-brand-primary">
-                              {pct}%
-                            </Text>
-                          </Badge>
-                          {selected && canEditSprint ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Edit sprint ${sprint.name}`}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                setEditingSprint({
-                                  id: sprint.id,
-                                  name: sprint.name,
-                                  start_date: sprint.start_date,
-                                  end_date: sprint.end_date,
-                                  estimated_hours: sprint.estimated_hours,
-                                  is_active: sprint.is_active,
-                                  order: sprint.order,
-                                });
-                                setSprintSheetOpen(true);
-                              }}
-                              className="size-7 items-center justify-center rounded-full bg-card active:bg-secondary"
-                            >
-                              <Icon
-                                as={Pencil}
-                                size={12}
-                                className="text-muted-foreground"
-                              />
-                            </Pressable>
-                          ) : null}
-                          {selected && canDeleteSprint ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Delete sprint ${sprint.name}`}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                setDeletingSprint({
-                                  id: sprint.id,
-                                  name: sprint.name,
-                                });
-                              }}
-                              className="size-7 items-center justify-center rounded-full bg-destructive/10 active:bg-destructive/20"
-                            >
-                              <Icon
-                                as={Trash2}
-                                size={12}
-                                className="text-destructive"
-                              />
-                            </Pressable>
-                          ) : null}
-                        </View>
+                        <Badge
+                          variant="secondary"
+                          className="border-0 bg-pastel-info px-2 py-0.5"
+                        >
+                          <Text className="text-micro font-bold text-brand-primary">
+                            {pct}%
+                          </Text>
+                        </Badge>
                       </View>
                       <Text
                         className="text-sm font-bold text-foreground"
@@ -474,7 +430,7 @@ export default function MilestoneSprintsScreen() {
               />
             ) : null}
 
-            {/* Tasks Header + Add Task */}
+            {/* Tasks Header + Sprint Actions + Add Task */}
             {activeSprint ? (
               <View className="gap-3">
                 <View className="flex-row items-center justify-between gap-2">
@@ -489,24 +445,70 @@ export default function MilestoneSprintsScreen() {
                       {filteredTasks.length} of {tasks.length} tasks
                     </Text>
                   </View>
-                  {permissions.canAdd ? (
-                    <Button
-                      variant="navy"
-                      size="sm"
-                      className="h-9 gap-1 rounded-xl px-3 py-0 shadow-none"
-                      accessibilityLabel="Add task"
-                      onPress={() => {
-                        setCreateError(null);
-                        setNewStatusId(defaultStatus);
-                        setCreateOpen(true);
-                      }}
-                    >
-                      <Icon as={Plus} size={14} className="text-white" />
-                      <Text className="text-xs font-semibold text-white">
-                        New Task
-                      </Text>
-                    </Button>
-                  ) : null}
+                  <View className="flex-row items-center gap-1.5">
+                    {canEditSprint ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit sprint ${activeSprint.name}`}
+                        onPress={() => {
+                          setEditingSprint({
+                            id: activeSprint.id,
+                            name: activeSprint.name,
+                            start_date: activeSprint.start_date,
+                            end_date: activeSprint.end_date,
+                            estimated_hours: activeSprint.estimated_hours,
+                            is_active: activeSprint.is_active,
+                            order: activeSprint.order,
+                          });
+                          setSprintSheetOpen(true);
+                        }}
+                        className="size-9 items-center justify-center rounded-xl border border-border/80 bg-card active:bg-secondary"
+                      >
+                        <Icon
+                          as={Pencil}
+                          size={14}
+                          className="text-muted-foreground"
+                        />
+                      </Pressable>
+                    ) : null}
+                    {canDeleteSprint ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete sprint ${activeSprint.name}`}
+                        onPress={() =>
+                          setDeletingSprint({
+                            id: activeSprint.id,
+                            name: activeSprint.name,
+                          })
+                        }
+                        className="size-9 items-center justify-center rounded-xl border border-destructive/25 bg-destructive/10 active:bg-destructive/20"
+                      >
+                        <Icon
+                          as={Trash2}
+                          size={14}
+                          className="text-destructive"
+                        />
+                      </Pressable>
+                    ) : null}
+                    {permissions.canAdd ? (
+                      <Button
+                        variant="navy"
+                        size="sm"
+                        className="h-9 gap-1 rounded-xl px-3 py-0 shadow-none"
+                        accessibilityLabel="Add task"
+                        onPress={() => {
+                          setCreateError(null);
+                          setNewStatusId(defaultStatus);
+                          setCreateOpen(true);
+                        }}
+                      >
+                        <Icon as={Plus} size={14} className="text-white" />
+                        <Text className="text-xs font-semibold text-white">
+                          New Task
+                        </Text>
+                      </Button>
+                    ) : null}
+                  </View>
                 </View>
 
                 {/* Task Search */}
@@ -854,6 +856,9 @@ export default function MilestoneSprintsScreen() {
               onSuccess: (created) => {
                 setSprintSheetOpen(false);
                 if (created?.id) setSelectedSprintId(created.id);
+                setTimeout(() => {
+                  sprintListRef.current?.scrollToEnd({ animated: true });
+                }, 150);
               },
             });
           }
