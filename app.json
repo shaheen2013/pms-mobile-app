@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/brand/app-icon.png",
     "scheme": "pmsmobileapp",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/brand/app-icon.png"
     },

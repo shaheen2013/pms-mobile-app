@@ -1,8 +1,11 @@
 import * as SecureStore from "expo-secure-store";
+import * as SystemUI from "expo-system-ui";
 import { Appearance, Platform } from "react-native";
+import { colorScheme as cssColorScheme } from "react-native-css";
 import { create } from "zustand";
 
 import { DEFAULT_COLOR_SCHEME } from "@/lib/appearance";
+import { THEME } from "@/lib/theme";
 
 export type ColorScheme = "light" | "dark";
 
@@ -54,7 +57,13 @@ function applySchemeToPlatform(scheme: ColorScheme) {
     }
     return;
   }
+  // Sync React Native Appearance (native iOS/Android UI), NativeWind/react-native-css
+  // (immediate CSS variable & dark: updates on iOS/Expo Go), and root SystemUI.
   Appearance.setColorScheme(scheme);
+  cssColorScheme.set(scheme);
+  void SystemUI.setBackgroundColorAsync(THEME[scheme].background).catch(
+    () => {},
+  );
 }
 
 async function readStoredTheme(): Promise<ColorScheme | null> {
@@ -121,11 +130,19 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   hydrateTheme: async () => {
     if (get().isHydrated) return;
     const saved = await readStoredTheme();
-    if (saved) {
-      applySchemeToPlatform(saved);
-      set({ colorScheme: saved, isHydrated: true });
-    } else {
-      set({ isHydrated: true });
-    }
+    const resolved = saved ?? DEFAULT_COLOR_SCHEME;
+    applySchemeToPlatform(resolved);
+    set({ colorScheme: resolved, isHydrated: true });
   },
 }));
+
+if (Platform.OS !== "web") {
+  // Keep NativeWind's observable locked to the app theme if iOS emits a delayed
+  // or system traitCollectionDidChange notification during boot or snapshots.
+  Appearance.addChangeListener(({ colorScheme: nativeScheme }) => {
+    const active = useThemeStore.getState().colorScheme;
+    if (nativeScheme !== active) {
+      cssColorScheme.set(active);
+    }
+  });
+}
