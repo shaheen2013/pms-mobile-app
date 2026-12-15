@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowDown,
   Download,
   ImagePlus,
   MessageCircle,
@@ -239,7 +240,7 @@ export function SlackChat({
   openThread: (id: number) => void;
 }) {
   const query = useSlackMessages(conversationId, threadOf);
-  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
+  const historyInfinite = useInfiniteScroll(query, { direction: "bottom" });
   const send = useSlackSend();
   const action = useSlackAction();
   const [body, setBody] = useState("");
@@ -255,9 +256,11 @@ export function SlackChat({
   const keyboardHeight = useKeyboardHeight();
   const list = useRef<FlatList<SlackMessage>>(null);
   const id = useRef(newDraftId());
-  const shouldScrollToBottomRef = useRef(true);
-  const prevRowCountRef = useRef(0);
   const prevKeyboardHeightRef = useRef(0);
+  const lastOffsetYRef = useRef(0);
+  const pendingScrollToBottomRef = useRef(false);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [failedRetry, setFailedRetry] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [cursorPos, setCursorPos] = useState(0);
@@ -268,20 +271,17 @@ export function SlackChat({
       slackApi.mentions(conversationId, search ?? "", signal),
     enabled: search !== undefined && !send.isPending,
   });
+  // Newest-first order so inverted FlatList opens anchored at the very bottom
+  // and tall images/messages stay 100% visible above the composer.
   const rows = [
     ...new Map(
       (query.data?.pages.flatMap((p) => p.results) ?? [])
         .filter((m) => !m.deleted_at)
         .map((m) => [m.id, m] as const),
     ).values(),
-  ].sort((a, b) => a.created_at.localeCompare(b.created_at));
-
-  useEffect(() => {
-    if (rows.length > prevRowCountRef.current) {
-      shouldScrollToBottomRef.current = true;
-    }
-    prevRowCountRef.current = rows.length;
-  }, [rows.length]);
+  ].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id,
+  );
 
   useEffect(() => {
     watchSlackConversation(conversationId);
@@ -291,12 +291,12 @@ export function SlackChat({
   useEffect(() => {
     const opened = prevKeyboardHeightRef.current === 0 && keyboardHeight > 0;
     prevKeyboardHeightRef.current = keyboardHeight;
-    if (!opened || prevRowCountRef.current === 0) return;
+    if (!opened || rows.length === 0) return;
     const timer = setTimeout(() => {
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     }, 60);
     return () => clearTimeout(timer);
-  }, [keyboardHeight]);
+  }, [keyboardHeight, rows.length]);
 
   async function submit() {
     const trimmed = body.trim();
@@ -311,7 +311,13 @@ export function SlackChat({
     setFiles([]);
     setMentions([]);
     id.current = newDraftId();
-    shouldScrollToBottomRef.current = true;
+    lastOffsetYRef.current = 0;
+    pendingScrollToBottomRef.current = true;
+    setIsScrolledUp(false);
+    setShowJumpToLatest(false);
+    requestAnimationFrame(() => {
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+    });
     try {
       await send.mutateAsync({
         conversationId,
@@ -334,36 +340,60 @@ export function SlackChat({
 
   return (
     <View className="flex-1 bg-background">
-      <FlatList<SlackMessage>
-        ref={list}
-        data={rows}
-        keyExtractor={(m) => String(m.id)}
-        keyboardShouldPersistTaps="always"
-        showsVerticalScrollIndicator={false}
-        contentContainerClassName="gap-2.5 px-4 py-3"
-        onContentSizeChange={() => {
-          if (shouldScrollToBottomRef.current && rows.length > 0) {
-            shouldScrollToBottomRef.current = false;
-            list.current?.scrollToEnd({ animated: true });
-          }
-        }}
-        {...historyInfinite.flatListProps}
-        ListHeaderComponent={
-          <View className="gap-2">
-            <LoadMore {...query} />
+      <View className="relative flex-1">
+        {rows.length === 0 ? (
+          <View className="flex-1 justify-center px-4">
             <ApiFeedback
               error={query.error ?? action.error}
               loading={query.isLoading}
               skeletonVariant="compact"
+              empty={
+                !query.isLoading && !query.isError
+                  ? "No Slack messages yet."
+                  : undefined
+              }
               onRetry={() => void query.refetch()}
             />
           </View>
-        }
-        ListEmptyComponent={
-          !query.isLoading && !query.isError ? (
-            <ApiFeedback empty="No Slack messages yet." />
-          ) : undefined
-        }
+        ) : (
+          <FlatList<SlackMessage>
+            ref={list}
+            inverted
+            data={rows}
+            keyExtractor={(m) => String(m.id)}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-2.5 px-4 py-3"
+            maintainVisibleContentPosition={
+              isScrolledUp
+                ? { minIndexForVisible: 0, autoscrollToTopThreshold: 300 }
+                : undefined
+            }
+            onContentSizeChange={() => {
+              if (pendingScrollToBottomRef.current) {
+                pendingScrollToBottomRef.current = false;
+                list.current?.scrollToOffset({ offset: 0, animated: true });
+              } else if (lastOffsetYRef.current <= 24) {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+              }
+            }}
+            scrollEventThrottle={100}
+            {...historyInfinite.flatListProps}
+            onScroll={(e) => {
+              const offsetY = e.nativeEvent.contentOffset.y;
+              lastOffsetYRef.current = offsetY;
+              setIsScrolledUp(offsetY > 120);
+              setShowJumpToLatest(offsetY > 240);
+            }}
+            ListHeaderComponent={
+              query.error || action.error ? (
+                <ApiFeedback
+                  error={query.error ?? action.error}
+                  onRetry={() => void query.refetch()}
+                />
+              ) : undefined
+            }
+            ListFooterComponent={<LoadMore {...query} />}
         renderItem={({ item }) => {
           const authorName =
             item.author?.name ||
@@ -541,7 +571,26 @@ export function SlackChat({
             </View>
           );
         }}
-      />
+          />
+        )}
+
+        {showJumpToLatest && rows.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to latest messages"
+            onPress={() => {
+              lastOffsetYRef.current = 0;
+              setIsScrolledUp(false);
+              setShowJumpToLatest(false);
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }}
+            className="absolute bottom-3 right-4 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1.5 shadow-sm active:opacity-80"
+          >
+            <Icon as={ArrowDown} size={14} className="text-primary" />
+            <Text className="text-xs font-semibold text-foreground">Latest</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       <View
         className="gap-2 border-t border-border/70 bg-card px-3 pt-2.5"

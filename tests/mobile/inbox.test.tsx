@@ -675,4 +675,118 @@ describe("Inbox UX upgrades", () => {
       "🔥💡 @Grace Hopper ",
     );
   });
+
+  test("ChatTimeline uses bottom-anchored inverted FlatList newest-first and Latest jump pill", async () => {
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          count: 2,
+          next: null,
+          results: [
+            {
+              id: 701,
+              parent_id: null,
+              sender: { id: 22, full_name: "Ada Lovelace", image: null },
+              body: "Older message",
+              edited: false,
+              created_at: "2026-12-15T06:00:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [],
+            },
+            {
+              id: 702,
+              parent_id: null,
+              sender: { id: 10, full_name: "Grace Hopper", image: null },
+              body: "Newest image caption",
+              edited: false,
+              created_at: "2026-12-15T06:05:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [
+                {
+                  id: 99,
+                  file: "communications/tall-shot.png",
+                  file_name: "tall-shot.png",
+                  file_type: "image/png",
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={12} />, {
+      wrapper: Wrapper,
+    });
+
+    await screen.findByText("Newest image caption");
+    const flatList = screen.getByTestId("chat-timeline-list");
+    expect(flatList.props.inverted).toBe(true);
+    expect(flatList.props.maintainVisibleContentPosition).toBeUndefined();
+    expect(flatList.props.data.map((m: { id: number }) => m.id)).toEqual([
+      702, 701,
+    ]);
+    expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+
+    fireEvent.scroll(flatList, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 320 },
+        contentSize: { width: 390, height: 1200 },
+        layoutMeasurement: { width: 390, height: 700 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("chat-timeline-list").props
+          .maintainVisibleContentPosition,
+      ).toEqual({
+        minIndexForVisible: 0,
+        autoscrollToTopThreshold: 300,
+      });
+    });
+
+    // Sending a new message releases scroll anchor and puts the new message at index 0 (visual bottom)
+    await fireEvent.changeText(screen.getByLabelText("Message"), "Fresh reply");
+    await fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Fresh reply");
+    expect(
+      screen.getByTestId("chat-timeline-list").props
+        .maintainVisibleContentPosition,
+    ).toBeUndefined();
+    expect(
+      screen.getByTestId("chat-timeline-list").props.data[0].body,
+    ).toBe("Fresh reply");
+    expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+
+    // Scroll up again and test Latest jump pill
+    fireEvent.scroll(screen.getByTestId("chat-timeline-list"), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 320 },
+        contentSize: { width: 390, height: 1200 },
+        layoutMeasurement: { width: 390, height: 700 },
+      },
+    });
+
+    const jumpBtn = await screen.findByLabelText("Jump to latest messages");
+    await fireEvent.press(jumpBtn);
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+    });
+  });
 });

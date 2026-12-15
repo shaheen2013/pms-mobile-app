@@ -1,6 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import {
   AlertCircle,
+  ArrowDown,
   AtSign,
   Clock,
   Heart,
@@ -143,7 +144,7 @@ export function ChatTimeline({
   onCloseSearch?: () => void;
 }) {
   const query = useMessages(channelId, parentId);
-  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
+  const historyInfinite = useInfiniteScroll(query, { direction: "bottom" });
   const me = useCurrentEmployee();
   const send = useSendMessage(channelId, parentId);
   const like = useToggleMessageLike(channelId, parentId);
@@ -161,6 +162,8 @@ export function ChatTimeline({
     null,
   );
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchResults = useSearchChannelMessages(
     searchOpen ? channelId : 0,
@@ -177,11 +180,12 @@ export function ChatTimeline({
   const nextTempId = useRef(-1);
   const alive = useRef(true);
   const isNearBottomRef = useRef(true);
-  const shouldScrollToBottomRef = useRef(true);
-  const prevTotalCountRef = useRef(0);
+  const lastOffsetYRef = useRef(0);
+  const pendingScrollToBottomRef = useRef(false);
   const prevKeyboardHeightRef = useRef(0);
   const stableKeysRef = useRef<Map<number, string>>(new Map());
 
+  // Newest-first order: index 0 sits at offset 0 (visual bottom of inverted FlatList).
   const serverRows = useMemo(() => {
     const raw = query.data?.pages.flatMap((page) => page.results) ?? [];
     return [
@@ -192,7 +196,10 @@ export function ChatTimeline({
           )
           .map((m) => [m.id, m]),
       ).values(),
-    ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    ].sort((a, b) => {
+      const cmp = b.created_at.localeCompare(a.created_at);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
   }, [query.data, parentId]);
 
   const maxServerId = useMemo(
@@ -274,20 +281,10 @@ export function ChatTimeline({
         _optimistic: opt,
       }),
     );
-    return [...serverRows, ...optimisticAsMessages];
+    return [...[...optimisticAsMessages].reverse(), ...serverRows];
   }, [serverRows, activeOptimistic, me.data, parentId]);
 
-  const latest = serverRows.at(-1)?.id;
-
-  // Only scroll to bottom when the total rendered row count actually grows
-  // (e.g. a brand-new incoming message while near bottom), NOT when an
-  // optimistic message is replaced in place by its matching server message.
-  useEffect(() => {
-    if (rows.length > prevTotalCountRef.current && isNearBottomRef.current) {
-      shouldScrollToBottomRef.current = true;
-    }
-    prevTotalCountRef.current = rows.length;
-  }, [rows.length]);
+  const latest = serverRows[0]?.id;
 
   const knownMentionNames = useMemo(
     () => members.map((m) => m.name).filter(Boolean),
@@ -323,14 +320,21 @@ export function ChatTimeline({
     };
   }, []);
 
-  // Scroll once when the keyboard transitions from closed to open, never on
-  // message confirmation renders.
+  function scrollToLatest(animated = true) {
+    lastOffsetYRef.current = 0;
+    isNearBottomRef.current = true;
+    setIsScrolledUp(false);
+    setShowJumpToLatest(false);
+    list.current?.scrollToOffset({ offset: 0, animated });
+  }
+
+  // Keep offset 0 (bottom) anchored when keyboard opens if user is already near bottom.
   useEffect(() => {
     const opened = prevKeyboardHeightRef.current === 0 && keyboardHeight > 0;
     prevKeyboardHeightRef.current = keyboardHeight;
     if (!opened || !isNearBottomRef.current) return;
     const timer = setTimeout(() => {
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     }, 60);
     return () => clearTimeout(timer);
   }, [keyboardHeight]);
@@ -514,9 +518,15 @@ export function ChatTimeline({
     setFallback(emptyDraft());
     setCursorPos(0);
 
-    shouldScrollToBottomRef.current = true;
     isNearBottomRef.current = true;
+    lastOffsetYRef.current = 0;
+    pendingScrollToBottomRef.current = true;
+    setIsScrolledUp(false);
+    setShowJumpToLatest(false);
     setOptimistic([...activeOptimistic, optimisticItem]);
+    requestAnimationFrame(() =>
+      list.current?.scrollToOffset({ offset: 0, animated: true }),
+    );
     void deliverOptimistic(optimisticItem);
   }
 
@@ -543,11 +553,13 @@ export function ChatTimeline({
   }
 
   function handleListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    historyInfinite.flatListProps.onScroll?.(event);
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const distanceFromBottom =
-      contentSize.height - (contentOffset.y + layoutMeasurement.height);
-    isNearBottomRef.current = distanceFromBottom < 140;
+    // In an inverted FlatList, offset.y === 0 is the visual bottom (latest message)
+    // and increases as the user scrolls visually up toward older history.
+    const offsetY = event.nativeEvent.contentOffset.y;
+    lastOffsetYRef.current = offsetY;
+    isNearBottomRef.current = offsetY < 140;
+    setIsScrolledUp(offsetY > 120);
+    setShowJumpToLatest(offsetY > 240);
   }
 
   async function remove(index: number) {
@@ -684,56 +696,80 @@ export function ChatTimeline({
         </View>
       ) : null}
 
-      <FlatList<TimelineMessage>
-        ref={list}
-        data={rows}
-        keyExtractor={(row) => {
-          if (row._optimistic) return `opt-${row._optimistic.clientId}`;
-          const matchedPair = matchedPairs.find(([srvId]) => srvId === row.id);
-          if (matchedPair) return matchedPair[1];
-          return stableKeysRef.current.get(row.id) ?? String(row.id);
-        }}
-        contentContainerClassName="gap-2 px-4 py-3"
-        keyboardShouldPersistTaps="always"
-        showsVerticalScrollIndicator={false}
-        onScrollToIndexFailed={() => undefined}
-        onContentSizeChange={() => {
-          if (shouldScrollToBottomRef.current && rows.length > 0) {
-            shouldScrollToBottomRef.current = false;
-            list.current?.scrollToEnd({ animated: true });
-          }
-        }}
-        {...historyInfinite.flatListProps}
-        onScroll={handleListScroll}
-        ListHeaderComponent={
-          <View className="gap-2">
-            <LoadMore {...query} />
-            <ApiFeedback
-              error={query.error}
-              loading={query.isLoading}
-              skeletonVariant="compact"
-              onRetry={() => void query.refetch()}
-            />
-          </View>
-        }
-        ListEmptyComponent={
-          !query.isLoading && !query.isError ? (
-            <ApiFeedback empty="Start the conversation." />
-          ) : undefined
-        }
-        renderItem={({ item, index }) => {
-          const prev = index > 0 ? rows[index - 1] : null;
-          const currentDay = dayDividerLabel(item.created_at);
-          const prevDay = prev ? dayDividerLabel(prev.created_at) : "";
-          const showDayDivider = Boolean(currentDay && currentDay !== prevDay);
-          const sameAuthor =
-            !showDayDivider &&
-            prev !== null &&
-            prev.sender?.id != null &&
-            prev.sender.id === item.sender?.id &&
-            Math.abs(
-              Date.parse(item.created_at) - Date.parse(prev.created_at),
-            ) < 300_000;
+      {rows.length === 0 ? (
+        <View className="flex-1 justify-center px-4">
+          <ApiFeedback
+            error={query.error}
+            loading={query.isLoading}
+            skeletonVariant="compact"
+            empty={
+              !query.isLoading && !query.isError
+                ? "Start the conversation."
+                : undefined
+            }
+            onRetry={() => void query.refetch()}
+          />
+        </View>
+      ) : (
+        <View className="relative flex-1">
+          <FlatList<TimelineMessage>
+            testID="chat-timeline-list"
+            ref={list}
+            inverted
+            data={rows}
+            keyExtractor={(row) => {
+              if (row._optimistic) return `opt-${row._optimistic.clientId}`;
+              const matchedPair = matchedPairs.find(
+                ([srvId]) => srvId === row.id,
+              );
+              if (matchedPair) return matchedPair[1];
+              return stableKeysRef.current.get(row.id) ?? String(row.id);
+            }}
+            contentContainerClassName="gap-2 px-4 py-3"
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+            maintainVisibleContentPosition={
+              isScrolledUp
+                ? { minIndexForVisible: 0, autoscrollToTopThreshold: 300 }
+                : undefined
+            }
+            onContentSizeChange={() => {
+              if (pendingScrollToBottomRef.current) {
+                pendingScrollToBottomRef.current = false;
+                list.current?.scrollToOffset({ offset: 0, animated: true });
+              } else if (lastOffsetYRef.current <= 24) {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+              }
+            }}
+            onScrollToIndexFailed={() => undefined}
+            {...historyInfinite.flatListProps}
+            onScroll={handleListScroll}
+            scrollEventThrottle={32}
+            ListFooterComponent={
+              <View className="gap-2 pb-1">
+                <LoadMore {...query} />
+                <ApiFeedback
+                  error={query.error}
+                  onRetry={() => void query.refetch()}
+                />
+              </View>
+            }
+            renderItem={({ item, index }) => {
+              // In newest-first inverted order, index + 1 is chronologically older (visually above).
+              const older = index < rows.length - 1 ? rows[index + 1] : null;
+              const currentDay = dayDividerLabel(item.created_at);
+              const olderDay = older ? dayDividerLabel(older.created_at) : "";
+              const showDayDivider = Boolean(
+                currentDay && currentDay !== olderDay,
+              );
+              const sameAuthor =
+                !showDayDivider &&
+                older !== null &&
+                older.sender?.id != null &&
+                older.sender.id === item.sender?.id &&
+                Math.abs(
+                  Date.parse(item.created_at) - Date.parse(older.created_at),
+                ) < 300_000;
           const optMeta = item._optimistic;
           const isOwn =
             Boolean(optMeta) ||
@@ -1002,8 +1038,24 @@ export function ChatTimeline({
               </View>
             </View>
           );
-        }}
-      />
+            }}
+          />
+
+          {showJumpToLatest ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Jump to latest messages"
+              onPress={() => scrollToLatest(true)}
+              className="absolute bottom-3 right-4 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1.5 shadow-md shadow-black/10 active:bg-secondary"
+            >
+              <Icon as={ArrowDown} size={14} className="text-primary" />
+              <Text className="text-xs font-semibold text-foreground">
+                Latest
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
 
       {/* Live @ mention autocomplete tray */}
       {showMentionTray ? (
@@ -1205,7 +1257,7 @@ export function ChatTimeline({
                 value={draft.body}
                 onFocus={() =>
                   requestAnimationFrame(() =>
-                    list.current?.scrollToEnd({ animated: true }),
+                    list.current?.scrollToOffset({ offset: 0, animated: true }),
                   )
                 }
                 onSelectionChange={(e) =>
