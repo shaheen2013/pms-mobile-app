@@ -253,13 +253,15 @@ export function SlackChat({
   const keyboardHeight = useKeyboardHeight();
   const list = useRef<FlatList<SlackMessage>>(null);
   const id = useRef(newDraftId());
-  const [attempted, setAttempted] = useState(false);
+  const shouldScrollToBottomRef = useRef(true);
+  const prevRowCountRef = useRef(0);
+  const [failedRetry, setFailedRetry] = useState(false);
   const search = body.match(/@([^@\n]*)$/)?.[1];
   const options = useQuery({
     queryKey: ["slack", "mentions", conversationId, search],
     queryFn: ({ signal }) =>
       slackApi.mentions(conversationId, search ?? "", signal),
-    enabled: search !== undefined && !attempted,
+    enabled: search !== undefined && !send.isPending,
   });
   const rows = [
     ...new Map(
@@ -268,6 +270,13 @@ export function SlackChat({
         .map((m) => [m.id, m] as const),
     ).values(),
   ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  useEffect(() => {
+    if (rows.length > prevRowCountRef.current) {
+      shouldScrollToBottomRef.current = true;
+    }
+    prevRowCountRef.current = rows.length;
+  }, [rows.length]);
 
   useEffect(() => {
     watchSlackConversation(conversationId);
@@ -283,28 +292,36 @@ export function SlackChat({
   }, [keyboardHeight, rows.length]);
 
   async function submit() {
-    if (send.isPending || (!body.trim() && !files.length)) return;
+    const trimmed = body.trim();
+    const filesSnapshot = [...files];
+    const mentionsSnapshot = [...mentions];
+    if (send.isPending || (!trimmed && !filesSnapshot.length)) return;
+    const clientKey = id.current;
     setError(undefined);
-    setAttempted(true);
+    setFailedRetry(false);
+    // Clear composer synchronously and keep TextInput editable so keyboard stays open.
+    setBody("");
+    setFiles([]);
+    setMentions([]);
+    id.current = newDraftId();
+    shouldScrollToBottomRef.current = true;
     try {
       await send.mutateAsync({
         conversationId,
         replyTo: threadOf,
-        text: body.trim(),
-        files,
-        mentions,
-        clientKey: id.current,
+        text: trimmed,
+        files: filesSnapshot,
+        mentions: mentionsSnapshot,
+        clientKey,
       });
-      setBody("");
-      setFiles([]);
-      setMentions([]);
-      id.current = newDraftId();
-      setAttempted(false);
-      requestAnimationFrame(() =>
-        list.current?.scrollToEnd({ animated: true }),
-      );
     } catch (err) {
       setError(err);
+      setFailedRetry(true);
+      // Restore draft with same clientKey if user hasn't started typing something else.
+      setBody((current) => (current ? current : trimmed));
+      setFiles((current) => (current.length ? current : filesSnapshot));
+      setMentions(mentionsSnapshot);
+      id.current = clientKey;
     }
   }
 
@@ -314,9 +331,15 @@ export function SlackChat({
         ref={list}
         data={rows}
         keyExtractor={(m) => String(m.id)}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
         contentContainerClassName="gap-2.5 px-4 py-3"
+        onContentSizeChange={() => {
+          if (shouldScrollToBottomRef.current && rows.length > 0) {
+            shouldScrollToBottomRef.current = false;
+            list.current?.scrollToEnd({ animated: true });
+          }
+        }}
         {...historyInfinite.flatListProps}
         ListHeaderComponent={
           <View className="gap-2">
@@ -550,7 +573,7 @@ export function SlackChat({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${file.name}`}
-                      disabled={attempted}
+                      disabled={send.isPending}
                       onPress={() =>
                         setFiles((old) => old.filter((_, index) => index !== i))
                       }
@@ -576,7 +599,7 @@ export function SlackChat({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${file.name}`}
-                    disabled={attempted}
+                    disabled={send.isPending}
                     onPress={() =>
                       setFiles((old) => old.filter((_, index) => index !== i))
                     }
@@ -590,7 +613,7 @@ export function SlackChat({
           </ScrollView>
         ) : null}
 
-        {search !== undefined && !attempted && (options.data?.length ?? 0) > 0 ? (
+        {search !== undefined && !send.isPending && (options.data?.length ?? 0) > 0 ? (
           <View className="overflow-hidden rounded-2xl border border-border/80 bg-background">
             {options.data?.slice(0, 5).map((person, idx) => (
               <Pressable
@@ -624,7 +647,7 @@ export function SlackChat({
             size="icon"
             accessibilityLabel="Attach image"
             className="size-10 rounded-full border-border/80"
-            disabled={!canSend || attempted}
+            disabled={!canSend}
             onPress={() => {
               void pickImages()
                 .then((selected) => setFiles((old) => [...old, ...selected]))
@@ -638,7 +661,7 @@ export function SlackChat({
             size="icon"
             accessibilityLabel="Attach file"
             className="size-10 rounded-full border-border/80"
-            disabled={!canSend || attempted}
+            disabled={!canSend}
             onPress={() => {
               void pickFiles()
                 .then((selected) => setFiles((old) => [...old, ...selected]))
@@ -650,7 +673,8 @@ export function SlackChat({
           <Input
             accessibilityLabel="Slack message"
             value={body}
-            editable={canSend && !attempted}
+            editable={canSend}
+            blurOnSubmit={false}
             onChangeText={setBody}
             placeholder={
               threadOf ? "Reply in thread..." : "Write a Slack message..."
@@ -661,7 +685,7 @@ export function SlackChat({
           <Button
             variant="navy"
             size="icon"
-            accessibilityLabel={attempted ? "Retry send" : "Send Slack message"}
+            accessibilityLabel={failedRetry ? "Retry send" : "Send Slack message"}
             className="size-10 rounded-full"
             disabled={
               !canSend || send.isPending || (!body.trim() && !files.length)
@@ -669,7 +693,7 @@ export function SlackChat({
             onPress={() => void submit()}
           >
             <Icon
-              as={attempted ? RotateCcw : SendHorizontal}
+              as={failedRetry ? RotateCcw : SendHorizontal}
               size={16}
               className="text-white"
             />

@@ -20,6 +20,7 @@ export function applyMessageEvent(
   data: InfiniteData<PageResult<ApiMessage>>,
   event: CommunicationEvent,
   employeeId?: number,
+  threadParentId?: number,
 ): InfiniteData<PageResult<ApiMessage>> {
   const map = (fn: (message: ApiMessage) => ApiMessage) => ({
     ...data,
@@ -30,7 +31,8 @@ export function applyMessageEvent(
   });
   if (event.type === "message.created" && event.message) {
     const incoming = event.message;
-    if (incoming.parent_id != null) return data;
+    const expectedParent = threadParentId ?? null;
+    if ((incoming.parent_id ?? null) !== expectedParent) return data;
     if (
       data.pages.some((page) =>
         page.results.some((row) => row.id === incoming.id),
@@ -178,14 +180,46 @@ export function useLiveConnections() {
           }),
         );
       if (event.type.startsWith("message.") && event.channel_id) {
+        const replyParentId = event.message?.parent_id ?? null;
         qc.setQueryData<InfiniteData<PageResult<ApiMessage>>>(
           qk.communication.messages(event.channel_id),
-          (data) => data && applyMessageEvent(data, event, employeeId),
+          (data) => {
+            if (!data) return data;
+            if (event.type === "message.created" && replyParentId != null) {
+              return {
+                ...data,
+                pages: data.pages.map((page) => ({
+                  ...page,
+                  results: page.results.map((row) =>
+                    row.id === replyParentId
+                      ? { ...row, total_replies: (row.total_replies ?? 0) + 1 }
+                      : row,
+                  ),
+                })),
+              };
+            }
+            return applyMessageEvent(data, event, employeeId);
+          },
         );
-        if (event.message?.parent_id != null || event.type === "message.deleted") void qc.invalidateQueries({ queryKey: qk.communication.messages(event.channel_id) });
-        void qc.invalidateQueries({
-          queryKey: ["communication", "thread", event.channel_id],
-        });
+        if (replyParentId != null) {
+          qc.setQueryData<InfiniteData<PageResult<ApiMessage>>>(
+            qk.communication.thread(event.channel_id, replyParentId),
+            (data) =>
+              data && applyMessageEvent(data, event, employeeId, replyParentId),
+          );
+        }
+        if (event.type === "message.deleted") {
+          void qc.invalidateQueries({
+            queryKey: qk.communication.messages(event.channel_id),
+          });
+          void qc.invalidateQueries({
+            queryKey: ["communication", "thread", event.channel_id],
+          });
+        } else if (replyParentId == null && event.type !== "message.created") {
+          void qc.invalidateQueries({
+            queryKey: ["communication", "thread", event.channel_id],
+          });
+        }
       }
       if (
         [

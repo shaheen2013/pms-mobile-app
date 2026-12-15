@@ -1,6 +1,8 @@
 import * as WebBrowser from "expo-web-browser";
 import {
+  AlertCircle,
   AtSign,
+  Clock,
   Heart,
   ImagePlus,
   MessageCircle,
@@ -11,7 +13,15 @@ import {
   X,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Image, Pressable, ScrollView, View } from "react-native";
+import {
+  FlatList,
+  Image,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -34,7 +44,11 @@ import {
   uploadChannelFile,
   type ApiMessage,
 } from "@/lib/api/communication";
-import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
+import {
+  getApiErrorMessage,
+  isRemoteHttpUrl,
+  resolveMediaUrl,
+} from "@/lib/api/config";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import {
   useMessages,
@@ -43,12 +57,37 @@ import {
   useToggleMessageLike,
 } from "@/lib/api/hooks/use-communication";
 import type { ChannelMember } from "@/lib/api/types/communication";
-import { isImageFile, pickFiles, pickImages } from "@/lib/api/uploads";
+import {
+  isImageFile,
+  pickFiles,
+  pickImages,
+  type UploadFile,
+} from "@/lib/api/uploads";
 import { parseRichTextBlocks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getCommunicationClient } from "@/lib/ws/communication-client";
 import { useAuthStore } from "@/store/use-auth-store";
-import { emptyDraft, useChatStore } from "@/store/use-chat-store";
+import {
+  emptyDraft,
+  newDraftId,
+  useChatStore,
+} from "@/store/use-chat-store";
+
+type OptimisticMessage = {
+  clientId: string;
+  tempId: number;
+  body: string;
+  files: UploadFile[];
+  fileIds: number[];
+  mentionIds: number[];
+  created_at: string;
+  status: "sending" | "confirmed" | "failed";
+  errorMessage?: string;
+};
+
+type TimelineMessage = ApiMessage & {
+  _optimistic?: OptimisticMessage;
+};
 
 function initialsOf(name: string): string {
   return name
@@ -113,7 +152,7 @@ export function ChatTimeline({
   const patch = (input: Partial<typeof draft>) =>
     useChatStore.getState().patchDraft(key, { ...draft, ...input });
   const [error, setError] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
+  const [optimistic, setOptimistic] = useState<OptimisticMessage[]>([]);
   const [cursorPos, setCursorPos] = useState(0);
   const [mentionPickerForced, setMentionPickerForced] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -127,21 +166,89 @@ export function ChatTimeline({
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const lastTyping = useRef(0);
-  const list = useRef<FlatList<ApiMessage>>(null);
-  const controller = useRef<AbortController | null>(null);
+  const list = useRef<FlatList<TimelineMessage>>(null);
+  const controllers = useRef<Set<AbortController>>(new Set());
+  const nextTempId = useRef(-1);
   const alive = useRef(true);
+  const isNearBottomRef = useRef(true);
+  const shouldScrollToBottomRef = useRef(true);
+  const prevServerCountRef = useRef(0);
 
-  const raw = query.data?.pages.flatMap((page) => page.results) ?? [];
-  const rows = [
-    ...new Map(
-      raw
-        .filter((m) =>
-          parentId ? m.parent_id === parentId : m.parent_id == null,
-        )
-        .map((m) => [m.id, m]),
-    ).values(),
-  ].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const latest = rows.at(-1)?.id;
+  const serverRows = useMemo(() => {
+    const raw = query.data?.pages.flatMap((page) => page.results) ?? [];
+    return [
+      ...new Map(
+        raw
+          .filter((m) =>
+            parentId ? m.parent_id === parentId : m.parent_id == null,
+          )
+          .map((m) => [m.id, m]),
+      ).values(),
+    ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [query.data, parentId]);
+
+  // Drop confirmed optimistic items as soon as the matching server message
+  // arrives so there is never a duplicate bubble or a disappear/reappear flash.
+  const activeOptimistic = useMemo(() => {
+    const myId = me.data?.id;
+    return optimistic.filter((opt) => {
+      if (opt.status !== "confirmed") return true;
+      const optTime = Date.parse(opt.created_at);
+      const matched = serverRows.some((srv) => {
+        if (myId != null && srv.sender?.id != null && srv.sender.id !== myId) {
+          return false;
+        }
+        const srvTime = Date.parse(srv.created_at);
+        if (Math.abs(srvTime - optTime) > 120_000) return false;
+        const srvText = messageText(srv.body ?? "").trim();
+        const optText = opt.body.trim();
+        if (optText && srvText === optText) return true;
+        if (!optText && opt.files.length > 0 && (srv.files?.length ?? 0) > 0) {
+          return true;
+        }
+        return false;
+      });
+      return !matched;
+    });
+  }, [optimistic, serverRows, me.data?.id]);
+
+  const rows = useMemo<TimelineMessage[]>(() => {
+    if (activeOptimistic.length === 0) return serverRows;
+    const sender = me.data
+      ? {
+          id: me.data.id ?? 0,
+          full_name: me.data.full_name ?? "You",
+          image: me.data.image ?? null,
+        }
+      : { id: 0, full_name: "You", image: null };
+    const optimisticAsMessages: TimelineMessage[] = activeOptimistic.map(
+      (opt) => ({
+        id: opt.tempId,
+        parent_id: parentId ?? null,
+        sender,
+        body: opt.body,
+        edited: false,
+        created_at: opt.created_at,
+        files: opt.files.map((file, idx) => ({
+          id: opt.tempId * 100 - idx - 1,
+          file: file.uri,
+          filename: file.name,
+        })),
+        _optimistic: opt,
+      }),
+    );
+    return [...serverRows, ...optimisticAsMessages];
+  }, [serverRows, activeOptimistic, me.data, parentId]);
+
+  const latest = serverRows.at(-1)?.id;
+
+  // Auto-scroll when a new message arrives from the server while user is near the bottom.
+  useEffect(() => {
+    if (serverRows.length > prevServerCountRef.current && isNearBottomRef.current) {
+      shouldScrollToBottomRef.current = true;
+    }
+    prevServerCountRef.current = serverRows.length;
+  }, [serverRows.length]);
 
   const knownMentionNames = useMemo(
     () => members.map((m) => m.name).filter(Boolean),
@@ -166,9 +273,11 @@ export function ChatTimeline({
 
   useEffect(() => {
     alive.current = true;
+    const activeControllers = controllers.current;
     return () => {
       alive.current = false;
-      controller.current?.abort();
+      activeControllers.forEach((ctrl) => ctrl.abort());
+      activeControllers.clear();
     };
   }, []);
 
@@ -267,44 +376,123 @@ export function ChatTimeline({
     }
   }
 
-  async function submit() {
-    if (busy || (!draft.body.trim() && !draft.files.length)) return;
-    setError(undefined);
-    setBusy(true);
-    setMentionPickerForced(false);
-    controller.current = new AbortController();
+  async function deliverOptimistic(item: OptimisticMessage) {
+    const ctrl = new AbortController();
+    controllers.current.add(ctrl);
     try {
-      const ids = [...draft.fileIds];
-      for (const file of draft.files.slice(ids.length)) {
-        ids.push(
-          await uploadChannelFile(channelId, file, controller.current.signal),
+      let ids = [...item.fileIds];
+      for (const file of item.files.slice(ids.length)) {
+        const uploadedId = await uploadChannelFile(
+          channelId,
+          file,
+          ctrl.signal,
         );
-        useChatStore
-          .getState()
-          .patchDraft(key, { fileIds: [...ids], clientId: draft.clientId });
+        ids = [...ids, uploadedId];
+        if (alive.current) {
+          const nextIds = ids;
+          setOptimistic((old) =>
+            old.map((entry) =>
+              entry.clientId === item.clientId
+                ? { ...entry, fileIds: nextIds }
+                : entry,
+            ),
+          );
+        }
       }
-      const trimmedBody = draft.body.trim();
-      const mentionIds = members
-        .filter((m) => trimmedBody.includes(`@${m.name}`))
-        .map((m) => m.id);
-      useChatStore.getState().patchDraft(key, { attempted: true });
       await send.mutateAsync({
-        clientId: draft.clientId,
-        body: trimmedBody,
+        clientId: item.clientId,
+        body: item.body,
         fileIds: ids,
-        mentionIds,
+        mentionIds: item.mentionIds,
       });
-      useChatStore.getState().clearDraft(key);
-      setFallback(emptyDraft());
-      setCursorPos(0);
-      requestAnimationFrame(() =>
-        list.current?.scrollToEnd({ animated: true }),
-      );
+      if (alive.current) {
+        setOptimistic((old) =>
+          old.map((entry) =>
+            entry.clientId === item.clientId
+              ? { ...entry, status: "confirmed", errorMessage: undefined }
+              : entry,
+          ),
+        );
+      }
     } catch (err) {
-      if (alive.current) setError(err);
+      if (alive.current) {
+        const message = getApiErrorMessage(err, "Failed to send message.");
+        setOptimistic((old) =>
+          old.map((entry) =>
+            entry.clientId === item.clientId
+              ? { ...entry, status: "failed", errorMessage: message }
+              : entry,
+          ),
+        );
+      }
     } finally {
-      if (alive.current) setBusy(false);
+      controllers.current.delete(ctrl);
     }
+  }
+
+  function submit() {
+    const trimmedBody = draft.body.trim();
+    const filesSnapshot = [...draft.files];
+    const fileIdsSnapshot = [...draft.fileIds];
+    if (!trimmedBody && filesSnapshot.length === 0) return;
+
+    setError(undefined);
+    setMentionPickerForced(false);
+
+    const mentionIds = members
+      .filter((m) => trimmedBody.includes(`@${m.name}`))
+      .map((m) => m.id);
+    const optimisticItem: OptimisticMessage = {
+      clientId: draft.clientId || newDraftId(),
+      tempId: nextTempId.current--,
+      body: trimmedBody,
+      files: filesSnapshot,
+      fileIds: fileIdsSnapshot,
+      mentionIds,
+      created_at: new Date().toISOString(),
+      status: "sending",
+    };
+
+    // Clear the composer synchronously while keeping TextInput editable so
+    // the keyboard stays open and the user can immediately type the next message.
+    useChatStore.getState().clearDraft(key);
+    setFallback(emptyDraft());
+    setCursorPos(0);
+
+    shouldScrollToBottomRef.current = true;
+    isNearBottomRef.current = true;
+    setOptimistic([...activeOptimistic, optimisticItem]);
+    void deliverOptimistic(optimisticItem);
+  }
+
+  function retryOptimistic(clientId: string) {
+    const target = optimistic.find((entry) => entry.clientId === clientId);
+    if (!target) return;
+    const retried: OptimisticMessage = {
+      ...target,
+      status: "sending",
+      errorMessage: undefined,
+    };
+    setOptimistic((old) =>
+      old.map((entry) => (entry.clientId === clientId ? retried : entry)),
+    );
+    void deliverOptimistic(retried);
+  }
+
+  function dismissOptimistic(clientId: string) {
+    const target = optimistic.find((entry) => entry.clientId === clientId);
+    if (target?.fileIds.length) {
+      void deleteChannelFiles(channelId, target.fileIds).catch(() => undefined);
+    }
+    setOptimistic((old) => old.filter((entry) => entry.clientId !== clientId));
+  }
+
+  function handleListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    historyInfinite.flatListProps.onScroll?.(event);
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromBottom =
+      contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    isNearBottomRef.current = distanceFromBottom < 140;
   }
 
   async function remove(index: number) {
@@ -322,7 +510,7 @@ export function ChatTimeline({
 
   const typingNames = Object.values(typing).map((v) => v.name);
   const canSend =
-    connected && !busy && (draft.body.trim().length > 0 || draft.files.length > 0);
+    connected && (draft.body.trim().length > 0 || draft.files.length > 0);
 
   return (
     <View className="flex-1 bg-background">
@@ -441,15 +629,24 @@ export function ChatTimeline({
         </View>
       ) : null}
 
-      <FlatList<ApiMessage>
+      <FlatList<TimelineMessage>
         ref={list}
         data={rows}
-        keyExtractor={(row) => String(row.id)}
+        keyExtractor={(row) =>
+          row._optimistic ? `opt-${row._optimistic.clientId}` : String(row.id)
+        }
         contentContainerClassName="gap-2 px-4 py-3"
         keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
         onScrollToIndexFailed={() => undefined}
+        onContentSizeChange={() => {
+          if (shouldScrollToBottomRef.current && rows.length > 0) {
+            shouldScrollToBottomRef.current = false;
+            list.current?.scrollToEnd({ animated: true });
+          }
+        }}
         {...historyInfinite.flatListProps}
+        onScroll={handleListScroll}
         ListHeaderComponent={
           <View className="gap-2">
             <LoadMore {...query} />
@@ -479,8 +676,10 @@ export function ChatTimeline({
             Math.abs(
               Date.parse(item.created_at) - Date.parse(prev.created_at),
             ) < 300_000;
+          const optMeta = item._optimistic;
           const isOwn =
-            me.data?.id != null && item.sender?.id === me.data.id;
+            Boolean(optMeta) ||
+            (me.data?.id != null && item.sender?.id === me.data.id);
           const senderName = item.sender?.full_name ?? "Member";
           const senderAvatar = resolveMediaUrl(item.sender?.image);
           const timeLabel = new Date(item.created_at).toLocaleTimeString([], {
@@ -534,9 +733,12 @@ export function ChatTimeline({
                 <View
                   className={cn(
                     "min-w-0 flex-1 rounded-2xl border px-3.5 py-2.5",
-                    isOwn
-                      ? "border-pastel-info-border bg-pastel-info/25"
-                      : "border-border/70 bg-card",
+                    optMeta?.status === "failed"
+                      ? "border-destructive/40 bg-destructive/5"
+                      : isOwn
+                        ? "border-pastel-info-border bg-pastel-info/25"
+                        : "border-border/70 bg-card",
+                    optMeta?.status === "sending" && "opacity-80",
                   )}
                 >
                   {!sameAuthor ? (
@@ -606,66 +808,128 @@ export function ChatTimeline({
                         </View>
                       ) : null}
 
-                      <View className="mt-2 flex-row items-center gap-2">
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={!connected || like.isPending}
-                          onPress={() => like.mutate(item)}
-                          className={cn(
-                            "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                            item.liked_by_me
-                              ? "border-pastel-info-border bg-pastel-info"
-                              : "border-border/70 bg-secondary/40",
-                          )}
-                        >
-                          <Icon
-                            as={Heart}
-                            size={12}
-                            className={
-                              item.liked_by_me
-                                ? "text-primary"
-                                : "text-muted-foreground"
-                            }
-                          />
-                          <Text
-                            className={cn(
-                              "text-micro font-semibold",
-                              item.liked_by_me
-                                ? "text-primary"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            {item.liked_by?.length
-                              ? `${item.liked_by.length}`
-                              : "Like"}
-                          </Text>
-                        </Pressable>
-
-                        {onThread ? (
+                      {optMeta ? (
+                        <View className="mt-2 flex-row flex-wrap items-center gap-2">
+                          {optMeta.status === "sending" ? (
+                            <View className="flex-row items-center gap-1">
+                              <Icon
+                                as={Clock}
+                                size={11}
+                                className="text-muted-foreground"
+                              />
+                              <Text className="text-micro font-medium text-muted-foreground">
+                                Sending...
+                              </Text>
+                            </View>
+                          ) : optMeta.status === "failed" ? (
+                            <>
+                              <View className="flex-row items-center gap-1">
+                                <Icon
+                                  as={AlertCircle}
+                                  size={12}
+                                  className="text-destructive"
+                                />
+                                <Text className="text-micro font-medium text-destructive">
+                                  {optMeta.errorMessage || "Failed to send"}
+                                </Text>
+                              </View>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Retry message ${optMeta.clientId}`}
+                                onPress={() => retryOptimistic(optMeta.clientId)}
+                                className="flex-row items-center gap-1 rounded-full border border-primary/35 bg-pastel-info px-2.5 py-0.5"
+                              >
+                                <Icon
+                                  as={RotateCcw}
+                                  size={11}
+                                  className="text-primary"
+                                />
+                                <Text className="text-micro font-semibold text-primary">
+                                  Retry
+                                </Text>
+                              </Pressable>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Dismiss failed message ${optMeta.clientId}`}
+                                onPress={() =>
+                                  dismissOptimistic(optMeta.clientId)
+                                }
+                                className="flex-row items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-0.5"
+                              >
+                                <Icon
+                                  as={X}
+                                  size={11}
+                                  className="text-muted-foreground"
+                                />
+                                <Text className="text-micro font-medium text-muted-foreground">
+                                  Remove
+                                </Text>
+                              </Pressable>
+                            </>
+                          ) : null}
+                        </View>
+                      ) : (
+                        <View className="mt-2 flex-row items-center gap-2">
                           <Pressable
                             accessibilityRole="button"
-                            onPress={() => onThread(item.id)}
-                            className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
+                            disabled={!connected || like.isPending}
+                            onPress={() => like.mutate(item)}
+                            className={cn(
+                              "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                              item.liked_by_me
+                                ? "border-pastel-info-border bg-pastel-info"
+                                : "border-border/70 bg-secondary/40",
+                            )}
                           >
                             <Icon
-                              as={MessageCircle}
+                              as={Heart}
                               size={12}
-                              className="text-muted-foreground"
+                              className={
+                                item.liked_by_me
+                                  ? "text-primary"
+                                  : "text-muted-foreground"
+                              }
                             />
-                            <Text className="text-micro font-semibold text-muted-foreground">
-                              {item.total_replies
-                                ? `${item.total_replies} replies`
-                                : "Reply"}
+                            <Text
+                              className={cn(
+                                "text-micro font-semibold",
+                                item.liked_by_me
+                                  ? "text-primary"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              {item.liked_by?.length
+                                ? `${item.liked_by.length}`
+                                : "Like"}
                             </Text>
                           </Pressable>
-                        ) : null}
 
-                        {sameAuthor ? (
-                          <Text className="ml-auto text-micro text-muted-foreground">
-                            {timeLabel}
-                          </Text>
-                        ) : null}
-                      </View>
+                          {onThread ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => onThread(item.id)}
+                              className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
+                            >
+                              <Icon
+                                as={MessageCircle}
+                                size={12}
+                                className="text-muted-foreground"
+                              />
+                              <Text className="text-micro font-semibold text-muted-foreground">
+                                {item.total_replies
+                                  ? `${item.total_replies} replies`
+                                  : "Reply"}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+
+                          {sameAuthor ? (
+                            <Text className="ml-auto text-micro text-muted-foreground">
+                              {timeLabel}
+                            </Text>
+                          ) : null}
+                        </View>
+                      )}
                     </>
                   ) : null}
                 </View>
@@ -799,7 +1063,6 @@ export function ChatTimeline({
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${file.name}`}
-                        disabled={busy || draft.attempted}
                         onPress={() => void remove(index)}
                         className="absolute right-1 top-1 size-5 items-center justify-center rounded-full bg-black/65"
                       >
@@ -827,7 +1090,6 @@ export function ChatTimeline({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${file.name}`}
-                      disabled={busy || draft.attempted}
                       onPress={() => void remove(index)}
                       className="size-5 items-center justify-center rounded-full bg-background"
                     >
@@ -839,12 +1101,6 @@ export function ChatTimeline({
             </ScrollView>
           ) : null}
 
-          {draft.attempted && error ? (
-            <Text className="px-1 text-xs text-muted-foreground">
-              This send is unconfirmed. Retry keeps the same message identity.
-            </Text>
-          ) : null}
-
           <View className="flex-row items-end gap-1.5">
             {members.length > 0 ? (
               <Button
@@ -852,7 +1108,6 @@ export function ChatTimeline({
                 size="icon"
                 accessibilityLabel="Mention teammate"
                 className="size-10 rounded-full border-border/80"
-                disabled={busy || draft.attempted}
                 onPress={() => setMentionPickerForced((v) => !v)}
               >
                 <Icon
@@ -870,7 +1125,6 @@ export function ChatTimeline({
               size="icon"
               accessibilityLabel="Attach image"
               className="size-10 rounded-full border-border/80"
-              disabled={busy || draft.attempted}
               onPress={() => void attachImages()}
             >
               <Icon as={ImagePlus} size={16} className="text-primary" />
@@ -881,7 +1135,6 @@ export function ChatTimeline({
               size="icon"
               accessibilityLabel="Attach file"
               className="size-10 rounded-full border-border/80"
-              disabled={busy || draft.attempted}
               onPress={() => void attach()}
             >
               <Icon as={Paperclip} size={16} className="text-muted-foreground" />
@@ -893,7 +1146,7 @@ export function ChatTimeline({
                 parentId ? "Reply in thread..." : "Message or type @ to mention"
               }
               multiline
-              editable={!busy && !draft.attempted}
+              blurOnSubmit={false}
               value={draft.body}
               onFocus={() =>
                 requestAnimationFrame(() =>
@@ -920,16 +1173,12 @@ export function ChatTimeline({
             <Button
               variant="navy"
               size="icon"
-              accessibilityLabel={draft.attempted ? "Retry send" : "Send"}
+              accessibilityLabel="Send"
               className="size-10 rounded-full"
               disabled={!canSend}
-              onPress={() => void submit()}
+              onPress={submit}
             >
-              <Icon
-                as={draft.attempted ? RotateCcw : SendHorizontal}
-                size={16}
-                className="text-white"
-              />
+              <Icon as={SendHorizontal} size={16} className="text-white" />
             </Button>
           </View>
         </View>

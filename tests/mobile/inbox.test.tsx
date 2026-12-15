@@ -19,6 +19,12 @@ import { apiClient } from "@/lib/api/authenticated-client";
 import { resolveChannelFileUrl } from "@/lib/api/communication";
 import { notificationDestination } from "@/lib/api/notifications";
 import type { Notification } from "@/lib/api/types/notifications";
+import {
+  bindCommunicationClient,
+  type CommunicationClient,
+} from "@/lib/ws/communication-client";
+import { applyMessageEvent } from "@/lib/ws/live-connections";
+import { useChatStore } from "@/store/use-chat-store";
 
 jest.mock("@/lib/api/authenticated-client", () => ({
   apiClient: { request: jest.fn() },
@@ -71,6 +77,8 @@ describe("Inbox UX upgrades", () => {
 
   afterEach(async () => {
     await cleanup();
+    bindCommunicationClient(null);
+    useChatStore.getState().reset();
     qc.clear();
   });
 
@@ -441,5 +449,96 @@ describe("Inbox UX upgrades", () => {
     await screen.rerender(<AppTabBar {...props} inboxUnreadCount={128} />);
     expect(screen.getByLabelText("Inbox, 128 unread")).toBeTruthy();
     expect(screen.getByText("99+")).toBeTruthy();
+  });
+
+  test("ChatTimeline shows optimistic message immediately, keeps input editable for keyboard, and supports Retry on failure", async () => {
+    let resolveFirst!: () => void;
+    let rejectSecond!: (err: Error) => void;
+    const sendMock = jest
+      .fn<CommunicationClient["send"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectSecond = reject;
+          }),
+      );
+
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: sendMock,
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return { next: null, results: [] };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={9} />, {
+      wrapper: Wrapper,
+    });
+
+    const input = await screen.findByLabelText("Message");
+    await fireEvent.changeText(input, "First instant message");
+    await fireEvent.press(screen.getByLabelText("Send"));
+
+    // Appears immediately before the server resolves, composer clears and stays editable (keyboard stays open)
+    expect(await screen.findByText("First instant message")).toBeTruthy();
+    expect(screen.getByText("Sending...")).toBeTruthy();
+    expect(screen.getByLabelText("Message").props.value).toBe("");
+    expect(screen.getByLabelText("Message").props.editable).not.toBe(false);
+
+    // User can immediately type and send a second message while first is still sending
+    await fireEvent.changeText(
+      screen.getByLabelText("Message"),
+      "Second message",
+    );
+    await fireEvent.press(screen.getByLabelText("Send"));
+    expect(await screen.findByText("Second message")).toBeTruthy();
+
+    resolveFirst();
+    rejectSecond(new Error("Network lost"));
+
+    expect(await screen.findByText("Network lost")).toBeTruthy();
+    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByLabelText("Message").props.editable).not.toBe(false);
+
+    // applyMessageEvent inserts live thread replies directly into the thread cache
+    const threadState = {
+      pages: [{ results: [], next: null }],
+      pageParams: [null],
+    };
+    const nextThread = applyMessageEvent(
+      threadState,
+      {
+        type: "message.created",
+        channel_id: 9,
+        message: {
+          id: 88,
+          parent_id: 50,
+          sender: { id: 7, full_name: "Ada", image: null },
+          body: "Live reply",
+          edited: false,
+          created_at: "2026-12-15T07:00:00Z",
+        },
+      },
+      7,
+      50,
+    );
+    expect(nextThread.pages[0].results.map((m) => m.id)).toEqual([88]);
   });
 });
