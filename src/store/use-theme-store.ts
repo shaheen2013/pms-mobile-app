@@ -30,6 +30,7 @@ const WEB_DARK_VARS: Record<string, string> = {
   "--input": "222 28% 23%",
   "--ring": "214 92% 62%",
   "--brand-navy": "214 85% 48%",
+  "--header-surface": "222 44% 9%",
   "--bright-blue": "214 92% 62%",
   "--pastel-success": "143 42% 16%",
   "--pastel-info": "214 55% 18%",

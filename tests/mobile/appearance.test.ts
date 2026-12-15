@@ -25,6 +25,12 @@ test('cold start overrides a dark system appearance with light', () => {
   setter.mockRestore(); getter.mockRestore();
 });
 
+test('theme tokens distinguish dark header surface from CTA brand navy', () => {
+  expect(THEME.light.headerSurface).toBe(THEME.light.brandNavy);
+  expect(THEME.dark.headerSurface).toBe('#0D1322');
+  expect(THEME.dark.headerSurface).not.toBe(THEME.dark.brandNavy);
+});
+
 test('theme store toggles between light and dark mode and syncs NativeWind CSS + SystemUI', () => {
   const setter = jest.spyOn(Appearance, 'setColorScheme').mockImplementation(() => {});
   const sysBgSpy = jest
