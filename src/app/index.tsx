@@ -135,7 +135,7 @@ export default function SplashScreen() {
   }));
 
   return (
-    <SafeAreaView className="relative flex-1 overflow-hidden bg-brand-navy">
+    <SafeAreaView className="relative flex-1 overflow-hidden bg-header-surface">
       <StatusBar style="light" />
       <View pointerEvents="none" className="absolute inset-0">
         <BrandWaves />

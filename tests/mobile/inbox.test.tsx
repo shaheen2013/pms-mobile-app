@@ -19,6 +19,12 @@ import { apiClient } from "@/lib/api/authenticated-client";
 import { resolveChannelFileUrl } from "@/lib/api/communication";
 import { notificationDestination } from "@/lib/api/notifications";
 import type { Notification } from "@/lib/api/types/notifications";
+import {
+  bindCommunicationClient,
+  type CommunicationClient,
+} from "@/lib/ws/communication-client";
+import { applyMessageEvent } from "@/lib/ws/live-connections";
+import { useChatStore } from "@/store/use-chat-store";
 
 jest.mock("@/lib/api/authenticated-client", () => ({
   apiClient: { request: jest.fn() },
@@ -71,6 +77,8 @@ describe("Inbox UX upgrades", () => {
 
   afterEach(async () => {
     await cleanup();
+    bindCommunicationClient(null);
+    useChatStore.getState().reset();
     qc.clear();
   });
 
@@ -441,5 +449,344 @@ describe("Inbox UX upgrades", () => {
     await screen.rerender(<AppTabBar {...props} inboxUnreadCount={128} />);
     expect(screen.getByLabelText("Inbox, 128 unread")).toBeTruthy();
     expect(screen.getByText("99+")).toBeTruthy();
+  });
+
+  test("ChatTimeline shows optimistic message immediately, keeps input editable for keyboard, and supports Retry on failure", async () => {
+    let resolveFirst!: () => void;
+    let rejectSecond!: (err: Error) => void;
+    const sendMock = jest
+      .fn<CommunicationClient["send"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectSecond = reject;
+          }),
+      );
+
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: sendMock,
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return { next: null, results: [] };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={9} />, {
+      wrapper: Wrapper,
+    });
+
+    const input = await screen.findByLabelText("Message");
+    await fireEvent.changeText(input, "First instant message");
+    await fireEvent.press(screen.getByLabelText("Send"));
+
+    // Appears immediately before the server resolves, composer clears and stays editable (keyboard stays open)
+    expect(await screen.findByText("First instant message")).toBeTruthy();
+    expect(screen.getByText("Sending...")).toBeTruthy();
+    expect(screen.getByLabelText("Message").props.value).toBe("");
+    expect(screen.getByLabelText("Message").props.editable).not.toBe(false);
+
+    // User can immediately type and send a second message while first is still sending
+    await fireEvent.changeText(
+      screen.getByLabelText("Message"),
+      "Second message",
+    );
+    await fireEvent.press(screen.getByLabelText("Send"));
+    expect(await screen.findByText("Second message")).toBeTruthy();
+
+    resolveFirst();
+    rejectSecond(new Error("Network lost"));
+
+    expect(await screen.findByText("Network lost")).toBeTruthy();
+    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByLabelText("Message").props.editable).not.toBe(false);
+
+    // applyMessageEvent inserts live thread replies directly into the thread cache
+    const threadState = {
+      pages: [{ results: [], next: null }],
+      pageParams: [null],
+    };
+    const nextThread = applyMessageEvent(
+      threadState,
+      {
+        type: "message.created",
+        channel_id: 9,
+        message: {
+          id: 88,
+          parent_id: 50,
+          sender: { id: 7, full_name: "Ada", image: null },
+          body: "Live reply",
+          edited: false,
+          created_at: "2026-12-15T07:00:00Z",
+        },
+      },
+      7,
+      50,
+    );
+    expect(nextThread.pages[0].results.map((m) => m.id)).toEqual([88]);
+  });
+
+  test("ChatTimeline toggles message Like optimistically in main & thread caches and rolls back on disconnect", async () => {
+    const frameMock = jest.fn<CommunicationClient["frame"]>(() => true);
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: frameMock,
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          next: null,
+          results: [
+            {
+              id: 701,
+              parent_id: null,
+              sender: { id: 8, full_name: "Grace Hopper", image: null },
+              body: "Optimistic like test",
+              edited: false,
+              created_at: "2026-12-15T06:00:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={12} />, {
+      wrapper: Wrapper,
+    });
+
+    const likeBtn = await screen.findByLabelText("Like message 701");
+    await fireEvent.press(likeBtn);
+
+    // Updates immediately without waiting for server WS echo
+    expect(await screen.findByLabelText("Unlike message 701")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(frameMock).toHaveBeenCalledWith({
+      action: "like",
+      channel_id: 12,
+      message_id: 701,
+    });
+
+    // Rapid second tap immediately unlikes
+    await fireEvent.press(screen.getByLabelText("Unlike message 701"));
+    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    expect(frameMock).toHaveBeenLastCalledWith({
+      action: "like_remove",
+      channel_id: 12,
+      message_id: 701,
+    });
+
+    // Failure rolls back optimistic like cleanly
+    frameMock.mockReturnValueOnce(false);
+    await fireEvent.press(screen.getByLabelText("Like message 701"));
+    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    expect(
+      await screen.findByText("Not connected. Please try again."),
+    ).toBeTruthy();
+  });
+
+  test("ChatTimeline replaces @ button with modern Emoji picker tray and still supports typing @ mentions", async () => {
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return { next: null, results: [] };
+      }
+      return [];
+    });
+
+    const screen = await render(
+      <ChatTimeline
+        channelId={15}
+        members={[
+          {
+            id: 55,
+            membership_id: 1,
+            name: "Grace Hopper",
+            avatar_url: null,
+            is_me: false,
+          },
+        ]}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    const input = await screen.findByLabelText("Message");
+    // Standalone @ mention button is gone; Emoji picker button is present
+    expect(screen.queryByLabelText("Mention teammate")).toBeNull();
+    const emojiBtn = screen.getByLabelText("Open emoji picker");
+    await fireEvent.press(emojiBtn);
+
+    expect(await screen.findByTestId("emoji-picker-tray")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Insert emoji 🔥"));
+    expect(screen.getByLabelText("Message").props.value).toBe("🔥");
+
+    // Switch emoji category and insert another emoji
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Emoji category Work" }),
+    );
+    await fireEvent.press(screen.getByLabelText("Insert emoji 💡"));
+    expect(screen.getByLabelText("Message").props.value).toBe("🔥💡");
+
+    // Typing @ still triggers live mention tray and replaces emoji tray cleanly
+    await fireEvent.changeText(input, "🔥💡 @gra");
+    expect(await screen.findByLabelText("Mention Grace Hopper")).toBeTruthy();
+    expect(screen.queryByTestId("emoji-picker-tray")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Mention Grace Hopper"));
+    expect(screen.getByLabelText("Message").props.value).toBe(
+      "🔥💡 @Grace Hopper ",
+    );
+  });
+
+  test("ChatTimeline uses bottom-anchored inverted FlatList newest-first and Latest jump pill", async () => {
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          count: 2,
+          next: null,
+          results: [
+            {
+              id: 701,
+              parent_id: null,
+              sender: { id: 22, full_name: "Ada Lovelace", image: null },
+              body: "Older message",
+              edited: false,
+              created_at: "2026-12-15T06:00:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [],
+            },
+            {
+              id: 702,
+              parent_id: null,
+              sender: { id: 10, full_name: "Grace Hopper", image: null },
+              body: "Newest image caption",
+              edited: false,
+              created_at: "2026-12-15T06:05:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [
+                {
+                  id: 99,
+                  file: "communications/tall-shot.png",
+                  file_name: "tall-shot.png",
+                  file_type: "image/png",
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={12} />, {
+      wrapper: Wrapper,
+    });
+
+    await screen.findByText("Newest image caption");
+    const flatList = screen.getByTestId("chat-timeline-list");
+    expect(flatList.props.inverted).toBe(true);
+    expect(flatList.props.maintainVisibleContentPosition).toBeUndefined();
+    expect(flatList.props.data.map((m: { id: number }) => m.id)).toEqual([
+      702, 701,
+    ]);
+    expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+
+    fireEvent.scroll(flatList, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 320 },
+        contentSize: { width: 390, height: 1200 },
+        layoutMeasurement: { width: 390, height: 700 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("chat-timeline-list").props
+          .maintainVisibleContentPosition,
+      ).toEqual({
+        minIndexForVisible: 0,
+        autoscrollToTopThreshold: 300,
+      });
+    });
+
+    // Sending a new message releases scroll anchor and puts the new message at index 0 (visual bottom)
+    await fireEvent.changeText(screen.getByLabelText("Message"), "Fresh reply");
+    await fireEvent.press(screen.getByLabelText("Send"));
+    await screen.findByText("Fresh reply");
+    expect(
+      screen.getByTestId("chat-timeline-list").props
+        .maintainVisibleContentPosition,
+    ).toBeUndefined();
+    expect(
+      screen.getByTestId("chat-timeline-list").props.data[0].body,
+    ).toBe("Fresh reply");
+    expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+
+    // Scroll up again and test Latest jump pill
+    fireEvent.scroll(screen.getByTestId("chat-timeline-list"), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 320 },
+        contentSize: { width: 390, height: 1200 },
+        layoutMeasurement: { width: 390, height: 700 },
+      },
+    });
+
+    const jumpBtn = await screen.findByLabelText("Jump to latest messages");
+    await fireEvent.press(jumpBtn);
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
+    });
   });
 });

@@ -162,7 +162,7 @@ export function AppHeader() {
   return (
     <SafeAreaView
       edges={["top"]}
-      className="relative overflow-hidden bg-brand-navy"
+      className="relative overflow-hidden bg-header-surface"
     >
       <View pointerEvents="none" className="absolute inset-0">
         <BrandWaves />
@@ -206,9 +206,9 @@ export function AppHeader() {
           {unread > 0 && (
             <View
               pointerEvents="none"
-              className="absolute right-1 top-1 min-w-4 items-center justify-center rounded-full border border-brand-navy bg-warning px-1"
+              className="absolute right-1 top-1 min-w-4 items-center justify-center rounded-full border border-header-surface bg-warning px-1"
             >
-              <Text className="text-micro font-bold text-brand-navy">
+              <Text className="text-micro font-bold text-slate-950">
                 {unread > 99 ? "99+" : String(unread)}
               </Text>
             </View>

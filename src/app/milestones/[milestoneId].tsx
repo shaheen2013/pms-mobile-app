@@ -314,9 +314,9 @@ export default function MilestoneSprintsScreen() {
   }
 
   return (
-    <View className="flex-1 bg-muted">
+    <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
-      <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
+      <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
         <SafeAreaView
           edges={["top"]}
           className="flex-row items-center gap-2.5 px-4 py-3"

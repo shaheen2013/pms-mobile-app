@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowDown,
   Download,
   ImagePlus,
   MessageCircle,
@@ -7,6 +8,7 @@ import {
   PencilLine,
   RotateCcw,
   SendHorizontal,
+  Smile,
   Trash2,
   X,
   ZoomIn,
@@ -32,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -237,7 +240,7 @@ export function SlackChat({
   openThread: (id: number) => void;
 }) {
   const query = useSlackMessages(conversationId, threadOf);
-  const historyInfinite = useInfiniteScroll(query, { direction: "top" });
+  const historyInfinite = useInfiniteScroll(query, { direction: "bottom" });
   const send = useSlackSend();
   const action = useSlackAction();
   const [body, setBody] = useState("");
@@ -253,21 +256,32 @@ export function SlackChat({
   const keyboardHeight = useKeyboardHeight();
   const list = useRef<FlatList<SlackMessage>>(null);
   const id = useRef(newDraftId());
-  const [attempted, setAttempted] = useState(false);
+  const prevKeyboardHeightRef = useRef(0);
+  const lastOffsetYRef = useRef(0);
+  const pendingScrollToBottomRef = useRef(false);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const [failedRetry, setFailedRetry] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [cursorPos, setCursorPos] = useState(0);
   const search = body.match(/@([^@\n]*)$/)?.[1];
   const options = useQuery({
     queryKey: ["slack", "mentions", conversationId, search],
     queryFn: ({ signal }) =>
       slackApi.mentions(conversationId, search ?? "", signal),
-    enabled: search !== undefined && !attempted,
+    enabled: search !== undefined && !send.isPending,
   });
+  // Newest-first order so inverted FlatList opens anchored at the very bottom
+  // and tall images/messages stay 100% visible above the composer.
   const rows = [
     ...new Map(
       (query.data?.pages.flatMap((p) => p.results) ?? [])
         .filter((m) => !m.deleted_at)
         .map((m) => [m.id, m] as const),
     ).values(),
-  ].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  ].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id,
+  );
 
   useEffect(() => {
     watchSlackConversation(conversationId);
@@ -275,65 +289,111 @@ export function SlackChat({
   }, [conversationId]);
 
   useEffect(() => {
-    if (keyboardHeight <= 0 || rows.length === 0) return;
+    const opened = prevKeyboardHeightRef.current === 0 && keyboardHeight > 0;
+    prevKeyboardHeightRef.current = keyboardHeight;
+    if (!opened || rows.length === 0) return;
     const timer = setTimeout(() => {
-      list.current?.scrollToEnd({ animated: true });
+      list.current?.scrollToOffset({ offset: 0, animated: true });
     }, 60);
     return () => clearTimeout(timer);
   }, [keyboardHeight, rows.length]);
 
   async function submit() {
-    if (send.isPending || (!body.trim() && !files.length)) return;
+    const trimmed = body.trim();
+    const filesSnapshot = [...files];
+    const mentionsSnapshot = [...mentions];
+    if (send.isPending || (!trimmed && !filesSnapshot.length)) return;
+    const clientKey = id.current;
     setError(undefined);
-    setAttempted(true);
+    setFailedRetry(false);
+    // Clear composer synchronously and keep TextInput editable so keyboard stays open.
+    setBody("");
+    setFiles([]);
+    setMentions([]);
+    id.current = newDraftId();
+    lastOffsetYRef.current = 0;
+    pendingScrollToBottomRef.current = true;
+    setIsScrolledUp(false);
+    setShowJumpToLatest(false);
+    requestAnimationFrame(() => {
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+    });
     try {
       await send.mutateAsync({
         conversationId,
         replyTo: threadOf,
-        text: body.trim(),
-        files,
-        mentions,
-        clientKey: id.current,
+        text: trimmed,
+        files: filesSnapshot,
+        mentions: mentionsSnapshot,
+        clientKey,
       });
-      setBody("");
-      setFiles([]);
-      setMentions([]);
-      id.current = newDraftId();
-      setAttempted(false);
-      requestAnimationFrame(() =>
-        list.current?.scrollToEnd({ animated: true }),
-      );
     } catch (err) {
       setError(err);
+      setFailedRetry(true);
+      // Restore draft with same clientKey if user hasn't started typing something else.
+      setBody((current) => (current ? current : trimmed));
+      setFiles((current) => (current.length ? current : filesSnapshot));
+      setMentions(mentionsSnapshot);
+      id.current = clientKey;
     }
   }
 
   return (
     <View className="flex-1 bg-background">
-      <FlatList<SlackMessage>
-        ref={list}
-        data={rows}
-        keyExtractor={(m) => String(m.id)}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerClassName="gap-2.5 px-4 py-3"
-        {...historyInfinite.flatListProps}
-        ListHeaderComponent={
-          <View className="gap-2">
-            <LoadMore {...query} />
+      <View className="relative flex-1">
+        {rows.length === 0 ? (
+          <View className="flex-1 justify-center px-4">
             <ApiFeedback
               error={query.error ?? action.error}
               loading={query.isLoading}
               skeletonVariant="compact"
+              empty={
+                !query.isLoading && !query.isError
+                  ? "No Slack messages yet."
+                  : undefined
+              }
               onRetry={() => void query.refetch()}
             />
           </View>
-        }
-        ListEmptyComponent={
-          !query.isLoading && !query.isError ? (
-            <ApiFeedback empty="No Slack messages yet." />
-          ) : undefined
-        }
+        ) : (
+          <FlatList<SlackMessage>
+            ref={list}
+            inverted
+            data={rows}
+            keyExtractor={(m) => String(m.id)}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-2.5 px-4 py-3"
+            maintainVisibleContentPosition={
+              isScrolledUp
+                ? { minIndexForVisible: 0, autoscrollToTopThreshold: 300 }
+                : undefined
+            }
+            onContentSizeChange={() => {
+              if (pendingScrollToBottomRef.current) {
+                pendingScrollToBottomRef.current = false;
+                list.current?.scrollToOffset({ offset: 0, animated: true });
+              } else if (lastOffsetYRef.current <= 24) {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+              }
+            }}
+            scrollEventThrottle={100}
+            {...historyInfinite.flatListProps}
+            onScroll={(e) => {
+              const offsetY = e.nativeEvent.contentOffset.y;
+              lastOffsetYRef.current = offsetY;
+              setIsScrolledUp(offsetY > 120);
+              setShowJumpToLatest(offsetY > 240);
+            }}
+            ListHeaderComponent={
+              query.error || action.error ? (
+                <ApiFeedback
+                  error={query.error ?? action.error}
+                  onRetry={() => void query.refetch()}
+                />
+              ) : undefined
+            }
+            ListFooterComponent={<LoadMore {...query} />}
         renderItem={({ item }) => {
           const authorName =
             item.author?.name ||
@@ -511,7 +571,26 @@ export function SlackChat({
             </View>
           );
         }}
-      />
+          />
+        )}
+
+        {showJumpToLatest && rows.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to latest messages"
+            onPress={() => {
+              lastOffsetYRef.current = 0;
+              setIsScrolledUp(false);
+              setShowJumpToLatest(false);
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }}
+            className="absolute bottom-3 right-4 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1.5 shadow-sm active:opacity-80"
+          >
+            <Icon as={ArrowDown} size={14} className="text-primary" />
+            <Text className="text-xs font-semibold text-foreground">Latest</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       <View
         className="gap-2 border-t border-border/70 bg-card px-3 pt-2.5"
@@ -550,7 +629,7 @@ export function SlackChat({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${file.name}`}
-                      disabled={attempted}
+                      disabled={send.isPending}
                       onPress={() =>
                         setFiles((old) => old.filter((_, index) => index !== i))
                       }
@@ -576,7 +655,7 @@ export function SlackChat({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${file.name}`}
-                    disabled={attempted}
+                    disabled={send.isPending}
                     onPress={() =>
                       setFiles((old) => old.filter((_, index) => index !== i))
                     }
@@ -590,7 +669,7 @@ export function SlackChat({
           </ScrollView>
         ) : null}
 
-        {search !== undefined && !attempted && (options.data?.length ?? 0) > 0 ? (
+        {search !== undefined && !send.isPending && (options.data?.length ?? 0) > 0 ? (
           <View className="overflow-hidden rounded-2xl border border-border/80 bg-background">
             {options.data?.slice(0, 5).map((person, idx) => (
               <Pressable
@@ -616,61 +695,107 @@ export function SlackChat({
               </Pressable>
             ))}
           </View>
+        ) : emojiPickerOpen ? (
+          <EmojiPickerTray
+            onSelect={(emoji) => {
+              const safePos = Math.max(0, Math.min(cursorPos, body.length));
+              const nextBody =
+                body.slice(0, safePos) + emoji + body.slice(safePos);
+              setBody(nextBody);
+              setCursorPos(safePos + emoji.length);
+            }}
+            onClose={() => setEmojiPickerOpen(false)}
+          />
         ) : null}
 
-        <View className="flex-row items-end gap-1.5">
-          <Button
-            variant="outline"
-            size="icon"
-            accessibilityLabel="Attach image"
-            className="size-10 rounded-full border-border/80"
-            disabled={!canSend || attempted}
-            onPress={() => {
-              void pickImages()
-                .then((selected) => setFiles((old) => [...old, ...selected]))
-                .catch(setError);
-            }}
-          >
-            <Icon as={ImagePlus} size={16} className="text-primary" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            accessibilityLabel="Attach file"
-            className="size-10 rounded-full border-border/80"
-            disabled={!canSend || attempted}
-            onPress={() => {
-              void pickFiles()
-                .then((selected) => setFiles((old) => [...old, ...selected]))
-                .catch(setError);
-            }}
-          >
-            <Icon as={Paperclip} size={16} className="text-muted-foreground" />
-          </Button>
-          <Input
-            accessibilityLabel="Slack message"
-            value={body}
-            editable={canSend && !attempted}
-            onChangeText={setBody}
-            placeholder={
-              threadOf ? "Reply in thread..." : "Write a Slack message..."
-            }
-            multiline
-            className="max-h-28 min-h-10 flex-1 rounded-2xl border-border/80 bg-background px-3.5 py-2 text-sm"
-          />
+        <View className="flex-row items-end gap-2">
+          <View className="min-h-11 flex-1 flex-row items-end rounded-3xl border border-border/80 bg-background px-1.5 py-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                emojiPickerOpen ? "Close emoji picker" : "Open emoji picker"
+              }
+              accessibilityState={{ expanded: emojiPickerOpen }}
+              disabled={!canSend}
+              onPress={() => setEmojiPickerOpen((prev) => !prev)}
+              className={cn(
+                "mb-0.5 size-8 items-center justify-center rounded-full",
+                emojiPickerOpen ? "bg-pastel-info" : "active:bg-secondary",
+              )}
+            >
+              <Icon
+                as={Smile}
+                size={19}
+                className={
+                  emojiPickerOpen ? "text-primary" : "text-muted-foreground"
+                }
+              />
+            </Pressable>
+            <Input
+              accessibilityLabel="Slack message"
+              value={body}
+              editable={canSend}
+              blurOnSubmit={false}
+              onSelectionChange={(e) =>
+                setCursorPos(e.nativeEvent.selection.end)
+              }
+              onChangeText={(next) => {
+                setBody(next);
+                setCursorPos(next.length);
+              }}
+              placeholder={
+                threadOf ? "Reply in thread..." : "Message or @mention..."
+              }
+              multiline
+              className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-2 py-1.5 text-sm shadow-none"
+            />
+            <View className="mb-0.5 flex-row items-center gap-0.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach image"
+                disabled={!canSend}
+                onPress={() => {
+                  void pickImages()
+                    .then((selected) => setFiles((old) => [...old, ...selected]))
+                    .catch(setError);
+                }}
+                className="size-8 items-center justify-center rounded-full active:bg-secondary"
+              >
+                <Icon as={ImagePlus} size={18} className="text-primary" />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach file"
+                disabled={!canSend}
+                onPress={() => {
+                  void pickFiles()
+                    .then((selected) => setFiles((old) => [...old, ...selected]))
+                    .catch(setError);
+                }}
+                className="size-8 items-center justify-center rounded-full active:bg-secondary"
+              >
+                <Icon
+                  as={Paperclip}
+                  size={18}
+                  className="text-muted-foreground"
+                />
+              </Pressable>
+            </View>
+          </View>
+
           <Button
             variant="navy"
             size="icon"
-            accessibilityLabel={attempted ? "Retry send" : "Send Slack message"}
-            className="size-10 rounded-full"
+            accessibilityLabel={failedRetry ? "Retry send" : "Send Slack message"}
+            className="size-11 rounded-full"
             disabled={
               !canSend || send.isPending || (!body.trim() && !files.length)
             }
             onPress={() => void submit()}
           >
             <Icon
-              as={attempted ? RotateCcw : SendHorizontal}
-              size={16}
+              as={failedRetry ? RotateCcw : SendHorizontal}
+              size={17}
               className="text-white"
             />
           </Button>

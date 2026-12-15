@@ -35,6 +35,7 @@
   --text-4xl: 2.5rem;
   --text-4xl--line-height: calc(2.875 / 2.5);
   --color-brand-navy: hsl(var(--brand-navy));
+  --color-header-surface: hsl(var(--header-surface));
   --color-bright-blue: hsl(var(--bright-blue));
   --color-pastel-success: hsl(var(--pastel-success));
   --color-pastel-info: hsl(var(--pastel-info));
@@ -120,6 +121,7 @@
     --input: 214 32% 91%;
     --ring: 214 90% 52%;
     --brand-navy: 214 78% 20%;
+    --header-surface: 214 78% 20%;
     --bright-blue: 214 90% 52%;
     --pastel-success: 143 64% 94%;
     --pastel-info: 211 100% 95%;
@@ -155,6 +157,7 @@
       --input: 222 28% 23%;
       --ring: 214 92% 62%;
       --brand-navy: 214 85% 48%;
+      --header-surface: 222 44% 9%;
       --bright-blue: 214 92% 62%;
       --pastel-success: 143 42% 16%;
       --pastel-info: 214 55% 18%;
