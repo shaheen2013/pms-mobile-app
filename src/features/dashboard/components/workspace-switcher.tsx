@@ -1,16 +1,22 @@
+import * as SelectPrimitive from "@rn-primitives/select";
+import { ArrowLeftRight } from "lucide-react-native";
 import { View } from "react-native";
 
+import { Icon } from "@/components/ui/icon";
 import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { useAuthStore } from "@/store/use-auth-store";
 
-export function WorkspaceSwitcher() {
+interface WorkspaceSwitcherProps {
+  memberCount?: number;
+}
+
+export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
   const workspaces = useAuthStore((s) => s.workspaces);
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const selectWorkspace = useAuthStore((s) => s.selectWorkspace);
@@ -22,18 +28,28 @@ export function WorkspaceSwitcher() {
         if (option) selectWorkspace(option.value);
       }}
     >
-      <SelectTrigger
-        className="h-14 w-full rounded-xl border-border/80 bg-card px-4 shadow-none sm:h-14"
+      <SelectPrimitive.Trigger
+        className="h-auto w-full flex-row items-center justify-between bg-muted/40 px-4 py-3"
         accessibilityLabel="Switch workspace"
       >
-        <View className="gap-0.5">
-          <Text className="text-micro text-muted-foreground">Workspace</Text>
+        <View className="min-w-0 flex-1 flex-row items-center pr-2">
           <SelectValue
             placeholder="Select workspace"
-            className="text-sm font-semibold"
+            className="text-sm font-bold text-foreground"
           />
+          {typeof memberCount === "number" ? (
+            <Text className="text-xs font-normal text-muted-foreground">
+              {" "}
+              · {memberCount} members
+            </Text>
+          ) : null}
         </View>
-      </SelectTrigger>
+
+        <View className="flex-row items-center gap-1.5">
+          <Icon as={ArrowLeftRight} size={14} className="text-primary" />
+          <Text className="text-sm font-semibold text-primary">Switch</Text>
+        </View>
+      </SelectPrimitive.Trigger>
       <SelectContent className="rounded-xl">
         {workspaces.map((ws) => (
           <SelectItem key={ws.id} value={ws.id} label={ws.name} />

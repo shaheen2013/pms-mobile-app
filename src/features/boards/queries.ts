@@ -11,6 +11,7 @@ import { pageQuery, requestAll, requestPage } from "@/lib/api/pages";
 import { qk } from "@/lib/api/query-keys";
 import { appendUpload, UPLOAD_TIMEOUT_MS } from "@/lib/api/uploads";
 import type {
+  Board,
   BoardPerson,
   BoardsOverviewQuery,
   BoardsOverviewTab,
@@ -161,8 +162,35 @@ export function useBoardFavorite(unitId: number) {
         { method: "POST", path: "/pms/favorites/toggle/" },
         { body },
       ),
+    onMutate: async (body) => {
+      if (body.content_type !== "pms.board") return;
+
+      await qc.cancelQueries({ queryKey: qk.boards.all(unitId) });
+
+      const previousQueries = qc.getQueriesData<Board[]>({
+        queryKey: qk.boards.all(unitId),
+      });
+
+      qc.setQueriesData<Board[]>(
+        { queryKey: qk.boards.all(unitId) },
+        (old) => {
+          if (!Array.isArray(old)) return old;
+          return old.map((board) =>
+            board.id === body.target_id
+              ? { ...board, is_favorite: !board.is_favorite }
+              : board,
+          );
+        },
+      );
+
+      return { previousQueries };
+    },
+    onError: (_err, _body, context) => {
+      context?.previousQueries?.forEach(([queryKey, data]) => {
+        qc.setQueryData(queryKey, data);
+      });
+    },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
       void qc.invalidateQueries({ queryKey: qk.favorites });
     },
   });
@@ -218,7 +246,9 @@ export function useBoardCommentAction(
       );
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
+      void qc.invalidateQueries({
+        queryKey: qk.boards.detail(unitId, boardId),
+      });
     },
   });
 }
