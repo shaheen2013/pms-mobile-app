@@ -131,6 +131,15 @@ export type NotificationDestination =
       };
     }
   | {
+      pathname: "/boards/[boardId]/tasks/[taskId]";
+      params: {
+        boardId: string;
+        taskId: string;
+        columnId: string;
+        unitId: string;
+      };
+    }
+  | {
       pathname: "/boards/[boardId]";
       params: { boardId: string; unitId: string };
     }
@@ -139,8 +148,27 @@ export type NotificationDestination =
       params: { milestoneId: string; projectId: string; unitId: string };
     }
   | {
+      pathname: "/meetings/[meetingId]";
+      params: { meetingId: string; projectId: string };
+    }
+  | {
       pathname: "/meetings";
       params?: { projectId?: string };
+    }
+  | {
+      pathname: "/channels/[channelId]";
+      params: { channelId: string; projectId: string; unitId?: string };
+    }
+  | {
+      pathname: "/slack/[conversationId]";
+      params: {
+        conversationId: string;
+        connectionId?: string;
+        projectId?: string;
+      };
+    }
+  | {
+      pathname: "/slack";
     }
   | {
       pathname: "/playbooks";
@@ -156,12 +184,21 @@ const positive = (id: unknown): id is number =>
 export function notificationDestination(
   notification: Notification,
 ): NotificationDestination | null {
+  const payload = (notification.payload ?? {}) as Record<string, unknown>;
+
   if (notification.notification_type === "meeting_scheduled") {
-    const meeting = (
-      notification.payload as {
-        meeting?: { project_id?: unknown };
-      } | null
-    )?.meeting;
+    const meeting = payload.meeting as
+      | { id?: unknown; project_id?: unknown }
+      | undefined;
+    if (positive(meeting?.id) && positive(meeting?.project_id)) {
+      return {
+        pathname: "/meetings/[meetingId]",
+        params: {
+          meetingId: String(meeting.id),
+          projectId: String(meeting.project_id),
+        },
+      };
+    }
     return positive(meeting?.project_id)
       ? {
           pathname: "/meetings",
@@ -185,6 +222,46 @@ export function notificationDestination(
       pathname: "/blockers/[blockerId]",
       params: { blockerId: String(notification.object_id) },
     };
+  }
+
+  const channelId =
+    summary?.channel_id ??
+    payload.channel_id ??
+    (summary?.type === "channel" ? notification.object_id : undefined);
+  const channelProjectId = summary?.project_id ?? payload.project_id;
+  if (positive(channelId) && positive(channelProjectId)) {
+    return {
+      pathname: "/channels/[channelId]",
+      params: {
+        channelId: String(channelId),
+        projectId: String(channelProjectId),
+        ...(positive(summary?.business_unit_id ?? payload.business_unit_id)
+          ? { unitId: String(summary?.business_unit_id ?? payload.business_unit_id) }
+          : {}),
+      },
+    };
+  }
+
+  const conversationId = summary?.conversation_id ?? payload.conversation_id;
+  if (positive(conversationId)) {
+    return {
+      pathname: "/slack/[conversationId]",
+      params: {
+        conversationId: String(conversationId),
+        ...(positive(payload.connection_id)
+          ? { connectionId: String(payload.connection_id) }
+          : {}),
+        ...(positive(channelProjectId)
+          ? { projectId: String(channelProjectId) }
+          : {}),
+      },
+    };
+  }
+  if (
+    summary?.type === "slack" ||
+    /^slack[._]/.test(notification.notification_type)
+  ) {
+    return { pathname: "/slack" };
   }
 
   if (!summary) return null;
@@ -234,6 +311,18 @@ export function notificationDestination(
     positive(summary.business_unit_id) &&
     positive(summary.board_id)
   ) {
+    const columnId = summary.column_id ?? payload.column_id;
+    if (positive(columnId) && positive(notification.object_id)) {
+      return {
+        pathname: "/boards/[boardId]/tasks/[taskId]",
+        params: {
+          boardId: String(summary.board_id),
+          taskId: String(notification.object_id),
+          columnId: String(columnId),
+          unitId: String(summary.business_unit_id),
+        },
+      };
+    }
     return {
       pathname: "/boards/[boardId]",
       params: {

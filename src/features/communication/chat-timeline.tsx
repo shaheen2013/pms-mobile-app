@@ -1,21 +1,27 @@
 import * as WebBrowser from "expo-web-browser";
 import {
   AtSign,
-  ExternalLink,
   Heart,
+  ImagePlus,
   MessageCircle,
   Paperclip,
   RotateCcw,
+  Search,
   SendHorizontal,
   X,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { FlatList, Image, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { detectActiveMention } from "@/components/ui/comment-ui";
+import {
+  CommentAttachmentRow,
+  CommentRichText,
+  detectActiveMention,
+} from "@/components/ui/comment-ui";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -24,17 +30,21 @@ import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import {
   deleteChannelFiles,
   messageText,
+  resolveChannelFileUrl,
   uploadChannelFile,
   type ApiMessage,
 } from "@/lib/api/communication";
-import { resolveMediaUrl } from "@/lib/api/config";
+import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import {
   useMessages,
+  useSearchChannelMessages,
   useSendMessage,
   useToggleMessageLike,
 } from "@/lib/api/hooks/use-communication";
 import type { ChannelMember } from "@/lib/api/types/communication";
-import { pickFiles } from "@/lib/api/uploads";
+import { isImageFile, pickFiles, pickImages } from "@/lib/api/uploads";
+import { parseRichTextBlocks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getCommunicationClient } from "@/lib/ws/communication-client";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -49,21 +59,50 @@ function initialsOf(name: string): string {
     .join("");
 }
 
+function dayDividerLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfItem = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+  const diffDays = Math.round((startOfToday - startOfItem) / 86_400_000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return date.toLocaleDateString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export function ChatTimeline({
   channelId,
   parentId,
   members = [],
   presence = {},
   onThread,
+  searchOpen = false,
+  onCloseSearch,
 }: {
   channelId: number;
   parentId?: number;
   members?: ChannelMember[];
   presence?: Record<number, string>;
   onThread?: (id: number) => void;
+  searchOpen?: boolean;
+  onCloseSearch?: () => void;
 }) {
   const query = useMessages(channelId, parentId);
   const historyInfinite = useInfiniteScroll(query, { direction: "top" });
+  const me = useCurrentEmployee();
   const send = useSendMessage(channelId, parentId);
   const like = useToggleMessageLike(channelId);
   const connected = useChatStore((s) => s.connected);
@@ -77,6 +116,11 @@ export function ChatTimeline({
   const [busy, setBusy] = useState(false);
   const [cursorPos, setCursorPos] = useState(0);
   const [mentionPickerForced, setMentionPickerForced] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchResults = useSearchChannelMessages(
+    searchOpen ? channelId : 0,
+    searchQuery,
+  );
   const [typing, setTyping] = useState<
     Record<number, { name: string; until: number }>
   >({});
@@ -213,6 +257,16 @@ export function ChatTimeline({
     }
   }
 
+  async function attachImages() {
+    try {
+      const images = await pickImages();
+      if (alive.current && images.length)
+        patch({ files: [...draft.files, ...images] });
+    } catch (err) {
+      setError(err);
+    }
+  }
+
   async function submit() {
     if (busy || (!draft.body.trim() && !draft.files.length)) return;
     setError(undefined);
@@ -272,6 +326,121 @@ export function ChatTimeline({
 
   return (
     <View className="flex-1 bg-background">
+      {searchOpen ? (
+        <View className="gap-2 border-b border-border/70 bg-card px-4 py-2.5">
+          <View className="flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
+            <Icon as={Search} size={15} className="text-muted-foreground" />
+            <Input
+              accessibilityLabel="Search channel messages"
+              placeholder="Search messages in this channel..."
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoFocus
+              className="h-9 flex-1 border-0 bg-transparent px-1.5 text-sm shadow-none"
+            />
+            {searchQuery.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear message search"
+                onPress={() => setSearchQuery("")}
+                className="size-6 items-center justify-center rounded-full bg-secondary"
+              >
+                <Icon as={X} size={12} className="text-muted-foreground" />
+              </Pressable>
+            ) : null}
+            {onCloseSearch ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onPress={() => {
+                  setSearchQuery("");
+                  onCloseSearch();
+                }}
+              >
+                <Text className="text-xs font-semibold text-muted-foreground">
+                  Done
+                </Text>
+              </Button>
+            ) : null}
+          </View>
+
+          {searchQuery.trim().length > 0 ? (
+            <View className="max-h-56 gap-1.5">
+              <ApiFeedback
+                error={searchResults.error}
+                loading={searchResults.isFetching}
+                skeletonVariant="compact"
+              />
+              {!searchResults.isFetching &&
+              (searchResults.data?.length ?? 0) === 0 ? (
+                <Text className="px-1 py-2 text-center text-xs text-muted-foreground">
+                  No messages matching &ldquo;{searchQuery.trim()}&rdquo;
+                </Text>
+              ) : (
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                  contentContainerClassName="gap-1.5"
+                >
+                  {(searchResults.data ?? []).slice(0, 15).map((hit) => {
+                    const snippet =
+                      messageText(hit.body ?? "").trim() ||
+                      hit.files?.map((f) => f.filename).join(", ") ||
+                      "(Attachment)";
+                    return (
+                      <Pressable
+                        key={hit.id}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          const targetThread =
+                            hit.parent_id ??
+                            (hit.total_replies ? hit.id : undefined);
+                          if (targetThread && onThread) {
+                            onCloseSearch?.();
+                            onThread(targetThread);
+                            return;
+                          }
+                          const rowIdx = rows.findIndex((r) => r.id === hit.id);
+                          if (rowIdx >= 0) {
+                            onCloseSearch?.();
+                            list.current?.scrollToIndex({
+                              index: rowIdx,
+                              animated: true,
+                              viewPosition: 0.5,
+                            });
+                          }
+                        }}
+                        className="gap-0.5 rounded-xl border border-border/70 bg-background px-3 py-2 active:bg-secondary/50"
+                      >
+                        <View className="flex-row items-center justify-between gap-2">
+                          <Text
+                            numberOfLines={1}
+                            className="flex-1 text-xs font-bold text-foreground"
+                          >
+                            {hit.sender?.full_name ?? "Member"}
+                          </Text>
+                          <Text className="text-micro text-muted-foreground">
+                            {dayDividerLabel(hit.created_at)}
+                          </Text>
+                        </View>
+                        <Text
+                          numberOfLines={2}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {snippet}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       <FlatList<ApiMessage>
         ref={list}
         data={rows}
@@ -279,6 +448,7 @@ export function ChatTimeline({
         contentContainerClassName="gap-2 px-4 py-3"
         keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
+        onScrollToIndexFailed={() => undefined}
         {...historyInfinite.flatListProps}
         ListHeaderComponent={
           <View className="gap-2">
@@ -298,169 +468,207 @@ export function ChatTimeline({
         }
         renderItem={({ item, index }) => {
           const prev = index > 0 ? rows[index - 1] : null;
+          const currentDay = dayDividerLabel(item.created_at);
+          const prevDay = prev ? dayDividerLabel(prev.created_at) : "";
+          const showDayDivider = Boolean(currentDay && currentDay !== prevDay);
           const sameAuthor =
+            !showDayDivider &&
             prev !== null &&
             prev.sender?.id != null &&
             prev.sender.id === item.sender?.id &&
             Math.abs(
               Date.parse(item.created_at) - Date.parse(prev.created_at),
             ) < 300_000;
+          const isOwn =
+            me.data?.id != null && item.sender?.id === me.data.id;
           const senderName = item.sender?.full_name ?? "Member";
           const senderAvatar = resolveMediaUrl(item.sender?.image);
           const timeLabel = new Date(item.created_at).toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit",
           });
+          const isRichBlockBody = Boolean(parseRichTextBlocks(item.body));
+          const hasFiles = Boolean(item.files && item.files.length > 0);
 
           return (
-            <View
-              className={cn(
-                "flex-row items-start gap-2.5",
-                sameAuthor ? "mt-0" : "mt-2",
-              )}
-            >
-              {sameAuthor ? (
-                <View className="w-9" />
-              ) : (
-                <Avatar alt={senderName} className="mt-0.5 size-9">
-                  {senderAvatar ? (
-                    <AvatarImage source={{ uri: senderAvatar }} />
-                  ) : null}
-                  <AvatarFallback className="bg-pastel-info">
-                    <Text className="text-xs font-bold text-primary">
-                      {initialsOf(senderName)}
-                    </Text>
-                  </AvatarFallback>
-                </Avatar>
-              )}
-
-              <View className="min-w-0 flex-1 rounded-2xl border border-border/70 bg-card px-3.5 py-2.5">
-                {!sameAuthor ? (
-                  <View className="mb-1 flex-row items-center justify-between gap-2">
-                    <Text
-                      numberOfLines={1}
-                      className="flex-1 text-xs font-bold text-foreground"
-                    >
-                      {senderName}
-                    </Text>
-                    <Text className="text-micro text-muted-foreground">
-                      {timeLabel}
-                      {item.edited ? " · edited" : ""}
+            <View className="gap-2">
+              {showDayDivider ? (
+                <View className="my-1 flex-row items-center gap-2.5">
+                  <View className="h-px flex-1 bg-border/60" />
+                  <View className="rounded-full border border-border/60 bg-secondary/60 px-2.5 py-0.5">
+                    <Text className="text-micro font-semibold text-muted-foreground">
+                      {currentDay}
                     </Text>
                   </View>
-                ) : null}
+                  <View className="h-px flex-1 bg-border/60" />
+                </View>
+              ) : null}
 
-                {item.is_deleted ? (
-                  <Text className="text-xs italic text-muted-foreground">
-                    Message deleted
-                  </Text>
+              <View
+                className={cn(
+                  "flex-row items-start gap-2.5",
+                  sameAuthor ? "mt-0" : "mt-1",
+                )}
+              >
+                {sameAuthor ? (
+                  <View className="w-9" />
                 ) : (
-                  <ChatMessageBody
-                    body={messageText(item.body)}
-                    mentionNames={knownMentionNames}
-                  />
+                  <Avatar
+                    alt={senderName}
+                    className={cn(
+                      "mt-0.5 size-9",
+                      isOwn && "border border-primary/35",
+                    )}
+                  >
+                    {senderAvatar ? (
+                      <AvatarImage source={{ uri: senderAvatar }} />
+                    ) : null}
+                    <AvatarFallback className="bg-pastel-info">
+                      <Text className="text-xs font-bold text-primary">
+                        {initialsOf(senderName)}
+                      </Text>
+                    </AvatarFallback>
+                  </Avatar>
                 )}
 
-                {!item.is_deleted ? (
-                  <>
-                    {item.files && item.files.length > 0 ? (
-                      <View className="mt-2 gap-1.5">
-                        {item.files.map((file) => (
+                <View
+                  className={cn(
+                    "min-w-0 flex-1 rounded-2xl border px-3.5 py-2.5",
+                    isOwn
+                      ? "border-pastel-info-border bg-pastel-info/25"
+                      : "border-border/70 bg-card",
+                  )}
+                >
+                  {!sameAuthor ? (
+                    <View className="mb-1 flex-row items-center justify-between gap-2">
+                      <View className="flex-1 flex-row items-center gap-1.5">
+                        <Text
+                          numberOfLines={1}
+                          className="shrink text-xs font-bold text-foreground"
+                        >
+                          {senderName}
+                        </Text>
+                        {isOwn ? (
+                          <Badge
+                            variant="secondary"
+                            className="rounded-full bg-primary/10 px-1.5 py-0"
+                          >
+                            <Text className="text-micro font-semibold text-primary">
+                              You
+                            </Text>
+                          </Badge>
+                        ) : null}
+                      </View>
+                      <Text className="text-micro text-muted-foreground">
+                        {timeLabel}
+                        {item.edited ? " · edited" : ""}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {item.is_deleted ? (
+                    <Text className="text-xs italic text-muted-foreground">
+                      Message deleted
+                    </Text>
+                  ) : isRichBlockBody ? (
+                    <CommentRichText
+                      raw={item.body}
+                      hasAttachments={hasFiles}
+                    />
+                  ) : (
+                    <ChatMessageBody
+                      body={messageText(item.body)}
+                      mentionNames={knownMentionNames}
+                    />
+                  )}
+
+                  {!item.is_deleted ? (
+                    <>
+                      {hasFiles ? (
+                        <View className="mt-2 gap-2">
+                          {item.files!.map((file) => {
+                            const resolved =
+                              resolveChannelFileUrl(file.file) ?? file.file;
+                            return (
+                              <CommentAttachmentRow
+                                key={file.id}
+                                file={resolved}
+                                onOpen={() => {
+                                  if (isRemoteHttpUrl(resolved)) {
+                                    void WebBrowser.openBrowserAsync(
+                                      resolved,
+                                    ).catch(setError);
+                                  }
+                                }}
+                              />
+                            );
+                          })}
+                        </View>
+                      ) : null}
+
+                      <View className="mt-2 flex-row items-center gap-2">
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={!connected || like.isPending}
+                          onPress={() => like.mutate(item)}
+                          className={cn(
+                            "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                            item.liked_by_me
+                              ? "border-pastel-info-border bg-pastel-info"
+                              : "border-border/70 bg-secondary/40",
+                          )}
+                        >
+                          <Icon
+                            as={Heart}
+                            size={12}
+                            className={
+                              item.liked_by_me
+                                ? "text-primary"
+                                : "text-muted-foreground"
+                            }
+                          />
+                          <Text
+                            className={cn(
+                              "text-micro font-semibold",
+                              item.liked_by_me
+                                ? "text-primary"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {item.liked_by?.length
+                              ? `${item.liked_by.length}`
+                              : "Like"}
+                          </Text>
+                        </Pressable>
+
+                        {onThread ? (
                           <Pressable
-                            key={file.id}
                             accessibilityRole="button"
-                            onPress={() => {
-                              const url = resolveMediaUrl(file.file);
-                              if (url)
-                                void WebBrowser.openBrowserAsync(url).catch(
-                                  setError,
-                                );
-                            }}
-                            className="flex-row items-center gap-2 rounded-xl border border-border/70 bg-secondary/45 px-2.5 py-1.5"
+                            onPress={() => onThread(item.id)}
+                            className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
                           >
                             <Icon
-                              as={Paperclip}
-                              size={13}
-                              className="text-primary"
-                            />
-                            <Text
-                              numberOfLines={1}
-                              className="flex-1 text-xs font-medium text-foreground"
-                            >
-                              {file.filename}
-                            </Text>
-                            <Icon
-                              as={ExternalLink}
+                              as={MessageCircle}
                               size={12}
                               className="text-muted-foreground"
                             />
+                            <Text className="text-micro font-semibold text-muted-foreground">
+                              {item.total_replies
+                                ? `${item.total_replies} replies`
+                                : "Reply"}
+                            </Text>
                           </Pressable>
-                        ))}
-                      </View>
-                    ) : null}
+                        ) : null}
 
-                    <View className="mt-2 flex-row items-center gap-2">
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={!connected || like.isPending}
-                        onPress={() => like.mutate(item)}
-                        className={cn(
-                          "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                          item.liked_by_me
-                            ? "border-pastel-info-border bg-pastel-info"
-                            : "border-border/70 bg-secondary/40",
-                        )}
-                      >
-                        <Icon
-                          as={Heart}
-                          size={12}
-                          className={
-                            item.liked_by_me
-                              ? "text-primary"
-                              : "text-muted-foreground"
-                          }
-                        />
-                        <Text
-                          className={cn(
-                            "text-micro font-semibold",
-                            item.liked_by_me
-                              ? "text-primary"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {item.liked_by?.length
-                            ? `${item.liked_by.length}`
-                            : "Like"}
-                        </Text>
-                      </Pressable>
-
-                      {onThread ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => onThread(item.id)}
-                          className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
-                        >
-                          <Icon
-                            as={MessageCircle}
-                            size={12}
-                            className="text-muted-foreground"
-                          />
-                          <Text className="text-micro font-semibold text-muted-foreground">
-                            {item.total_replies
-                              ? `${item.total_replies} replies`
-                              : "Reply"}
+                        {sameAuthor ? (
+                          <Text className="ml-auto text-micro text-muted-foreground">
+                            {timeLabel}
                           </Text>
-                        </Pressable>
-                      ) : null}
-
-                      {sameAuthor ? (
-                        <Text className="ml-auto text-micro text-muted-foreground">
-                          {timeLabel}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </>
-                ) : null}
+                        ) : null}
+                      </View>
+                    </>
+                  ) : null}
+                </View>
               </View>
             </View>
           );
@@ -569,34 +777,66 @@ export function ChatTimeline({
           <ApiFeedback error={error ?? like.error} />
 
           {draft.files.length > 0 ? (
-            <View className="flex-row flex-wrap gap-1.5">
-              {draft.files.map((file, index) => (
-                <View
-                  key={`${file.uri}-${index}`}
-                  className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 py-1 pl-2.5 pr-1.5"
-                >
-                  <Icon
-                    as={Paperclip}
-                    size={12}
-                    className="text-primary"
-                  />
-                  <Text
-                    className="max-w-36 text-xs font-medium text-foreground"
-                    numberOfLines={1}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2 py-0.5"
+            >
+              {draft.files.map((file, index) => {
+                const isImage = isImageFile(file.name, file.mimeType);
+                if (isImage && file.uri) {
+                  return (
+                    <View
+                      key={`${file.uri}-${index}`}
+                      className="relative size-16 overflow-hidden rounded-xl border border-border/80 bg-muted/40"
+                    >
+                      <Image
+                        source={{ uri: file.uri }}
+                        accessibilityLabel={file.name}
+                        className="size-full"
+                        resizeMode="cover"
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${file.name}`}
+                        disabled={busy || draft.attempted}
+                        onPress={() => void remove(index)}
+                        className="absolute right-1 top-1 size-5 items-center justify-center rounded-full bg-black/65"
+                      >
+                        <Icon as={X} size={11} className="text-white" />
+                      </Pressable>
+                    </View>
+                  );
+                }
+                return (
+                  <View
+                    key={`${file.uri}-${index}`}
+                    className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 py-1 pl-2.5 pr-1.5"
                   >
-                    {file.name}
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy || draft.attempted}
-                    onPress={() => void remove(index)}
-                    className="size-5 items-center justify-center rounded-full bg-background"
-                  >
-                    <Icon as={X} size={11} className="text-muted-foreground" />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
+                    <Icon
+                      as={Paperclip}
+                      size={12}
+                      className="text-primary"
+                    />
+                    <Text
+                      className="max-w-36 text-xs font-medium text-foreground"
+                      numberOfLines={1}
+                    >
+                      {file.name}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${file.name}`}
+                      disabled={busy || draft.attempted}
+                      onPress={() => void remove(index)}
+                      className="size-5 items-center justify-center rounded-full bg-background"
+                    >
+                      <Icon as={X} size={11} className="text-muted-foreground" />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </ScrollView>
           ) : null}
 
           {draft.attempted && error ? (
@@ -624,6 +864,17 @@ export function ChatTimeline({
                 />
               </Button>
             ) : null}
+
+            <Button
+              variant="outline"
+              size="icon"
+              accessibilityLabel="Attach image"
+              className="size-10 rounded-full border-border/80"
+              disabled={busy || draft.attempted}
+              onPress={() => void attachImages()}
+            >
+              <Icon as={ImagePlus} size={16} className="text-primary" />
+            </Button>
 
             <Button
               variant="outline"

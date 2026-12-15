@@ -6,7 +6,13 @@ import {
   SlidersHorizontal,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -37,24 +43,62 @@ type FeedRow =
   | { kind: "header"; key: string; label: string }
   | { kind: "item"; key: string; item: Notification };
 
+type NotificationFilter = "all" | "unread" | "comments" | "tasks" | "meetings";
+
+function matchesNotificationFilter(
+  row: Notification,
+  filter: NotificationFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "unread") return row.is_unread;
+  const type = row.notification_type;
+  const objType = row.content_object_summary?.type ?? "";
+  if (filter === "comments") {
+    return (
+      type.startsWith("comment_") ||
+      row.title.toLowerCase().includes("mention") ||
+      (row.display_message || row.message || "").includes("@")
+    );
+  }
+  if (filter === "tasks") {
+    return (
+      type.startsWith("task_") ||
+      type.startsWith("assignee_") ||
+      type.startsWith("watcher_") ||
+      objType === "task" ||
+      objType === "boardtask"
+    );
+  }
+  if (filter === "meetings") {
+    return type === "meeting_scheduled" || objType === "meeting";
+  }
+  return true;
+}
+
 export function NotificationList({
   embedded = false,
 }: {
   embedded?: boolean;
 } = {}) {
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<NotificationFilter>("all");
   const query = useNotifications(filter === "unread");
   const unseenQuery = useUnseenCount();
   const read = useReadNotifications();
   const infinite = useInfiniteScroll(query);
 
-  const rows = useMemo(
-    () =>
-      query.data?.pages
-        .flatMap((page) => page.results)
-        .filter((row) => filter !== "unread" || row.is_unread) ?? [],
-    [query.data, filter],
-  );
+  const rows = useMemo(() => {
+    const flat = query.data?.pages.flatMap((page) => page.results) ?? [];
+    const seen = new Set<number>();
+    const deduped: Notification[] = [];
+    for (const row of flat) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      if (matchesNotificationFilter(row, filter)) {
+        deduped.push(row);
+      }
+    }
+    return deduped;
+  }, [query.data, filter]);
 
   const unreadInRows = rows.filter((row) => row.is_unread).length;
   const unreadBadgeCount =
@@ -99,66 +143,64 @@ export function NotificationList({
       ListHeaderComponent={
         <View className="gap-2.5 pb-1">
           <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-row items-center gap-1.5">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: filter === "all" }}
-                onPress={() => setFilter("all")}
-                className={cn(
-                  "h-8 items-center justify-center rounded-full border px-3",
-                  filter === "all"
-                    ? "border-brand-navy bg-brand-navy"
-                    : "border-border/80 bg-card",
-                )}
-              >
-                <Text
-                  className={cn(
-                    "text-xs font-semibold",
-                    filter === "all" ? "text-white" : "text-foreground",
-                  )}
-                >
-                  All
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: filter === "unread" }}
-                onPress={() => setFilter("unread")}
-                className={cn(
-                  "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
-                  filter === "unread"
-                    ? "border-brand-navy bg-brand-navy"
-                    : "border-border/80 bg-card",
-                )}
-              >
-                <Text
-                  className={cn(
-                    "text-xs font-semibold",
-                    filter === "unread" ? "text-white" : "text-foreground",
-                  )}
-                >
-                  Unread
-                </Text>
-                {unreadBadgeCount > 0 ? (
-                  <View
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="flex-row items-center gap-1.5 pr-2"
+              className="flex-1"
+            >
+              {(
+                [
+                  { key: "all", label: "All" },
+                  { key: "unread", label: "Unread" },
+                  { key: "comments", label: "Comments" },
+                  { key: "tasks", label: "Tasks" },
+                  { key: "meetings", label: "Meetings" },
+                ] as const
+              ).map((chip) => {
+                const selected = filter === chip.key;
+                return (
+                  <Pressable
+                    key={chip.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => setFilter(chip.key)}
                     className={cn(
-                      "rounded-full px-1.5 py-0.5",
-                      filter === "unread" ? "bg-white/20" : "bg-pastel-info",
+                      "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
+                      selected
+                        ? "border-brand-navy bg-brand-navy"
+                        : "border-border/80 bg-card",
                     )}
                   >
                     <Text
                       className={cn(
-                        "text-micro font-bold",
-                        filter === "unread" ? "text-white" : "text-primary",
+                        "text-xs font-semibold",
+                        selected ? "text-white" : "text-foreground",
                       )}
                     >
-                      {unreadBadgeCount > 99 ? "99+" : unreadBadgeCount}
+                      {chip.label}
                     </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </View>
+                    {chip.key === "unread" && unreadBadgeCount > 0 ? (
+                      <View
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5",
+                          selected ? "bg-white/20" : "bg-pastel-info",
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "text-micro font-bold",
+                            selected ? "text-white" : "text-primary",
+                          )}
+                        >
+                          {unreadBadgeCount > 99 ? "99+" : unreadBadgeCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             <View className="flex-row items-center gap-1.5">
               {!embedded ? (
