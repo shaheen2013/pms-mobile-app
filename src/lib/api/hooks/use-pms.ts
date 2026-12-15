@@ -712,6 +712,11 @@ export function useExtraTaskAction(scope: TaskScope & { taskId: number }) {
             commentId: number;
             input: SprintTaskCommentInput;
           }
+        | {
+            kind: "delete-comment-attachment";
+            commentId: number;
+            attachmentId: number;
+          }
         | { kind: "delete-time"; entryId: number },
     ) => {
       switch (action.kind) {
@@ -738,6 +743,14 @@ export function useExtraTaskAction(scope: TaskScope & { taskId: number }) {
           return await updateTaskComment(
             { ...scope, commentId: action.commentId },
             action.input,
+          );
+        case "delete-comment-attachment":
+          return await import("../tasks").then((api) =>
+            api.deleteSprintTaskCommentAttachment({
+              ...scope,
+              commentId: action.commentId,
+              attachmentId: action.attachmentId,
+            }),
           );
         case "delete-time":
           return await import("../tasks").then((api) =>

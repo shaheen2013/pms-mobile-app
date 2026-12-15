@@ -70,9 +70,13 @@ export function inferMimeType(name: string, mimeType?: string): string {
 }
 
 export function isImageFile(nameOrUrl: string, mimeType?: string): boolean {
-  const trimmed = mimeType?.trim().toLowerCase();
-  if (trimmed?.startsWith("image/")) return true;
-  return IMAGE_EXTENSIONS.has(extractExtension(nameOrUrl));
+  const trimmedMime = mimeType?.trim().toLowerCase();
+  if (trimmedMime?.startsWith("image/") && trimmedMime !== "image/svg+xml") {
+    return true;
+  }
+  const trimmedName = nameOrUrl.trim();
+  if (/^data:image\/(?!svg\+xml)/i.test(trimmedName)) return true;
+  return IMAGE_EXTENSIONS.has(extractExtension(trimmedName));
 }
 
 export function fileExtensionLabel(nameOrUrl: string): string {

@@ -2,7 +2,7 @@ import { apiClient } from "./authenticated-client";
 import type { ApiOperation } from "./client";
 import { HR_PAGE_SIZE, type ApiRequestClient } from "./pagination";
 import { pageQuery } from "./pages";
-import { appendUpload, type UploadFile } from "./uploads";
+import { appendUpload, UPLOAD_TIMEOUT_MS, type UploadFile } from "./uploads";
 import type {
   AttachmentItem,
   MyTaskPage,
@@ -397,6 +397,7 @@ export async function createSprintTaskComment(
     path: scope,
     body: formData,
     signal,
+    ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
   });
   return res as SprintTaskComment;
 }
@@ -497,8 +498,30 @@ export async function updateTaskComment(
   input.files?.forEach((file) => appendUpload(body, "attachments", file));
   return (await client.request(
     { method: "PATCH", path: `${TASK_BASE}/{taskId}/comments/{commentId}/` },
-    { path: scope, body },
+    {
+      path: scope,
+      body,
+      ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
+    },
   )) as SprintTaskComment;
+}
+
+export async function deleteSprintTaskCommentAttachment(
+  scope: TaskScope & {
+    taskId: number;
+    commentId: number;
+    attachmentId: number;
+  },
+  client: ApiRequestClient = apiClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  await client.request(
+    {
+      method: "DELETE",
+      path: "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/features/{sprintId}/tasks/{taskId}/comments/{commentId}/attachments/{attachmentId}/",
+    },
+    { path: scope, signal },
+  );
 }
 
 export async function fetchSubtaskListView(

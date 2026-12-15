@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   buildCommentInput,
+  buildEditedCommentInput,
   CommentAttachmentRow,
   CommentAuthorHeader,
   CommentComposerCard,
@@ -18,7 +19,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
-import { resolveMediaUrl } from "@/lib/api/config";
+import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
 import {
   useBoardTaskComments,
   useCreateBoardTaskComment,
@@ -31,6 +32,10 @@ import type {
   SprintTaskComment,
 } from "@/lib/api/types";
 import { pickFiles, pickImages, type UploadFile } from "@/lib/api/uploads";
+import {
+  extractRichTextMedia,
+  type RichMediaBlockItem,
+} from "@/lib/rich-text";
 import { useBoardCommentAction, useBoardMentionableUsers } from "./queries";
 
 export function BoardTaskComments({
@@ -69,8 +74,15 @@ export function BoardTaskComments({
   const [editing, setEditing] = useState<number>();
   const [editBody, setEditBody] = useState("");
   const [editFiles, setEditFiles] = useState<UploadFile[]>([]);
+  const [editPreservedMedia, setEditPreservedMedia] = useState<
+    RichMediaBlockItem[]
+  >([]);
   const [editError, setEditError] = useState<unknown>();
 
+  const rows = (query.data?.pages.flatMap((page) => page.results) ?? []).filter(
+    (comment, index, all) =>
+      all.findIndex((other) => other.id === comment.id) === index,
+  );
   const busy = add.isPending || extra.isPending;
   const mentionOptions =
     people.data?.map((person) => ({
@@ -91,6 +103,7 @@ export function BoardTaskComments({
     setEditing(undefined);
     setEditBody("");
     setEditFiles([]);
+    setEditPreservedMedia([]);
     setEditError(undefined);
   }
 
@@ -127,8 +140,13 @@ export function BoardTaskComments({
     }
   }
 
-  async function submitEdit(commentId: number) {
-    if (!editBody.trim() && !editFiles.length) {
+  async function submitEdit(commentId: number, existingAttachmentCount = 0) {
+    if (
+      !editBody.trim() &&
+      !editFiles.length &&
+      !editPreservedMedia.length &&
+      existingAttachmentCount === 0
+    ) {
       setEditError(new Error("Write a comment or attach a file."));
       return;
     }
@@ -137,7 +155,12 @@ export function BoardTaskComments({
       await extra.mutateAsync({
         kind: "edit",
         commentId,
-        input: buildCommentInput(editBody, editFiles, undefined, mentionOptions),
+        input: buildEditedCommentInput(
+          editBody,
+          editFiles,
+          editPreservedMedia,
+          mentionOptions,
+        ),
       });
       closeEdit();
     } catch (err) {
@@ -180,6 +203,10 @@ export function BoardTaskComments({
         mentionError={people.error}
         submitError={editError}
         files={editFiles}
+        preservedMedia={editPreservedMedia}
+        onRemovePreservedMedia={(key) =>
+          setEditPreservedMedia((old) => old.filter((item) => item.key !== key))
+        }
         onPickImages={() => {
           void pickImages()
             .then((picked) => setEditFiles((old) => [...old, ...picked]))
@@ -197,7 +224,7 @@ export function BoardTaskComments({
         editing
         replying={false}
         onCancelContext={closeEdit}
-        onSubmit={() => void submitEdit(row.id)}
+        onSubmit={() => void submitEdit(row.id, attachments.length)}
       />
     ) : (
       <View className="gap-2.5">
@@ -224,6 +251,7 @@ export function BoardTaskComments({
                     setEditing(row.id);
                     setEditBody(formatCommentBody(row.body));
                     setEditFiles([]);
+                    setEditPreservedMedia(extractRichTextMedia(row.body));
                     setEditError(undefined);
                   }}
                 >
@@ -259,7 +287,9 @@ export function BoardTaskComments({
             file={attachment.file}
             onOpen={() => {
               const url = resolveMediaUrl(attachment.file);
-              if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
+              if (url && isRemoteHttpUrl(url)) {
+                void WebBrowser.openBrowserAsync(url).catch(setError);
+              }
             }}
             rightAction={
               canEdit && (own || canManage) && attachment.id > 0 ? (
@@ -424,12 +454,8 @@ export function BoardTaskComments({
           onSubmit={() => void submitTopLevel()}
         />
       ) : null}
-      {query.data?.pages
-        .flatMap((page) => page.results)
-        .map((row) => renderComment(row))}
-      {!query.isLoading &&
-      !query.isError &&
-      !query.data?.pages.some((page) => page.results.length) ? (
+      {rows.map((row) => renderComment(row))}
+      {!query.isLoading && !query.isError && rows.length === 0 ? (
         <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
           <View className="size-10 items-center justify-center rounded-full bg-primary/10">
             <Icon as={MessageSquare} size={18} className="text-primary" />

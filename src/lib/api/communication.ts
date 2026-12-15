@@ -1,3 +1,4 @@
+import { parseRichTextBlocks, richBlocksToPlainText } from "@/lib/rich-text";
 import { apiClient } from "./authenticated-client";
 import type { ApiRequestClient } from "./pagination";
 import { requestAll, requestPage } from "./pages";
@@ -191,6 +192,10 @@ export async function deleteChannelFiles(
 // The web composer stores block JSON. Render its text on mobile while keeping
 // older plain-text messages readable and never showing raw editor JSON.
 export function messageText(body: string): string {
+  const blocks = parseRichTextBlocks(body);
+  if (blocks) {
+    return richBlocksToPlainText(blocks).trim();
+  }
   try {
     const parsed: unknown = JSON.parse(body);
     const read = (node: unknown): string => {
@@ -199,7 +204,11 @@ export function messageText(body: string): string {
       if (!node || typeof node !== "object") return "";
       const value = node as Record<string, unknown>;
       if (typeof value.text === "string") return value.text;
-      if (value.type === "mention" && value.props && typeof value.props === "object") {
+      if (
+        value.type === "mention" &&
+        value.props &&
+        typeof value.props === "object"
+      ) {
         const props = value.props as {
           name?: string;
           label?: string;
