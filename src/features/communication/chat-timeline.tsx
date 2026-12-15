@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
   SendHorizontal,
+  Smile,
   X,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,7 @@ import {
   CommentRichText,
   detectActiveMention,
 } from "@/components/ui/comment-ui";
+import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -155,7 +157,10 @@ export function ChatTimeline({
   const [error, setError] = useState<unknown>();
   const [optimistic, setOptimistic] = useState<OptimisticMessage[]>([]);
   const [cursorPos, setCursorPos] = useState(0);
-  const [mentionPickerForced, setMentionPickerForced] = useState(false);
+  const [mentionDismissedKey, setMentionDismissedKey] = useState<string | null>(
+    null,
+  );
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchResults = useSearchChannelMessages(
     searchOpen ? channelId : 0,
@@ -293,9 +298,12 @@ export function ChatTimeline({
     () => detectActiveMention(draft.body, cursorPos),
     [draft.body, cursorPos],
   );
-
-  const showMentionTray =
-    members.length > 0 && (activeMention !== null || mentionPickerForced);
+  const mentionKey = activeMention
+    ? `${activeMention.start}:${activeMention.query}`
+    : null;
+  const showMentionTray = Boolean(
+    members.length > 0 && activeMention && mentionKey !== mentionDismissedKey,
+  );
 
   const mentionSuggestions = useMemo(() => {
     if (!showMentionTray) return [];
@@ -391,7 +399,15 @@ export function ChatTimeline({
 
     patch({ body: nextBody });
     setCursorPos(nextCursor);
-    setMentionPickerForced(false);
+    setMentionDismissedKey(null);
+  }
+
+  function insertEmoji(emoji: string) {
+    const safePos = Math.max(0, Math.min(cursorPos, draft.body.length));
+    const nextBody =
+      draft.body.slice(0, safePos) + emoji + draft.body.slice(safePos);
+    patch({ body: nextBody });
+    setCursorPos(safePos + emoji.length);
   }
 
   async function attach() {
@@ -475,7 +491,7 @@ export function ChatTimeline({
     if (!trimmedBody && filesSnapshot.length === 0) return;
 
     setError(undefined);
-    setMentionPickerForced(false);
+    setMentionDismissedKey(null);
 
     const mentionIds = members
       .filter((m) => trimmedBody.includes(`@${m.name}`))
@@ -1002,7 +1018,7 @@ export function ChatTimeline({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close mention suggestions"
-              onPress={() => setMentionPickerForced(false)}
+              onPress={() => setMentionDismissedKey(mentionKey)}
               className="size-6 items-center justify-center rounded-full bg-background"
             >
               <Icon as={X} size={12} className="text-muted-foreground" />
@@ -1061,6 +1077,11 @@ export function ChatTimeline({
             })
           )}
         </View>
+      ) : emojiPickerOpen ? (
+        <EmojiPickerTray
+          onSelect={insertEmoji}
+          onClose={() => setEmojiPickerOpen(false)}
+        />
       ) : null}
 
       {/* Modern SafeArea bottom composer */}
@@ -1151,84 +1172,94 @@ export function ChatTimeline({
             </ScrollView>
           ) : null}
 
-          <View className="flex-row items-end gap-1.5">
-            {members.length > 0 ? (
-              <Button
-                variant={showMentionTray ? "navy" : "outline"}
-                size="icon"
-                accessibilityLabel="Mention teammate"
-                className="size-10 rounded-full border-border/80"
-                onPress={() => setMentionPickerForced((v) => !v)}
+          <View className="flex-row items-end gap-2">
+            <View className="min-h-11 flex-1 flex-row items-end rounded-3xl border border-border/80 bg-background px-1.5 py-1">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  emojiPickerOpen ? "Close emoji picker" : "Open emoji picker"
+                }
+                accessibilityState={{ expanded: emojiPickerOpen }}
+                onPress={() => setEmojiPickerOpen((prev) => !prev)}
+                className={cn(
+                  "mb-0.5 size-8 items-center justify-center rounded-full",
+                  emojiPickerOpen ? "bg-pastel-info" : "active:bg-secondary",
+                )}
               >
                 <Icon
-                  as={AtSign}
-                  size={16}
+                  as={Smile}
+                  size={19}
                   className={
-                    showMentionTray ? "text-white" : "text-muted-foreground"
+                    emojiPickerOpen ? "text-primary" : "text-muted-foreground"
                   }
                 />
-              </Button>
-            ) : null}
+              </Pressable>
 
-            <Button
-              variant="outline"
-              size="icon"
-              accessibilityLabel="Attach image"
-              className="size-10 rounded-full border-border/80"
-              onPress={() => void attachImages()}
-            >
-              <Icon as={ImagePlus} size={16} className="text-primary" />
-            </Button>
-
-            <Button
-              variant="outline"
-              size="icon"
-              accessibilityLabel="Attach file"
-              className="size-10 rounded-full border-border/80"
-              onPress={() => void attach()}
-            >
-              <Icon as={Paperclip} size={16} className="text-muted-foreground" />
-            </Button>
-
-            <Input
-              accessibilityLabel="Message"
-              placeholder={
-                parentId ? "Reply in thread..." : "Message or type @ to mention"
-              }
-              multiline
-              blurOnSubmit={false}
-              value={draft.body}
-              onFocus={() =>
-                requestAnimationFrame(() =>
-                  list.current?.scrollToEnd({ animated: true }),
-                )
-              }
-              onSelectionChange={(e) =>
-                setCursorPos(e.nativeEvent.selection.end)
-              }
-              onChangeText={(body) => {
-                patch({ body });
-                setCursorPos(body.length);
-                if (Date.now() - lastTyping.current > 2000) {
-                  lastTyping.current = Date.now();
-                  getCommunicationClient()?.frame({
-                    action: "typing",
-                    channel_id: channelId,
-                  });
+              <Input
+                accessibilityLabel="Message"
+                placeholder={
+                  parentId ? "Reply in thread..." : "Message or @mention..."
                 }
-              }}
-              className="max-h-28 min-h-10 flex-1 rounded-2xl border-border/80 bg-background px-3.5 py-2 text-sm"
-            />
+                multiline
+                blurOnSubmit={false}
+                value={draft.body}
+                onFocus={() =>
+                  requestAnimationFrame(() =>
+                    list.current?.scrollToEnd({ animated: true }),
+                  )
+                }
+                onSelectionChange={(e) =>
+                  setCursorPos(e.nativeEvent.selection.end)
+                }
+                onChangeText={(body) => {
+                  setMentionDismissedKey(null);
+                  patch({ body });
+                  setCursorPos(body.length);
+                  if (Date.now() - lastTyping.current > 2000) {
+                    lastTyping.current = Date.now();
+                    getCommunicationClient()?.frame({
+                      action: "typing",
+                      channel_id: channelId,
+                    });
+                  }
+                }}
+                className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-2 py-1.5 text-sm shadow-none"
+              />
+
+              <View className="mb-0.5 flex-row items-center gap-0.5">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach image"
+                  onPress={() => void attachImages()}
+                  className="size-8 items-center justify-center rounded-full active:bg-secondary"
+                >
+                  <Icon as={ImagePlus} size={18} className="text-primary" />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach file"
+                  onPress={() => void attach()}
+                  className="size-8 items-center justify-center rounded-full active:bg-secondary"
+                >
+                  <Icon
+                    as={Paperclip}
+                    size={18}
+                    className="text-muted-foreground"
+                  />
+                </Pressable>
+              </View>
+            </View>
 
             <Button
               variant="navy"
               size="icon"
               accessibilityLabel="Send"
-              className="size-10 rounded-full"
+              className="size-11 rounded-full"
               disabled={!canSend}
               onPress={submit}
             >
-              <Icon as={SendHorizontal} size={16} className="text-white" />
+              <Icon as={SendHorizontal} size={17} className="text-white" />
             </Button>
           </View>
         </View>

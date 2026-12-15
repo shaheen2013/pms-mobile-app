@@ -611,4 +611,68 @@ describe("Inbox UX upgrades", () => {
       await screen.findByText("Not connected. Please try again."),
     ).toBeTruthy();
   });
+
+  test("ChatTimeline replaces @ button with modern Emoji picker tray and still supports typing @ mentions", async () => {
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: jest.fn(() => true),
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return { next: null, results: [] };
+      }
+      return [];
+    });
+
+    const screen = await render(
+      <ChatTimeline
+        channelId={15}
+        members={[
+          {
+            id: 55,
+            membership_id: 1,
+            name: "Grace Hopper",
+            avatar_url: null,
+            is_me: false,
+          },
+        ]}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    const input = await screen.findByLabelText("Message");
+    // Standalone @ mention button is gone; Emoji picker button is present
+    expect(screen.queryByLabelText("Mention teammate")).toBeNull();
+    const emojiBtn = screen.getByLabelText("Open emoji picker");
+    await fireEvent.press(emojiBtn);
+
+    expect(await screen.findByTestId("emoji-picker-tray")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Insert emoji 🔥"));
+    expect(screen.getByLabelText("Message").props.value).toBe("🔥");
+
+    // Switch emoji category and insert another emoji
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Emoji category Work" }),
+    );
+    await fireEvent.press(screen.getByLabelText("Insert emoji 💡"));
+    expect(screen.getByLabelText("Message").props.value).toBe("🔥💡");
+
+    // Typing @ still triggers live mention tray and replaces emoji tray cleanly
+    await fireEvent.changeText(input, "🔥💡 @gra");
+    expect(await screen.findByLabelText("Mention Grace Hopper")).toBeTruthy();
+    expect(screen.queryByTestId("emoji-picker-tray")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Mention Grace Hopper"));
+    expect(screen.getByLabelText("Message").props.value).toBe(
+      "🔥💡 @Grace Hopper ",
+    );
+  });
 });

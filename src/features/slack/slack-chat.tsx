@@ -7,6 +7,7 @@ import {
   PencilLine,
   RotateCcw,
   SendHorizontal,
+  Smile,
   Trash2,
   X,
   ZoomIn,
@@ -32,6 +33,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -257,6 +259,8 @@ export function SlackChat({
   const prevRowCountRef = useRef(0);
   const prevKeyboardHeightRef = useRef(0);
   const [failedRetry, setFailedRetry] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [cursorPos, setCursorPos] = useState(0);
   const search = body.match(/@([^@\n]*)$/)?.[1];
   const options = useQuery({
     queryKey: ["slack", "mentions", conversationId, search],
@@ -642,54 +646,99 @@ export function SlackChat({
               </Pressable>
             ))}
           </View>
+        ) : emojiPickerOpen ? (
+          <EmojiPickerTray
+            onSelect={(emoji) => {
+              const safePos = Math.max(0, Math.min(cursorPos, body.length));
+              const nextBody =
+                body.slice(0, safePos) + emoji + body.slice(safePos);
+              setBody(nextBody);
+              setCursorPos(safePos + emoji.length);
+            }}
+            onClose={() => setEmojiPickerOpen(false)}
+          />
         ) : null}
 
-        <View className="flex-row items-end gap-1.5">
-          <Button
-            variant="outline"
-            size="icon"
-            accessibilityLabel="Attach image"
-            className="size-10 rounded-full border-border/80"
-            disabled={!canSend}
-            onPress={() => {
-              void pickImages()
-                .then((selected) => setFiles((old) => [...old, ...selected]))
-                .catch(setError);
-            }}
-          >
-            <Icon as={ImagePlus} size={16} className="text-primary" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            accessibilityLabel="Attach file"
-            className="size-10 rounded-full border-border/80"
-            disabled={!canSend}
-            onPress={() => {
-              void pickFiles()
-                .then((selected) => setFiles((old) => [...old, ...selected]))
-                .catch(setError);
-            }}
-          >
-            <Icon as={Paperclip} size={16} className="text-muted-foreground" />
-          </Button>
-          <Input
-            accessibilityLabel="Slack message"
-            value={body}
-            editable={canSend}
-            blurOnSubmit={false}
-            onChangeText={setBody}
-            placeholder={
-              threadOf ? "Reply in thread..." : "Write a Slack message..."
-            }
-            multiline
-            className="max-h-28 min-h-10 flex-1 rounded-2xl border-border/80 bg-background px-3.5 py-2 text-sm"
-          />
+        <View className="flex-row items-end gap-2">
+          <View className="min-h-11 flex-1 flex-row items-end rounded-3xl border border-border/80 bg-background px-1.5 py-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                emojiPickerOpen ? "Close emoji picker" : "Open emoji picker"
+              }
+              accessibilityState={{ expanded: emojiPickerOpen }}
+              disabled={!canSend}
+              onPress={() => setEmojiPickerOpen((prev) => !prev)}
+              className={cn(
+                "mb-0.5 size-8 items-center justify-center rounded-full",
+                emojiPickerOpen ? "bg-pastel-info" : "active:bg-secondary",
+              )}
+            >
+              <Icon
+                as={Smile}
+                size={19}
+                className={
+                  emojiPickerOpen ? "text-primary" : "text-muted-foreground"
+                }
+              />
+            </Pressable>
+            <Input
+              accessibilityLabel="Slack message"
+              value={body}
+              editable={canSend}
+              blurOnSubmit={false}
+              onSelectionChange={(e) =>
+                setCursorPos(e.nativeEvent.selection.end)
+              }
+              onChangeText={(next) => {
+                setBody(next);
+                setCursorPos(next.length);
+              }}
+              placeholder={
+                threadOf ? "Reply in thread..." : "Message or @mention..."
+              }
+              multiline
+              className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-2 py-1.5 text-sm shadow-none"
+            />
+            <View className="mb-0.5 flex-row items-center gap-0.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach image"
+                disabled={!canSend}
+                onPress={() => {
+                  void pickImages()
+                    .then((selected) => setFiles((old) => [...old, ...selected]))
+                    .catch(setError);
+                }}
+                className="size-8 items-center justify-center rounded-full active:bg-secondary"
+              >
+                <Icon as={ImagePlus} size={18} className="text-primary" />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach file"
+                disabled={!canSend}
+                onPress={() => {
+                  void pickFiles()
+                    .then((selected) => setFiles((old) => [...old, ...selected]))
+                    .catch(setError);
+                }}
+                className="size-8 items-center justify-center rounded-full active:bg-secondary"
+              >
+                <Icon
+                  as={Paperclip}
+                  size={18}
+                  className="text-muted-foreground"
+                />
+              </Pressable>
+            </View>
+          </View>
+
           <Button
             variant="navy"
             size="icon"
             accessibilityLabel={failedRetry ? "Retry send" : "Send Slack message"}
-            className="size-10 rounded-full"
+            className="size-11 rounded-full"
             disabled={
               !canSend || send.isPending || (!body.trim() && !files.length)
             }
@@ -697,7 +746,7 @@ export function SlackChat({
           >
             <Icon
               as={failedRetry ? RotateCcw : SendHorizontal}
-              size={16}
+              size={17}
               className="text-white"
             />
           </Button>
