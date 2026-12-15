@@ -4,10 +4,8 @@ import { View } from "react-native";
 
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
 import { AppHeader } from "@/features/dashboard/components/app-header";
-import { useUnseenCount } from "@/lib/api/hooks/use-notifications";
 
 export default function AppLayout() {
-  const unseen = useUnseenCount();
   return (
     <View className="flex-1 bg-muted">
       <StatusBar style="light" />
@@ -16,9 +14,7 @@ export default function AppLayout() {
         <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
           <Tabs
             screenOptions={{ headerShown: false, tabBarHideOnKeyboard: true }}
-            tabBar={(props) => (
-              <AppTabBar {...props} inboxUnreadCount={unseen.data ?? 0} />
-            )}
+            tabBar={(props) => <AppTabBar {...props} />}
           >
             <Tabs.Screen name="home" options={{ title: "Home" }} />
             <Tabs.Screen name="boards" options={{ title: "Boards" }} />

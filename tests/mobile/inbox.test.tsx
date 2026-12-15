@@ -404,6 +404,8 @@ describe("Inbox UX upgrades", () => {
 
     const screen = await render(<InboxScreen />, { wrapper: Wrapper });
 
+    expect(screen.queryByText("Updates")).toBeNull();
+    expect(screen.getByText("Channels")).toBeTruthy();
     await fireEvent.press(await screen.findByText("Slack"));
     expect(
       await screen.findByLabelText("Open Slack channel release-ops"),

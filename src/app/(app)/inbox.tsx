@@ -1,13 +1,11 @@
 import { router } from "expo-router";
 import {
-  Bell,
   ChevronRight,
   Hash,
   Lock,
   MessageSquare,
   Search,
   Settings2,
-  SlidersHorizontal,
   X,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -29,8 +27,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { ChannelList } from "@/features/communication/channel-list";
-import { NotificationList } from "@/features/notifications/notification-list";
-import { useUnseenCount } from "@/lib/api/hooks/use-notifications";
 import {
   useSlackChannels,
   useSlackProjects,
@@ -40,12 +36,10 @@ import type { SlackWorkspace } from "@/lib/api/types/slack";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/use-chat-store";
 
-type InboxTab = "notifications" | "channels" | "slack";
+type InboxTab = "channels" | "slack";
 
 export default function InboxScreen() {
-  const [tab, setTab] = useState<InboxTab>("notifications");
-  const unseen = useUnseenCount();
-  const unreadCount = unseen.data ?? 0;
+  const [tab, setTab] = useState<InboxTab>("channels");
   const connected = useChatStore((s) => s.connected);
 
   return (
@@ -67,93 +61,35 @@ export default function InboxScreen() {
               </View>
             ) : null}
           </View>
-
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-9 rounded-xl border-border/80 bg-card shadow-none"
-            accessibilityLabel="Notification preferences"
-            onPress={() => router.push("/notification-preferences")}
-          >
-            <Icon
-              as={SlidersHorizontal}
-              size={16}
-              className="text-foreground"
-            />
-          </Button>
         </View>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
           <TabsList className="h-10 w-full rounded-xl p-1">
-            <TabsTrigger
-              value="notifications"
-              className="flex-[1.35] rounded-lg px-2"
-            >
-              <View className="flex-row items-center justify-center gap-1">
-                <Icon
-                  as={Bell}
-                  size={12}
-                  className={
-                    tab === "notifications"
-                      ? "text-white"
-                      : "text-muted-foreground"
-                  }
-                />
-                <Text numberOfLines={1} className="text-xs">
-                  Updates
-                </Text>
-                {unreadCount > 0 ? (
-                  <View
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5",
-                      tab === "notifications"
-                        ? "bg-white/20"
-                        : "bg-pastel-info",
-                    )}
-                  >
-                    <Text
-                      className={cn(
-                        "text-micro font-bold",
-                        tab === "notifications"
-                          ? "text-white"
-                          : "text-primary",
-                      )}
-                    >
-                      {unreadCount > 99 ? "99+" : unreadCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </TabsTrigger>
-
             <TabsTrigger value="channels" className="flex-1 rounded-lg px-2">
-              <View className="flex-row items-center justify-center gap-1">
+              <View className="flex-row items-center justify-center gap-1.5">
                 <Icon
                   as={Hash}
-                  size={12}
+                  size={13}
                   className={
                     tab === "channels" ? "text-white" : "text-muted-foreground"
                   }
                 />
-                <Text numberOfLines={1} className="text-xs">
+                <Text numberOfLines={1} className="text-xs font-semibold">
                   Channels
                 </Text>
               </View>
             </TabsTrigger>
 
-            <TabsTrigger
-              value="slack"
-              className="flex-[0.9] rounded-lg px-2"
-            >
-              <View className="flex-row items-center justify-center gap-1">
+            <TabsTrigger value="slack" className="flex-1 rounded-lg px-2">
+              <View className="flex-row items-center justify-center gap-1.5">
                 <Icon
                   as={MessageSquare}
-                  size={12}
+                  size={13}
                   className={
                     tab === "slack" ? "text-white" : "text-muted-foreground"
                   }
                 />
-                <Text numberOfLines={1} className="text-xs">
+                <Text numberOfLines={1} className="text-xs font-semibold">
                   Slack
                 </Text>
               </View>
@@ -162,13 +98,7 @@ export default function InboxScreen() {
         </Tabs>
       </View>
 
-      {tab === "notifications" ? (
-        <NotificationList embedded />
-      ) : tab === "channels" ? (
-        <ChannelList />
-      ) : (
-        <InboxSlackPanel />
-      )}
+      {tab === "channels" ? <ChannelList /> : <InboxSlackPanel />}
     </View>
   );
 }
