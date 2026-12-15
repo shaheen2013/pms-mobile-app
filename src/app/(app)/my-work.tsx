@@ -8,15 +8,19 @@ import {
   Layers,
 } from "lucide-react-native";
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 import { PageHeading } from "@/components/layout/page";
 import { LoadMore } from "@/components/ui/api-feedback";
 import { CardListSkeleton } from "@/components/ui/app-skeletons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import {
+  PRIORITY_META,
+  PriorityPill,
+  StatusPill,
+} from "@/components/ui/semantic-pills";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { CreateTaskDialog } from "@/features/dashboard/components/create-task-dialog";
@@ -24,6 +28,7 @@ import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask, TaskPriority } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 
 const PRIORITIES: { value: "all" | TaskPriority; label: string }[] = [
   { value: "all", label: "All priorities" },
@@ -40,22 +45,6 @@ function isCompletedTask(task: MyTask): boolean {
     status.includes("complete") ||
     status.includes("closed")
   );
-}
-
-function priorityBadgeClass(priority: MyTask["priority"]): {
-  bg: string;
-  text: string;
-} {
-  switch (priority) {
-    case "urgent":
-      return { bg: "bg-destructive/12", text: "text-destructive" };
-    case "high":
-      return { bg: "bg-warning/15", text: "text-warning" };
-    case "normal":
-      return { bg: "bg-primary/10", text: "text-primary" };
-    default:
-      return { bg: "bg-muted", text: "text-muted-foreground" };
-  }
 }
 
 export default function MyWorkScreen() {
@@ -127,16 +116,45 @@ export default function MyWorkScreen() {
         >
           {PRIORITIES.map((item) => {
             const active = priorityFilter === item.value;
+            const meta =
+              item.value === "all" ? null : PRIORITY_META[item.value];
             return (
-              <Button
+              <Pressable
                 key={item.value}
-                variant={active ? "navy" : "outline"}
-                size="sm"
-                className="h-8 rounded-full px-3 sm:h-8"
+                accessibilityRole="button"
                 onPress={() => setPriorityFilter(item.value)}
+                className={cn(
+                  "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
+                  active
+                    ? meta
+                      ? meta.activeClass
+                      : "border-brand-navy bg-brand-navy"
+                    : meta
+                      ? meta.idleClass
+                      : "border-border/80 bg-card",
+                )}
               >
-                <Text className="text-xs">{item.label}</Text>
-              </Button>
+                {meta ? (
+                  <View
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      active ? "bg-white" : meta.dot,
+                    )}
+                  />
+                ) : null}
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    active
+                      ? "text-white"
+                      : meta
+                        ? meta.idleText
+                        : "text-foreground",
+                  )}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
             );
           })}
         </ScrollView>
@@ -170,7 +188,6 @@ export default function MyWorkScreen() {
 
         <View className="gap-3">
           {filtered.map((task) => {
-            const pStyle = priorityBadgeClass(task.priority);
             return (
               <Card
                 key={task.id}
@@ -194,24 +211,8 @@ export default function MyWorkScreen() {
                 >
                   <View className="flex-1 gap-2">
                     <View className="flex-row items-center justify-between gap-2">
-                      <Badge
-                        variant="secondary"
-                        className={`border-0 px-2 py-0.5 ${pStyle.bg}`}
-                      >
-                        <Text
-                          className={`text-micro font-semibold uppercase ${pStyle.text}`}
-                        >
-                          {task.priority}
-                        </Text>
-                      </Badge>
-                      <Badge
-                        variant="secondary"
-                        className="border-0 bg-muted px-2 py-0.5"
-                      >
-                        <Text className="text-micro font-medium text-muted-foreground">
-                          {task.status_name}
-                        </Text>
-                      </Badge>
+                      <PriorityPill priority={task.priority} />
+                      <StatusPill label={task.status_name} />
                     </View>
 
                     <Text

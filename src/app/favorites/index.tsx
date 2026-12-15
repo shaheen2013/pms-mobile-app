@@ -1,199 +1,420 @@
 import { router } from "expo-router";
 import {
   ChevronRight,
-  FolderKanban,
+  Pencil,
   Search,
   Star,
-  Trash2,
+  StarOff,
+  X,
 } from "lucide-react-native";
-import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import {
+  favoriteDisplayName,
+  favoriteShortType,
+  favoriteVisualMeta,
+  resolveFavoriteHref,
+} from "@/features/favorites/favorite-helpers";
+import {
   useDeleteFavorite,
   useFavorites,
+  useRenameFavorite,
 } from "@/lib/api/hooks/use-search-favorites";
 import type { FavoriteItem } from "@/lib/api/types";
-
-function resolveFavoriteHref(
-  item: FavoriteItem,
-): Parameters<typeof router.push>[0] | null {
-  if (item.board_id) {
-    return {
-      pathname: "/boards/[boardId]",
-      params: {
-        boardId: String(item.board_id),
-        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
-      },
-    };
-  }
-  if (item.channel_id) {
-    return {
-      pathname: "/channels/[channelId]",
-      params: {
-        channelId: String(item.channel_id),
-        ...(item.project_id ? { projectId: String(item.project_id) } : {}),
-      },
-    };
-  }
-  if (item.milestone_id && item.project_id) {
-    return {
-      pathname: "/milestones/[milestoneId]",
-      params: {
-        milestoneId: String(item.milestone_id),
-        projectId: String(item.project_id),
-        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
-      },
-    };
-  }
-  if (item.project_id) {
-    return {
-      pathname: "/projects/[projectId]",
-      params: { projectId: String(item.project_id) },
-    };
-  }
-  return null;
-}
-
-function formatContentType(raw: string): string {
-  const short = raw.split(".").pop() ?? raw;
-  return short.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+import { cn } from "@/lib/utils";
 
 export default function FavoritesScreen() {
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [renaming, setRenaming] = useState<FavoriteItem | null>(null);
+  const [customName, setCustomName] = useState("");
+  const [removing, setRemoving] = useState<FavoriteItem | null>(null);
+
   const favorites = useFavorites(search);
+  const renameFavorite = useRenameFavorite();
   const removeFavorite = useDeleteFavorite();
-  const items = favorites.data?.pages.flatMap((page) => page.results) ?? [];
+
+  const allItems = useMemo(
+    () => favorites.data?.pages.flatMap((page) => page.results) ?? [],
+    [favorites.data],
+  );
+
+  const typeCounts = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    for (const item of allItems) {
+      const meta = favoriteVisualMeta(item.content_type);
+      const prev = map.get(meta.key);
+      map.set(meta.key, {
+        label: meta.label,
+        count: (prev?.count ?? 0) + 1,
+      });
+    }
+    return [...map.entries()].map(([key, val]) => ({
+      key,
+      label: val.label,
+      count: val.count,
+    }));
+  }, [allItems]);
+
+  const items = useMemo(() => {
+    if (typeFilter === "all") return allItems;
+    return allItems.filter(
+      (item) => favoriteShortType(item.content_type) === typeFilter,
+    );
+  }, [allItems, typeFilter]);
+
+  function openRename(item: FavoriteItem) {
+    setRenaming(item);
+    setCustomName(item.custom_name?.trim() || item.name);
+  }
+
+  function submitRename() {
+    if (!renaming) return;
+    const next = customName.trim();
+    renameFavorite.mutate(
+      {
+        id: renaming.id,
+        customName: next === renaming.name ? "" : next,
+      },
+      {
+        onSuccess: () => setRenaming(null),
+      },
+    );
+  }
 
   return (
     <FeatureScreen
       title="Favorites"
-      subtitle="Your pinned boards, projects, and tasks"
+      subtitle={
+        allItems.length > 0
+          ? `${allItems.length} pinned ${allItems.length === 1 ? "item" : "items"}`
+          : "Your pinned boards, tasks & projects"
+      }
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-10 pt-4"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={favorites.isRefetching}
+            refreshing={favorites.isRefetching && !favorites.isFetchingNextPage}
             onRefresh={() => void favorites.refetch()}
           />
         }
       >
-      <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
-        <Icon as={Search} size={16} className="text-muted-foreground" />
-        <Input
-          accessibilityLabel="Search favorites"
-          placeholder="Filter favorites..."
-          value={search}
-          onChangeText={setSearch}
-          className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
+        {/* Search bar */}
+        <View className="flex-row items-center rounded-2xl border border-border/80 bg-card px-3">
+          <Icon as={Search} size={16} className="text-muted-foreground" />
+          <Input
+            accessibilityLabel="Search favorites"
+            placeholder="Search pinned boards, tasks, projects..."
+            value={search}
+            onChangeText={setSearch}
+            className="h-11 flex-1 border-0 bg-transparent px-2 text-sm shadow-none"
+          />
+          {search.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={() => setSearch("")}
+              className="size-7 items-center justify-center rounded-full bg-secondary"
+            >
+              <Icon as={X} size={13} className="text-muted-foreground" />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Type filter pills */}
+        {typeCounts.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-1.5"
+          >
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setTypeFilter("all")}
+              className={cn(
+                "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                typeFilter === "all"
+                  ? "border-brand-navy bg-brand-navy"
+                  : "border-border/80 bg-card",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  typeFilter === "all" ? "text-white" : "text-foreground",
+                )}
+              >
+                All
+              </Text>
+              <View
+                className={cn(
+                  "rounded-full px-1.5 py-0.5",
+                  typeFilter === "all" ? "bg-white/20" : "bg-secondary",
+                )}
+              >
+                <Text
+                  className={cn(
+                    "text-micro font-bold",
+                    typeFilter === "all"
+                      ? "text-white"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {allItems.length}
+                </Text>
+              </View>
+            </Pressable>
+
+            {typeCounts.map((entry) => {
+              const active = typeFilter === entry.key;
+              return (
+                <Pressable
+                  key={entry.key}
+                  accessibilityRole="button"
+                  onPress={() => setTypeFilter(entry.key)}
+                  className={cn(
+                    "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                    active
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-border/80 bg-card",
+                  )}
+                >
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      active ? "text-white" : "text-foreground",
+                    )}
+                  >
+                    {entry.label}
+                  </Text>
+                  <View
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5",
+                      active ? "bg-white/20" : "bg-secondary",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold",
+                        active ? "text-white" : "text-muted-foreground",
+                      )}
+                    >
+                      {entry.count}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        <ApiFeedback
+          error={favorites.error ?? removeFavorite.error ?? renameFavorite.error}
+          loading={favorites.isLoading}
+          skeletonVariant="cards"
+          onRetry={() => void favorites.refetch()}
         />
-      </View>
 
-      <ApiFeedback
-        error={favorites.error ?? removeFavorite.error}
-        loading={favorites.isLoading}
-        skeletonVariant="cards"
-      />
+        {!favorites.isLoading && items.length === 0 ? (
+          <EmptyState
+            icon={Star}
+            title={
+              search.trim() || typeFilter !== "all"
+                ? "No matching favorites"
+                : "No favorites yet"
+            }
+            description={
+              search.trim() || typeFilter !== "all"
+                ? "Try clearing your search or switching the category filter."
+                : "Tap the star icon on any board, task, or project to pin it here for 1-tap access."
+            }
+          />
+        ) : null}
 
-      {!favorites.isLoading && items.length === 0 ? (
-        <EmptyState
-          icon={Star}
-          title="No favorites yet"
-          description="Star boards or workspace items to pin them here for fast access."
-        />
-      ) : null}
+        <View className="gap-2.5">
+          {items.map((item) => {
+            const href = resolveFavoriteHref(item);
+            const displayTitle = favoriteDisplayName(item);
+            const meta = favoriteVisualMeta(item.content_type);
 
-      <View className="gap-3">
-        {items.map((item) => {
-          const href = resolveFavoriteHref(item);
-          const displayTitle = item.custom_name?.trim() || item.name;
-          return (
-            <Card key={item.id} className="gap-3 rounded-2xl p-4 shadow-none">
-              <View className="flex-row items-start gap-3">
-                <View className="size-10 items-center justify-center rounded-xl bg-pastel-warning">
-                  <Icon as={Star} size={18} className="text-warning" />
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open favorite ${displayTitle}`}
+                disabled={!href}
+                onPress={() => {
+                  if (href) router.push(href);
+                }}
+                className="flex-row items-center gap-3 rounded-2xl border border-border/75 bg-card p-3.5 active:bg-secondary/45"
+              >
+                <View
+                  className={cn(
+                    "size-11 items-center justify-center rounded-xl",
+                    meta.iconBg,
+                  )}
+                >
+                  <Icon as={meta.icon} size={19} className={meta.iconColor} />
                 </View>
+
                 <View className="min-w-0 flex-1 gap-1">
                   <Text
                     numberOfLines={1}
-                    className="text-base font-semibold text-foreground"
+                    className="text-sm font-bold text-foreground"
                   >
                     {displayTitle}
                   </Text>
-                  {item.subtitle ? (
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {item.subtitle}
-                    </Text>
-                  ) : null}
-                  <View className="mt-1 flex-row items-center gap-1.5">
-                    <Badge
-                      variant="secondary"
-                      className="border-0 bg-pastel-info"
-                    >
-                      <Icon
-                        as={FolderKanban}
-                        size={11}
-                        className="text-brand-primary"
-                      />
-                      <Text className="text-xs font-semibold text-brand-primary">
-                        {formatContentType(item.content_type)}
+                  <View className="flex-row items-center gap-1.5">
+                    <View className={cn("rounded-full px-2 py-0.5", meta.pillBg)}>
+                      <Text
+                        className={cn("text-micro font-bold", meta.pillText)}
+                      >
+                        {meta.label}
                       </Text>
-                    </Badge>
+                    </View>
+                    {item.subtitle ? (
+                      <Text
+                        numberOfLines={1}
+                        className="flex-1 text-xs text-muted-foreground"
+                      >
+                        {item.subtitle}
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  accessibilityLabel={`Remove favorite ${displayTitle}`}
-                  disabled={removeFavorite.isPending}
-                  onPress={() => removeFavorite.mutate(item.id)}
-                >
-                  <Icon
-                    as={Trash2}
-                    size={16}
-                    className="text-muted-foreground"
-                  />
-                </Button>
-              </View>
-              {href ? (
-                <Button
-                  variant="outline"
-                  className="h-10 justify-between rounded-xl px-3"
-                  onPress={() => router.push(href)}
-                >
-                  <Text className="text-xs font-semibold text-foreground">
-                    Open item
-                  </Text>
-                  <Icon
-                    as={ChevronRight}
-                    size={15}
-                    className="text-muted-foreground"
-                  />
-                </Button>
-              ) : null}
-            </Card>
-          );
-        })}
-      </View>
 
-      <LoadMore {...favorites} />
+                <View className="flex-row items-center gap-1">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rename favorite ${displayTitle}`}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      openRename(item);
+                    }}
+                    className="size-8 items-center justify-center rounded-full bg-secondary/70 active:bg-secondary"
+                  >
+                    <Icon
+                      as={Pencil}
+                      size={14}
+                      className="text-muted-foreground"
+                    />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove favorite ${displayTitle}`}
+                    disabled={removeFavorite.isPending}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      setRemoving(item);
+                    }}
+                    className="size-8 items-center justify-center rounded-full bg-pastel-warning/70 active:bg-pastel-warning"
+                  >
+                    <Icon as={StarOff} size={14} className="text-warning" />
+                  </Pressable>
+                  {href ? (
+                    <Icon
+                      as={ChevronRight}
+                      size={16}
+                      className="text-muted-foreground"
+                    />
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <LoadMore {...favorites} />
       </ScrollView>
+
+      {/* Rename favorite sheet */}
+      <Dialog
+        open={!!renaming}
+        onOpenChange={(open) => {
+          if (!open) setRenaming(null);
+        }}
+      >
+        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">
+              Rename favorite
+            </DialogTitle>
+            <DialogDescription>
+              Set a short label for quick recognition in your favorites list.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            accessibilityLabel="Favorite custom name"
+            placeholder={renaming?.name ?? "Custom name"}
+            value={customName}
+            onChangeText={setCustomName}
+            autoFocus
+            className="h-11 rounded-xl"
+          />
+          <View className="flex-row gap-2 pt-1">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              onPress={() => setRenaming(null)}
+            >
+              <Text>Cancel</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="flex-1 rounded-xl"
+              disabled={renameFavorite.isPending || !customName.trim()}
+              onPress={submitRename}
+            >
+              <Text className="text-white">
+                {renameFavorite.isPending ? "Saving..." : "Save"}
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm remove favorite dialog */}
+      <ConfirmAlertDialog
+        open={!!removing}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title="Remove from favorites?"
+        description={
+          removing
+            ? `"${favoriteDisplayName(removing)}" will be removed from your favorites. You can star it again anytime.`
+            : undefined
+        }
+        confirmLabel="Remove"
+        pending={removeFavorite.isPending}
+        error={removeFavorite.error}
+        onConfirm={() => {
+          if (!removing) return;
+          removeFavorite.mutate(removing.id, {
+            onSuccess: () => setRemoving(null),
+          });
+        }}
+      />
     </FeatureScreen>
   );
 }

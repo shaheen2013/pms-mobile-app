@@ -1,8 +1,10 @@
 import { router } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
 import type { PropsWithChildren, ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -46,12 +48,9 @@ export function FeatureScreen({
           </View>
           {actions}
         </SafeAreaView>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="flex-1 overflow-hidden rounded-t-2xl bg-background"
-        >
+        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-2xl bg-background">
           {children}
-        </KeyboardAvoidingView>
+        </KeyboardSafeView>
       </View>
     </View>
   );

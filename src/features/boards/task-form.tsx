@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { PriorityPicker } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import { validTaskDates } from "@/features/tasks/task-fields";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
@@ -31,35 +32,7 @@ import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
 
-const PRIORITY_OPTIONS: readonly {
-  value: BoardPriority;
-  label: string;
-  dot: string;
-  activeCard: string;
-  activeText: string;
-}[] = [
-  {
-    value: "low",
-    label: "Low",
-    dot: "bg-primary",
-    activeCard: "border-primary/45 bg-pastel-info",
-    activeText: "text-primary",
-  },
-  {
-    value: "high",
-    label: "High",
-    dot: "bg-warning",
-    activeCard: "border-warning/50 bg-pastel-warning",
-    activeText: "text-warning",
-  },
-  {
-    value: "urgent",
-    label: "Urgent",
-    dot: "bg-destructive",
-    activeCard: "border-destructive/45 bg-destructive/12",
-    activeText: "text-destructive",
-  },
-];
+const BOARD_PRIORITY_OPTIONS = ["low", "high", "urgent"] as const;
 
 export function BoardTaskForm({
   unitId,
@@ -234,39 +207,11 @@ export function BoardTaskForm({
             <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
               Priority
             </Text>
-            <View className="flex-row gap-2">
-              {PRIORITY_OPTIONS.map((item) => {
-                const selected = priority === item.value;
-                return (
-                  <Button
-                    key={`${item.value}-${selected ? "on" : "off"}`}
-                    variant="ghost"
-                    size="sm"
-                    accessibilityLabel={`Priority: ${item.label}`}
-                    accessibilityState={{ selected }}
-                    className={cn(
-                      "h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 shadow-none",
-                      selected
-                        ? item.activeCard
-                        : "border-border/80 bg-card",
-                    )}
-                    onPress={() => setPriority(item.value)}
-                  >
-                    <View className={cn("size-2 rounded-full", item.dot)} />
-                    <Text
-                      className={cn(
-                        "text-xs",
-                        selected
-                          ? cn("font-semibold", item.activeText)
-                          : "font-medium text-foreground",
-                      )}
-                    >
-                      {item.label}
-                    </Text>
-                  </Button>
-                );
-              })}
-            </View>
+            <PriorityPicker
+              value={priority === "normal" ? "low" : priority}
+              onChange={(next) => setPriority(next)}
+              options={BOARD_PRIORITY_OPTIONS}
+            />
           </View>
 
           {/* Side-by-Side Start & Due Dates */}

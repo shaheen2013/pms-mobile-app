@@ -1,4 +1,6 @@
+import { parseRichTextBlocks, richBlocksToPlainText } from "@/lib/rich-text";
 import { apiClient } from "./authenticated-client";
+import { resolveMediaUrl } from "./config";
 import type { ApiRequestClient } from "./pagination";
 import { requestAll, requestPage } from "./pages";
 import { appendUpload, type UploadFile } from "./uploads";
@@ -160,6 +162,46 @@ export function fetchMessages(
   );
 }
 
+/**
+ * Resolves a communication file path to a full URL. The communication API
+ * sometimes returns bare relative paths (`communications/img.png`) without a
+ * leading `/media/` prefix.
+ */
+export function resolveChannelFileUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^(?:https?:\/\/|data:|file:\/\/|\/)/i.test(trimmed)) {
+    return resolveMediaUrl(trimmed);
+  }
+  return resolveMediaUrl(`/media/${trimmed}`);
+}
+
+export async function searchChannelMessages(
+  channelId: number,
+  search: string,
+  signal?: AbortSignal,
+  client: ApiRequestClient = apiClient,
+): Promise<ApiMessage[]> {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return [];
+  const page = await requestPage<ApiMessage>(
+    { method: "GET", path: messagesPath },
+    { path: { channelId }, query: { search: search.trim() }, signal },
+    null,
+    client,
+  );
+  // Filter against extracted plain text so BlockNote JSON keys don't false-match.
+  return page.results.filter((msg) => {
+    if (msg.is_deleted) return false;
+    const text = messageText(msg.body ?? "").toLowerCase();
+    if (text.includes(needle)) return true;
+    return (msg.files ?? []).some((file) =>
+      file.filename.toLowerCase().includes(needle),
+    );
+  });
+}
+
 export async function uploadChannelFile(
   channelId: number,
   file: UploadFile,
@@ -191,6 +233,10 @@ export async function deleteChannelFiles(
 // The web composer stores block JSON. Render its text on mobile while keeping
 // older plain-text messages readable and never showing raw editor JSON.
 export function messageText(body: string): string {
+  const blocks = parseRichTextBlocks(body);
+  if (blocks) {
+    return richBlocksToPlainText(blocks).trim();
+  }
   try {
     const parsed: unknown = JSON.parse(body);
     const read = (node: unknown): string => {
@@ -199,7 +245,11 @@ export function messageText(body: string): string {
       if (!node || typeof node !== "object") return "";
       const value = node as Record<string, unknown>;
       if (typeof value.text === "string") return value.text;
-      if (value.type === "mention" && value.props && typeof value.props === "object") {
+      if (
+        value.type === "mention" &&
+        value.props &&
+        typeof value.props === "object"
+      ) {
         const props = value.props as {
           name?: string;
           label?: string;

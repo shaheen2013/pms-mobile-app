@@ -2,10 +2,11 @@ import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { ChevronLeft } from "lucide-react-native";
 import type { PropsWithChildren, ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AuthGlassBackdrop } from "@/components/layout/auth-glass-backdrop";
+import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -25,10 +26,7 @@ export function AuthScreen({
   return (
     <SafeAreaView className="bg-background relative flex-1">
       <AuthGlassBackdrop />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardSafeView className="flex-1">
         <ScrollView
           className="flex-1"
           contentContainerClassName="grow"
@@ -65,7 +63,7 @@ export function AuthScreen({
             {footer && <View className="mt-auto pt-10">{footer}</View>}
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardSafeView>
     </SafeAreaView>
   );
 }

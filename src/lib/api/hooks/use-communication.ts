@@ -12,6 +12,7 @@ import {
   fetchChannels,
   fetchMessages,
   removeChannelMember,
+  searchChannelMessages,
   updateChannel,
   type ApiMessage,
 } from "../communication";
@@ -48,6 +49,15 @@ export function useMessages(channelId: number, parentId?: number) {
       fetchMessages(channelId, pageParam, parentId, signal),
     getNextPageParam: (page) => page.next ?? undefined,
     enabled: channelId > 0,
+  });
+}
+
+export function useSearchChannelMessages(channelId: number, search: string) {
+  const trimmed = search.trim();
+  return useQuery({
+    queryKey: ["communication", "search", channelId, trimmed],
+    queryFn: ({ signal }) => searchChannelMessages(channelId, trimmed, signal),
+    enabled: channelId > 0 && trimmed.length > 0,
   });
 }
 
@@ -92,10 +102,12 @@ export function useSendMessage(channelId: number, parentId?: number) {
       clientId,
       body,
       fileIds,
+      mentionIds,
     }: {
       clientId: string;
       body: string;
       fileIds: number[];
+      mentionIds?: number[];
     }) => {
       const client = getCommunicationClient();
       if (!client)
@@ -106,6 +118,7 @@ export function useSendMessage(channelId: number, parentId?: number) {
         clientId,
         body,
         fileIds,
+        mentionIds,
       });
     },
     onSuccess: () => {

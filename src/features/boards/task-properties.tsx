@@ -16,6 +16,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { PriorityPicker, PriorityPill } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { useUpdateBoardTask } from "@/lib/api/hooks/use-boards-blockers";
@@ -45,6 +46,7 @@ export function BoardTaskProperties({
   canEdit,
   canManage = false,
   doneColumn = false,
+  section = "all",
 }: {
   unitId: number;
   boardId: number;
@@ -53,6 +55,7 @@ export function BoardTaskProperties({
   canEdit: boolean;
   canManage?: boolean;
   doneColumn?: boolean;
+  section?: "all" | "time";
 }) {
   const update = useUpdateBoardTask(unitId, boardId);
   const qc = useQueryClient();
@@ -156,16 +159,6 @@ export function BoardTaskProperties({
         (entry.user.id !== undefined && entry.user.id === me.data.id))
     );
   }
-  const priorityOptions: {
-    value: TaskPriority;
-    label: string;
-    dot: string;
-  }[] = [
-    { value: "urgent", label: "Urgent", dot: "bg-destructive" },
-    { value: "high", label: "High", dot: "bg-warning" },
-    { value: "low", label: "Low", dot: "bg-primary" },
-  ];
-
   const durationPresets = [
     { value: "15", label: "15m" },
     { value: "30", label: "30m" },
@@ -175,6 +168,7 @@ export function BoardTaskProperties({
 
   return (
     <View className="gap-4">
+      {section === "all" ? (
       <Card className="gap-4 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
@@ -208,49 +202,11 @@ export function BoardTaskProperties({
               <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                 Priority
               </Text>
-              <View className="flex-row gap-2">
-                {priorityOptions.map((item) => {
-                  const active = priority === item.value;
-                  const activeTone =
-                    item.value === "urgent"
-                      ? "border-destructive/45 bg-destructive/12"
-                      : item.value === "high"
-                        ? "border-warning/50 bg-pastel-warning"
-                        : "border-primary/45 bg-pastel-info";
-                  const activeText =
-                    item.value === "urgent"
-                      ? "text-destructive"
-                      : item.value === "high"
-                        ? "text-warning"
-                        : "text-primary";
-                  return (
-                    <Button
-                      key={`${item.value}-${active ? "on" : "off"}`}
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 shadow-none",
-                        active ? activeTone : "border-border/80 bg-card",
-                      )}
-                      accessibilityLabel={`Priority ${item.label}`}
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setPriority(item.value)}
-                    >
-                      <View className={cn("size-2 rounded-full", item.dot)} />
-                      <Text
-                        className={cn(
-                          "text-xs",
-                          active
-                            ? cn("font-semibold", activeText)
-                            : "font-medium text-foreground",
-                        )}
-                      >
-                        {item.label}
-                      </Text>
-                    </Button>
-                  );
-                })}
-              </View>
+              <PriorityPicker
+                value={priority === "normal" ? "low" : priority}
+                onChange={(next) => setPriority(next)}
+                options={["urgent", "high", "low"] as const}
+              />
             </View>
 
             <View className="flex-row gap-2">
@@ -371,16 +327,8 @@ export function BoardTaskProperties({
             </Button>
           </>
         ) : (
-          <View className="flex-row flex-wrap gap-2">
-            <Badge variant="secondary" className="rounded-full px-3 py-1">
-              <Text className="text-xs">
-                Priority:{" "}
-                {task.priority === "normal"
-                  ? "Low"
-                  : (task.priority ?? "low")[0].toUpperCase() +
-                    (task.priority ?? "low").slice(1)}
-              </Text>
-            </Badge>
+          <View className="flex-row flex-wrap items-center gap-2">
+            <PriorityPill priority={task.priority ?? "low"} mapNormalToLow />
             {task.start_date ? (
               <Badge variant="secondary" className="rounded-full px-3 py-1">
                 <Text className="text-xs">Start: {task.start_date}</Text>
@@ -394,8 +342,9 @@ export function BoardTaskProperties({
           </View>
         )}
       </Card>
+      ) : null}
 
-      <Card className="gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs">
+      <Card className={cn("gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs", section === "time" && "border-0 bg-transparent p-0 shadow-none")}>
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2.5">
             <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">

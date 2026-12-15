@@ -166,7 +166,7 @@ export default function TeamScreen() {
                     <AvatarImage source={{ uri: item.member.image }} />
                   ) : null}
                   <AvatarFallback className="bg-pastel-info">
-                    <Text className="text-xs font-bold text-brand-primary">
+                    <Text className="text-xs font-bold text-primary">
                       {initialsFor(item.member.full_name)}
                     </Text>
                   </AvatarFallback>
@@ -231,7 +231,7 @@ export default function TeamScreen() {
                       as={role.is_ownership ? Crown : ShieldCheck}
                       size={15}
                       className={
-                        role.is_ownership ? "text-warning" : "text-brand-primary"
+                        role.is_ownership ? "text-warning" : "text-primary"
                       }
                     />
                   </View>

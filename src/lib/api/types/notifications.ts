@@ -69,7 +69,11 @@ export interface NotificationObjectSummary {
   /** Set when `type` is "boardtask". */
   board_id?: number;
   board_name?: string;
+  column_id?: number;
   column_name?: string;
+  /** Optional communication / Slack routing ids. */
+  channel_id?: number;
+  conversation_id?: number;
 }
 
 /** GET /pms/notifications/ — one row of the bell dropdown. */
@@ -117,4 +121,8 @@ export interface NotificationPreference {
   /** The section's display name, e.g. "Tasks". */
   group_label: string;
   is_enabled: boolean;
+  /** Delivery channels enabled for this event, e.g. ["websocket", "email"]. */
+  channels?: string[];
+  /** Channels offered by the server for this event. */
+  available_channels?: string[];
 }

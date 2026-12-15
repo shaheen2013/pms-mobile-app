@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useChatStore } from "@/store/use-chat-store";
 import { useAuthStore } from "@/store/use-auth-store";
+import { useNotificationBannerStore } from "@/store/use-notification-banner-store";
+import type { Notification } from "../api/types/notifications";
 import { useCurrentEmployee } from "../api/hooks/use-business-units";
 import { qk } from "../api/query-keys";
 import type { ApiMessage } from "../api/communication";
@@ -98,8 +100,32 @@ export function useLiveConnections() {
     const notifications = createReconnectingSocket({
       path: "/ws/notifications/",
       getAccessToken,
-      onMessage: () => {
+      onMessage: (raw) => {
         if (!currentSession()) return;
+        try {
+          const parsed = JSON.parse(raw) as {
+            notification?: Notification;
+            data?: Notification;
+            id?: unknown;
+            title?: unknown;
+          };
+          const incoming =
+            parsed?.notification ??
+            parsed?.data ??
+            (typeof parsed?.id === "number" &&
+            typeof parsed?.title === "string"
+              ? (parsed as unknown as Notification)
+              : null);
+          if (incoming && typeof incoming.title === "string") {
+            useNotificationBannerStore.getState().show({
+              ...incoming,
+              is_unread: incoming.is_unread ?? true,
+              payload: incoming.payload ?? {},
+            });
+          }
+        } catch {
+          /* Ignore non-JSON notification frames. */
+        }
         void qc.invalidateQueries({ queryKey: qk.notifications.all });
       },
       onStatusChange: (status) => {
