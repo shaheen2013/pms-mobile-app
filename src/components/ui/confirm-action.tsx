@@ -71,7 +71,7 @@ function toneMeta(tone: ConfirmAlertTone, title: string) {
         icon: ShieldAlert,
         outerRing: "bg-pastel-info/60",
         innerRing: "bg-pastel-info border-pastel-info-border",
-        iconColor: "text-brand-primary",
+        iconColor: "text-primary",
         confirmVariant: "navy" as const,
         confirmText: "text-white",
       };

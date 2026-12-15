@@ -15,6 +15,11 @@ export const SEARCH_FAVORITES_OPERATIONS = {
   taskSearch: { method: "GET", path: "/pms/task-search/" },
   favoritesList: { method: "GET", path: "/pms/favorites/" },
   favoritesToggle: { method: "POST", path: "/pms/favorites/toggle/" },
+  favoritesUpdate: {
+    method: "PATCH",
+    path: "/pms/favorites/{id}/",
+    parameters: [{ name: "id", in: "path", required: true }],
+  },
   favoritesDelete: {
     method: "DELETE",
     path: "/pms/favorites/{id}/",
@@ -81,6 +86,17 @@ export async function toggleFavorite(
   return (await client.request(SEARCH_FAVORITES_OPERATIONS.favoritesToggle, {
     body: input,
   })) as FavoriteToggleResult;
+}
+
+export async function renameFavorite(
+  id: number,
+  customName: string,
+  client: ApiRequestClient = apiClient,
+): Promise<FavoriteItem> {
+  return (await client.request(SEARCH_FAVORITES_OPERATIONS.favoritesUpdate, {
+    path: { id },
+    body: { custom_name: customName.trim() },
+  })) as FavoriteItem;
 }
 
 export async function deleteFavorite(

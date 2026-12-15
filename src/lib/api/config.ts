@@ -16,11 +16,18 @@ export function getApiBaseUrl(): string {
   return DEFAULT_API_BASE_URL;
 }
 
+export function isRemoteHttpUrl(raw: unknown): boolean {
+  return typeof raw === "string" && /^https?:\/\//i.test(raw.trim());
+}
+
 export function resolveMediaUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(?:javascript|vbscript):/i.test(trimmed)) return null;
+  if (/^data:text\/html/i.test(trimmed)) return null;
+  if (/^(?:https?:\/\/|data:|file:\/\/)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("//")) return `https:${trimmed}`;
   const base = getApiBaseUrl();
   return `${base}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
 }

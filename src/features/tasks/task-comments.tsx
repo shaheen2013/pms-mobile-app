@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   buildCommentInput,
+  buildEditedCommentInput,
   CommentAttachmentRow,
   CommentAuthorHeader,
   CommentComposerCard,
@@ -17,7 +18,8 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
-import { resolveMediaUrl } from "@/lib/api/config";
+import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import {
   useAddTaskComment,
   useDeleteTaskComment,
@@ -27,7 +29,11 @@ import {
 } from "@/lib/api/hooks/use-pms";
 import type { TaskScope } from "@/lib/api/tasks";
 import type { SprintTaskComment } from "@/lib/api/types";
-import { pickFiles, type UploadFile } from "@/lib/api/uploads";
+import { pickFiles, pickImages, type UploadFile } from "@/lib/api/uploads";
+import {
+  extractRichTextMedia,
+  type RichMediaBlockItem,
+} from "@/lib/rich-text";
 
 export function TaskComments({
   scope,
@@ -43,6 +49,7 @@ export function TaskComments({
   const query = useTaskComments(scope);
   useAttachInfiniteScroll(query);
   const people = useTaskMentionableUsers(scope);
+  const me = useCurrentEmployee();
   const add = useAddTaskComment(scope);
   const remove = useDeleteTaskComment(scope);
   const extra = useExtraTaskAction(scope);
@@ -59,9 +66,15 @@ export function TaskComments({
   const [editing, setEditing] = useState<number>();
   const [editBody, setEditBody] = useState("");
   const [editFiles, setEditFiles] = useState<UploadFile[]>([]);
+  const [editPreservedMedia, setEditPreservedMedia] = useState<
+    RichMediaBlockItem[]
+  >([]);
   const [editError, setEditError] = useState<unknown>();
 
-  const rows = query.data?.pages.flatMap((p) => p.results) ?? [];
+  const rows = (query.data?.pages.flatMap((p) => p.results) ?? []).filter(
+    (comment, index, all) =>
+      all.findIndex((other) => other.id === comment.id) === index,
+  );
   const busy = add.isPending || extra.isPending;
   const mentionOptions =
     people.data?.map((person) => ({
@@ -82,6 +95,7 @@ export function TaskComments({
     setEditing(undefined);
     setEditBody("");
     setEditFiles([]);
+    setEditPreservedMedia([]);
     setEditError(undefined);
   }
 
@@ -118,8 +132,13 @@ export function TaskComments({
     }
   }
 
-  async function submitEdit(commentId: number) {
-    if (!editBody.trim() && !editFiles.length) {
+  async function submitEdit(commentId: number, existingAttachmentCount = 0) {
+    if (
+      !editBody.trim() &&
+      !editFiles.length &&
+      !editPreservedMedia.length &&
+      existingAttachmentCount === 0
+    ) {
       setEditError(new Error("Write a comment or attach a file."));
       return;
     }
@@ -128,7 +147,12 @@ export function TaskComments({
       await extra.mutateAsync({
         kind: "edit-comment",
         commentId,
-        input: buildCommentInput(editBody, editFiles, undefined, mentionOptions),
+        input: buildEditedCommentInput(
+          editBody,
+          editFiles,
+          editPreservedMedia,
+          mentionOptions,
+        ),
       });
       closeEdit();
     } catch (err) {
@@ -141,9 +165,22 @@ export function TaskComments({
     nested = false,
     threadParentId?: number,
   ) {
+    const own = Boolean(
+      me.data?.email &&
+        row.author_detail?.email?.toLowerCase() === me.data.email.toLowerCase(),
+    );
+    const canEditRow = canChange && own;
+    const canDeleteRow = canDelete && own;
     const isEditingThis = editing === row.id;
     const isReplyingHere = !nested && replyTo === row.id;
     const hasThreadContent = (row.replies?.length ?? 0) > 0 || isReplyingHere;
+    const attachments = [
+      ...(row.comment_attachments ?? []),
+      ...(row.file_url &&
+      !(row.comment_attachments ?? []).some((a) => a.file === row.file_url)
+        ? [{ id: -row.id, file: row.file_url }]
+        : []),
+    ];
 
     const content = isEditingThis ? (
       <CommentComposerCard
@@ -157,6 +194,15 @@ export function TaskComments({
         mentionError={people.error}
         submitError={editError}
         files={editFiles}
+        preservedMedia={editPreservedMedia}
+        onRemovePreservedMedia={(key) =>
+          setEditPreservedMedia((old) => old.filter((item) => item.key !== key))
+        }
+        onPickImages={() => {
+          void pickImages()
+            .then((selected) => setEditFiles((old) => [...old, ...selected]))
+            .catch(setEditError);
+        }}
         onPickFiles={() => {
           void pickFiles()
             .then((selected) => setEditFiles((old) => [...old, ...selected]))
@@ -169,7 +215,7 @@ export function TaskComments({
         editing
         replying={false}
         onCancelContext={closeEdit}
-        onSubmit={() => void submitEdit(row.id)}
+        onSubmit={() => void submitEdit(row.id, attachments.length)}
       />
     ) : (
       <View className="gap-2.5">
@@ -179,12 +225,13 @@ export function TaskComments({
               name={row.author_detail?.name ?? "Member"}
               image={row.author_detail?.image}
               createdAt={row.created_at}
+              own={own}
               compact={nested}
             />
           </View>
-          {canChange || canDelete ? (
+          {canEditRow || canDeleteRow ? (
             <View className="flex-row items-center gap-0.5">
-              {canChange ? (
+              {canEditRow ? (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -195,6 +242,7 @@ export function TaskComments({
                     setEditing(row.id);
                     setEditBody(formatCommentBody(row.body));
                     setEditFiles([]);
+                    setEditPreservedMedia(extractRichTextMedia(row.body));
                     setEditError(undefined);
                   }}
                 >
@@ -205,7 +253,7 @@ export function TaskComments({
                   />
                 </Button>
               ) : null}
-              {canDelete ? (
+              {canDeleteRow ? (
                 <ConfirmAction
                   title="Delete comment?"
                   triggerVariant="ghost"
@@ -221,16 +269,37 @@ export function TaskComments({
           ) : null}
         </View>
 
-        <CommentRichText raw={row.body} />
+        <CommentRichText
+          raw={row.body}
+          hasAttachments={attachments.length > 0}
+        />
 
-        {row.comment_attachments?.map((attachment) => (
+        {attachments.map((attachment) => (
           <CommentAttachmentRow
             key={attachment.id}
             file={attachment.file}
             onOpen={() => {
               const url = resolveMediaUrl(attachment.file);
-              if (url) void WebBrowser.openBrowserAsync(url).catch(setError);
+              if (url && isRemoteHttpUrl(url)) {
+                void WebBrowser.openBrowserAsync(url).catch(setError);
+              }
             }}
+            rightAction={
+              canEditRow && attachment.id > 0 ? (
+                <ConfirmAction
+                  title="Remove attachment?"
+                  onConfirm={() =>
+                    extra.mutateAsync({
+                      kind: "delete-comment-attachment",
+                      commentId: row.id,
+                      attachmentId: attachment.id,
+                    })
+                  }
+                >
+                  Remove
+                </ConfirmAction>
+              ) : undefined
+            }
           />
         ))}
 
@@ -282,6 +351,13 @@ export function TaskComments({
                 mentionError={people.error}
                 submitError={replyError}
                 files={replyFiles}
+                onPickImages={() => {
+                  void pickImages()
+                    .then((selected) =>
+                      setReplyFiles((old) => [...old, ...selected]),
+                    )
+                    .catch(setReplyError);
+                }}
                 onPickFiles={() => {
                   void pickFiles()
                     .then((selected) =>
@@ -341,6 +417,11 @@ export function TaskComments({
           mentionOptions={mentionOptions}
           mentionError={people.error}
           files={files}
+          onPickImages={() => {
+            void pickImages()
+              .then((selected) => setFiles((old) => [...old, ...selected]))
+              .catch(setError);
+          }}
           onPickFiles={() => {
             void pickFiles()
               .then((selected) => setFiles((old) => [...old, ...selected]))

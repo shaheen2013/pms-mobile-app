@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { qk } from "@/lib/api/query-keys";
 import { router, useLocalSearchParams } from "expo-router";
+import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { FeatureScreen } from "@/components/layout/feature-screen";
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { ChatTimeline } from "@/features/communication/chat-timeline";
@@ -20,6 +21,7 @@ import {
   useChannelMembers,
   useChannels,
 } from "@/lib/api/hooks/use-communication";
+import { qk } from "@/lib/api/query-keys";
 
 export default function ChannelScreen() {
   const params = useLocalSearchParams<{
@@ -40,6 +42,7 @@ export default function ChannelScreen() {
   const actions = useChannelActions(projectId, channelId);
   const presence = useQuery<Record<number, string>>({ queryKey: qk.communication.presence, queryFn: () => ({}), staleTime: Infinity });
   const [settings, setSettings] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<unknown>();
@@ -64,16 +67,31 @@ export default function ChannelScreen() {
       }
       actions={
         channel ? (
-          <Button
-            variant="ghost"
-            onPress={() => {
-              setName(channel.name);
-              setDescription(channel.description);
-              setSettings(true);
-            }}
-          >
-            <Text className="text-white">Details</Text>
-          </Button>
+          <View className="flex-row items-center gap-1.5">
+            {!parentId ? (
+              <Button
+                variant="navyGhost"
+                size="icon"
+                className="size-9 rounded-full"
+                accessibilityLabel="Search messages"
+                onPress={() => setSearchOpen((prev) => !prev)}
+              >
+                <Icon as={Search} size={17} className="text-white" />
+              </Button>
+            ) : null}
+            <Button
+              variant="navyGhost"
+              size="sm"
+              className="h-9 rounded-full px-3.5"
+              onPress={() => {
+                setName(channel.name);
+                setDescription(channel.description);
+                setSettings(true);
+              }}
+            >
+              <Text className="text-xs font-semibold text-white">Details</Text>
+            </Button>
+          </View>
         ) : undefined
       }
     >
@@ -92,6 +110,10 @@ export default function ChannelScreen() {
           key={`${channelId}:${parentId ?? "channel"}`}
           channelId={channelId}
           parentId={parentId}
+          members={members.data ?? everyone.data ?? []}
+          presence={presence.data ?? {}}
+          searchOpen={!parentId && searchOpen}
+          onCloseSearch={() => setSearchOpen(false)}
           onThread={
             parentId
               ? undefined
@@ -104,9 +126,12 @@ export default function ChannelScreen() {
         />
       )}
       <Dialog open={settings} onOpenChange={setSettings}>
-        <DialogContent className="max-h-[85%] rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Channel details</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">
+              Channel details
+            </DialogTitle>
           </DialogHeader>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -179,12 +204,13 @@ export default function ChannelScreen() {
                     variant="outline"
                     size="sm"
                     disabled={actions.isPending}
-                    onPress={() =>
+                    onPress={() => {
+                      if (member.membership_id == null) return;
                       actions.mutate({
                         kind: "remove-member",
-                        membershipId: member.membership_id!,
-                      })
-                    }
+                        membershipId: member.membership_id,
+                      });
+                    }}
                   >
                     <Text>Remove</Text>
                   </Button>

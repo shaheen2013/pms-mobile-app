@@ -7,11 +7,11 @@ import { AppHeader } from "@/features/dashboard/components/app-header";
 
 export default function AppLayout() {
   return (
-    <View className="flex-1 bg-muted">
+    <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
-      <View className="mx-auto w-full max-w-2xl flex-1 bg-brand-navy">
+      <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
         <AppHeader />
-        <View className="flex-1 overflow-hidden rounded-t-3xl bg-background">
+        <View className="flex-1 overflow-hidden rounded-t-3xl bg-background dark:border-t dark:border-border/50">
           <Tabs
             screenOptions={{ headerShown: false, tabBarHideOnKeyboard: true }}
             tabBar={(props) => <AppTabBar {...props} />}

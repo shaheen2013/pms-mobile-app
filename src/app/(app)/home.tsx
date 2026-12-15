@@ -17,10 +17,8 @@ import {
   Zap,
 } from "lucide-react-native";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
-
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask } from "@/lib/api/types";
-
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DashboardSkeleton } from "@/components/ui/app-skeletons";
@@ -32,6 +30,11 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { WorkspaceSwitcher } from "@/features/dashboard/components/workspace-switcher";
+import {
+  favoriteDisplayName,
+  favoriteVisualMeta,
+  resolveFavoriteHref,
+} from "@/features/favorites/favorite-helpers";
 import { getApiErrorMessage } from "@/lib/api/config";
 
 import {
@@ -43,6 +46,8 @@ import {
   useBusinessUnitProjects,
   useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
+import { useFavorites } from "@/lib/api/hooks/use-search-favorites";
+import { cn } from "@/lib/utils";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -92,6 +97,10 @@ export default function DashboardScreen() {
   const projectsQuery = useBusinessUnitProjects(unitId);
   const boardsQuery = useBoards(unitId);
   const boardStatsQuery = useBoardsOverviewStats(unitId);
+  const favoritesQuery = useFavorites("", Boolean(unitId));
+  const pinnedFavorites =
+    favoritesQuery.data?.pages.flatMap((page) => page.results).slice(0, 6) ??
+    [];
 
   const myTasksQuery = useMyTasks();
 

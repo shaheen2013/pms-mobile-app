@@ -140,9 +140,7 @@ function BoardsWorkspace({
 
   const tasks = useBoardOverviewTasks(unitId, tab, overviewQuery, overview);
   const taskRows = tasks.data?.pages.flatMap((page) => page.results) ?? [];
-
   const savedBoardsCount = allBoards.filter((b) => b.is_favorite).length;
-
   const boardSearch = search.trim().toLowerCase();
   const boardRows = allBoards
     .filter(
@@ -323,239 +321,229 @@ function BoardsWorkspace({
               ) : null}
             </View>
 
-
             {/* Selectable Tinted KPI Cards */}
-<View className="flex-row gap-2.5">
-  {(
-    [
-      {
-        label: "Open tasks",
-        value: stats.data?.open_tasks,
-        tab: "all_open" as const,
-        icon: Layers,
-        iconColor: "text-primary",
-        inactiveStyle: "border-border/80 bg-pastel-info/35",
-        activeStyle: "border-primary bg-pastel-info/70",
-        radioRing: "border-primary",
-        radioDot: "bg-primary",
-      },
-      {
-        label: "Overdue",
-        value: stats.data?.overdue ?? stats.data?.overdue_tasks,
-        tab: "overdue" as const,
-        icon: AlertCircle,
-        iconColor: "text-destructive",
-        inactiveStyle: "border-border/80 bg-destructive/5",
-        activeStyle: "border-destructive bg-destructive/12",
-        radioRing: "border-destructive",
-        radioDot: "bg-destructive",
-      },
-      {
-        label: "Blocked",
-        value: stats.data?.blocked,
-        tab: "blocked" as const,
-        icon: ShieldAlert,
-        iconColor: "text-warning",
-        inactiveStyle: "border-border/80 bg-pastel-warning/45",
-        activeStyle: "border-warning bg-pastel-warning/85",
-        radioRing: "border-warning",
-        radioDot: "bg-warning",
-      },
-    ] as const
-  ).map((metric) => {
-    const selected = overview && tab === metric.tab;
-    return (
-      <Pressable
-        key={metric.label}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        onPress={() => {
-          setView("overview");
-          setTab(metric.tab);
-        }}
-        className={cn(
-          "flex-1 justify-between rounded-2xl border p-3 active:opacity-85",
-          selected ? metric.activeStyle : metric.inactiveStyle,
-        )}
-      >
-        {/* Top Row: Category-Colored Icon + Selection Radio Ring */}
-        <View className="flex-row items-center justify-between">
-          <Icon as={metric.icon} size={16} className={metric.iconColor} />
+            <View className="flex-row gap-2.5">
+              {(
+                [
+                  {
+                    label: "Open tasks",
+                    value: stats.data?.open_tasks,
+                    tab: "all_open" as const,
+                    icon: Layers,
+                    iconColor: "text-primary",
+                    inactiveStyle: "border-border/80 bg-pastel-info/35",
+                    activeStyle: "border-primary bg-pastel-info/70",
+                    radioRing: "border-primary",
+                    radioDot: "bg-primary",
+                  },
+                  {
+                    label: "Overdue",
+                    value: stats.data?.overdue ?? stats.data?.overdue_tasks,
+                    tab: "overdue" as const,
+                    icon: AlertCircle,
+                    iconColor: "text-destructive",
+                    inactiveStyle: "border-border/80 bg-destructive/5",
+                    activeStyle: "border-destructive bg-destructive/12",
+                    radioRing: "border-destructive",
+                    radioDot: "bg-destructive",
+                  },
+                  {
+                    label: "Blocked",
+                    value: stats.data?.blocked,
+                    tab: "blocked" as const,
+                    icon: ShieldAlert,
+                    iconColor: "text-warning",
+                    inactiveStyle: "border-border/80 bg-pastel-warning/45",
+                    activeStyle: "border-warning bg-pastel-warning/85",
+                    radioRing: "border-warning",
+                    radioDot: "bg-warning",
+                  },
+                ] as const
+              ).map((metric) => {
+                const selected = overview && tab === metric.tab;
+                return (
+                  <Pressable
+                    key={metric.label}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      setView("overview");
+                      setTab(metric.tab);
+                    }}
+                    className={cn(
+                      "flex-1 justify-between rounded-2xl border p-3 active:opacity-85",
+                      selected ? metric.activeStyle : metric.inactiveStyle,
+                    )}
+                  >
+                    {/* Top Row: Category-Colored Icon + Selection Radio Ring */}
+                    <View className="flex-row items-center justify-between">
+                      <Icon as={metric.icon} size={16} className={metric.iconColor} />
 
-          <View
-            className={cn(
-              "size-4 items-center justify-center rounded-full border bg-card/80",
-              selected ? metric.radioRing : "border-border",
-            )}
-          >
-            {selected ? (
-              <View className={cn("size-2 rounded-full", metric.radioDot)} />
-            ) : null}
-          </View>
-        </View>
+                      <View
+                        className={cn(
+                          "size-4 items-center justify-center rounded-full border bg-card/80",
+                          selected ? metric.radioRing : "border-border",
+                        )}
+                      >
+                        {selected ? (
+                          <View className={cn("size-2 rounded-full", metric.radioDot)} />
+                        ) : null}
+                      </View>
+                    </View>
 
-        {/* Bottom Row: Primary Dark Number + Gray Label */}
-        <View className="mt-3 gap-0.5">
-          {metric.value == null && stats.isLoading ? (
-            <Skeleton className="my-0.5 h-7 w-10 rounded-md" />
-          ) : (
-            <Text className="text-2xl font-bold tracking-tight text-foreground">
-              {metric.value ?? "-"}
-            </Text>
-          )}
-          <Text
-            numberOfLines={1}
-            className="text-caption font-medium text-muted-foreground"
-          >
-            {metric.label}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  })}
-</View>
-
-
+                    {/* Bottom Row: Primary Dark Number + Gray Label */}
+                    <View className="mt-3 gap-0.5">
+                      {metric.value == null && stats.isLoading ? (
+                        <Skeleton className="my-0.5 h-7 w-10 rounded-md" />
+                      ) : (
+                        <Text className="text-2xl font-bold tracking-tight text-foreground">
+                          {metric.value ?? "-"}
+                        </Text>
+                      )}
+                      <Text
+                        numberOfLines={1}
+                        className="text-caption font-medium text-muted-foreground"
+                      >
+                        {metric.label}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             {/* 3-Way Primary Switcher: Boards | Tasks | Saved */}
-<Tabs
-  value={view}
-  onValueChange={(value) => {
-    setView(value);
-    setSearch("");
-  }}
->
-  <TabsList className="h-11 w-full rounded-full border border-border/70 bg-secondary p-1">
-    {/* 1. Boards */}
-    <TabsTrigger
-      value="all"
-      className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
-    >
-      {view === "all" ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-0 rounded-full bg-brand-navy"
-        />
-      ) : null}
-      <View className="flex-row items-center gap-1.5">
-        <Text
-          numberOfLines={1}
-          className={
-            view === "all"
-              ? "text-xs font-semibold text-primary-foreground"
-              : "text-xs font-medium text-foreground"
-          }
-        >
-          Boards
-        </Text>
-        <View
-          className={cn(
-            "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
-            view === "all" ? "bg-white/20" : "bg-card",
-          )}
-        >
-          <Text
-            className={cn(
-              "text-micro font-bold leading-none",
-              view === "all" ? "text-white" : "text-foreground",
-            )}
-          >
-            {allBoards.length > 99 ? "99+" : allBoards.length}
-          </Text>
-        </View>
-      </View>
-    </TabsTrigger>
+            <Tabs
+              value={view}
+              onValueChange={(value) => {
+                setView(value);
+                setSearch("");
+              }}
+            >
+              <TabsList className="h-11 w-full rounded-full border border-border/70 bg-secondary p-1">
+                {/* 1. Boards */}
+                <TabsTrigger
+                  value="all"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
+                >
+                  {view === "all" ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
+                    />
+                  ) : null}
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        view === "all"
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Boards
+                    </Text>
+                    <View
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        view === "all" ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          view === "all" ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {allBoards.length > 99 ? "99+" : allBoards.length}
+                      </Text>
+                    </View>
+                  </View>
+                </TabsTrigger>
 
-    {/* 2. Tasks */}
-    <TabsTrigger
-      value="overview"
-      className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
-    >
-      {overview ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-0 rounded-full bg-brand-navy"
-        />
-      ) : null}
-      <View className="flex-row items-center gap-1.5">
-        <Text
-          numberOfLines={1}
-          className={
-            overview
-              ? "text-xs font-semibold text-primary-foreground"
-              : "text-xs font-medium text-foreground"
-          }
-        >
-          Tasks
-        </Text>
-        <View
-          className={cn(
-            "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
-            overview ? "bg-white/20" : "bg-card",
-          )}
-        >
-          <Text
-            className={cn(
-              "text-micro font-bold leading-none",
-              overview ? "text-white" : "text-foreground",
-            )}
-          >
-            {(stats.data?.open_tasks ?? 0) > 99
-              ? "99+"
-              : (stats.data?.open_tasks ?? 0)}
-          </Text>
-        </View>
-      </View>
-    </TabsTrigger>
+                {/* 2. Tasks */}
+                <TabsTrigger
+                  value="overview"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
+                >
+                  {overview ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
+                    />
+                  ) : null}
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        overview
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Tasks
+                    </Text>
+                    <View
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        overview ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          overview ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {(stats.data?.open_tasks ?? 0) > 99
+                          ? "99+"
+                          : (stats.data?.open_tasks ?? 0)}
+                      </Text>
+                    </View>
+                  </View>
+                </TabsTrigger>
 
-    {/* 3. Saved */}
-    <TabsTrigger
-      value="saved"
-      className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
-    >
-      {savedOnly ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-0 rounded-full bg-brand-navy"
-        />
-      ) : null}
-      <View className="flex-row items-center gap-1.5">
-        {/* <Icon
-          as={Star}
-          size={12}
-          className="text-success"
-          fill={savedOnly ? "currentColor" : "none"}
-        /> */}
-        <Text
-          numberOfLines={1}
-          className={
-            savedOnly
-              ? "text-xs font-semibold text-primary-foreground"
-              : "text-xs font-medium text-foreground"
-          }
-        >
-          Saved
-        </Text>
-        <View
-          className={cn(
-            "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
-            savedOnly ? "bg-white/20" : "bg-card",
-          )}
-        >
-          <Text
-            className={cn(
-              "text-micro font-bold leading-none",
-              savedOnly ? "text-white" : "text-foreground",
-            )}
-          >
-            {savedBoardsCount > 99 ? "99+" : savedBoardsCount}
-          </Text>
-        </View>
-      </View>
-    </TabsTrigger>
-  </TabsList>
-</Tabs>
-
+                {/* 3. Saved */}
+                <TabsTrigger
+                  value="saved"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
+                >
+                  {savedOnly ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
+                    />
+                  ) : null}
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        savedOnly
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Saved
+                    </Text>
+                    <View
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        savedOnly ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          savedOnly ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {savedBoardsCount > 99 ? "99+" : savedBoardsCount}
+                      </Text>
+                    </View>
+                  </View>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
             {/* Search & Filter Row */}
             <View className="flex-row items-center gap-2">

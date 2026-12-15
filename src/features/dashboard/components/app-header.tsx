@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Bell, ChevronRight, Search } from "lucide-react-native";
+import { Bell, ChevronRight, Search, Star } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -162,14 +162,17 @@ export function AppHeader() {
   return (
     <SafeAreaView
       edges={["top"]}
-      className="relative overflow-hidden bg-brand-navy"
+      className="relative overflow-hidden bg-header-surface"
     >
       <View pointerEvents="none" className="absolute inset-0">
         <BrandWaves />
       </View>
-      <View className="h-16 flex-row items-center gap-2.5 px-5">
+      <View className="h-16 flex-row items-center gap-2 px-5">
         <BrandMark size={34} variant="inverse" className="rounded-xl" />
-        <Text className="ml-0.5 flex-1 text-subhead font-semibold tracking-tight text-white">
+        <Text
+          numberOfLines={1}
+          className="ml-0.5 flex-1 text-subhead font-semibold tracking-tight text-white"
+        >
           Mediusware PMS
         </Text>
         <Button
@@ -179,7 +182,16 @@ export function AppHeader() {
           accessibilityLabel="Search workspace"
           onPress={() => setSearchOpen(true)}
         >
-          <Icon as={Search} size={20} className="text-white" />
+          <Icon as={Search} size={19} className="text-white" />
+        </Button>
+        <Button
+          variant="navyGhost"
+          size="icon"
+          className="size-10 rounded-2xl sm:size-10"
+          accessibilityLabel="Favorites"
+          onPress={() => router.push("/favorites")}
+        >
+          <Icon as={Star} size={19} className="text-amber-300" />
         </Button>
         <Button
           variant="navyGhost"
@@ -190,12 +202,16 @@ export function AppHeader() {
           }
           onPress={() => router.push("/notifications")}
         >
-          <Icon as={Bell} size={20} className="text-white" />
+          <Icon as={Bell} size={19} className="text-white" />
           {unread > 0 && (
             <View
               pointerEvents="none"
-              className="absolute right-2.5 top-2 size-2 rounded-full border border-brand-navy bg-warning"
-            />
+              className="absolute right-1 top-1 min-w-4 items-center justify-center rounded-full border border-header-surface bg-warning px-1"
+            >
+              <Text className="text-micro font-bold text-slate-950">
+                {unread > 99 ? "99+" : String(unread)}
+              </Text>
+            </View>
           )}
         </Button>
       </View>

@@ -193,7 +193,7 @@ export default function VaultScreen() {
                     className={
                       item.visibility === "only_me"
                         ? "text-warning"
-                        : "text-brand-primary"
+                        : "text-primary"
                     }
                   />
                   <Text
@@ -201,7 +201,7 @@ export default function VaultScreen() {
                       "text-xs font-semibold",
                       item.visibility === "only_me"
                         ? "text-warning"
-                        : "text-brand-primary",
+                        : "text-primary",
                     )}
                   >
                     {item.visibility === "only_me" ? "Private" : "Team"}

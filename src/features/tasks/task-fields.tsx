@@ -8,13 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PriorityPicker } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useProjectMembers } from "@/lib/api/hooks/use-permissions";
@@ -104,21 +98,11 @@ export function TaskFields({
       />
       {error instanceof ApiError && error.fieldErrors?.description ? <Text className="text-xs text-destructive">{error.fieldErrors.description.join(" ")}</Text> : null}
       <Label>Priority</Label>
-      <Select
-        value={{ value: priority, label: priority }}
-        onValueChange={(option) => {
-          if (option) setPriority(option.value as TaskPriority);
-        }}
-      >
-        <SelectTrigger>
-          <SelectValue placeholder="Priority" />
-        </SelectTrigger>
-        <SelectContent>
-          {["urgent", "high", "normal", "low"].map((p) => (
-            <SelectItem key={p} value={p} label={p} />
-          ))}
-        </SelectContent>
-      </Select>
+      <PriorityPicker
+        value={priority}
+        onChange={setPriority}
+        options={["urgent", "high", "normal", "low"]}
+      />
       <Label>Dates</Label>
       <DateTimePickerField
         label="Start date"

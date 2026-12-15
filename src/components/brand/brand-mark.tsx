@@ -11,6 +11,7 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
+import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +19,8 @@ const markVariants = cva("items-center justify-center overflow-hidden", {
   variants: {
     variant: {
       default: "bg-transparent",
-      inverse: "border border-white/40 bg-white shadow-lg shadow-black/15",
+      inverse:
+        "border border-white/40 bg-white shadow-lg shadow-black/15 dark:border-white/15 dark:bg-card",
     },
   },
   defaultVariants: { variant: "default" },
@@ -81,7 +83,15 @@ export function BrandMark({
 }
 
 export function BrandWaves() {
-  const { brandNavy, brightBlue } = THEME.light;
+  const colorScheme = useAppColorScheme();
+  const isDark = colorScheme === "dark";
+  const { headerSurface, brightBlue } = THEME[colorScheme];
+  const baseStart = isDark ? "#070B14" : "#061936";
+  const baseEnd = isDark ? "#090F1C" : "#071E3F";
+  const glowTopOpacity = isDark ? "0.14" : "0.34";
+  const glowMidOpacity = isDark ? "0.05" : "0.1";
+  const waveTopOpacity = isDark ? "0.12" : "0.28";
+  const waveBottomOpacity = isDark ? "0.14" : "0.32";
 
   return (
     <Svg
@@ -93,22 +103,22 @@ export function BrandWaves() {
     >
       <Defs>
         <LinearGradient id="splash-base" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#061936" />
-          <Stop offset="0.5" stopColor={brandNavy} />
-          <Stop offset="1" stopColor="#071E3F" />
+          <Stop offset="0" stopColor={baseStart} />
+          <Stop offset="0.5" stopColor={headerSurface} />
+          <Stop offset="1" stopColor={baseEnd} />
         </LinearGradient>
         <RadialGradient id="splash-center-glow" cx="50%" cy="38%" r="48%">
-          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.34" />
-          <Stop offset="0.6" stopColor={brightBlue} stopOpacity="0.1" />
-          <Stop offset="1" stopColor={brandNavy} stopOpacity="0" />
+          <Stop offset="0" stopColor={brightBlue} stopOpacity={glowTopOpacity} />
+          <Stop offset="0.6" stopColor={brightBlue} stopOpacity={glowMidOpacity} />
+          <Stop offset="1" stopColor={headerSurface} stopOpacity="0" />
         </RadialGradient>
         <LinearGradient id="splash-wave-top" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.28" />
-          <Stop offset="1" stopColor={brandNavy} stopOpacity="0" />
+          <Stop offset="0" stopColor={brightBlue} stopOpacity={waveTopOpacity} />
+          <Stop offset="1" stopColor={headerSurface} stopOpacity="0" />
         </LinearGradient>
         <LinearGradient id="splash-wave-bottom" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={brightBlue} stopOpacity="0.32" />
-          <Stop offset="1" stopColor="#061D3D" stopOpacity="0.1" />
+          <Stop offset="0" stopColor={brightBlue} stopOpacity={waveBottomOpacity} />
+          <Stop offset="1" stopColor={baseEnd} stopOpacity="0.1" />
         </LinearGradient>
       </Defs>
 

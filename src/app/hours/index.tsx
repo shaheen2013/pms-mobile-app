@@ -184,13 +184,14 @@ export default function HoursScreen() {
                     numberOfLines={1}
                     className="text-sm font-bold text-foreground"
                   >
-                    {entry.person.full_name}
+                    {entry.person?.full_name ?? "Member"}
                   </Text>
                   <Text
                     numberOfLines={1}
                     className="text-xs text-muted-foreground"
                   >
-                    {entry.project.name} · {entry.milestone.name}
+                    {entry.project?.name ?? "Project"}
+                    {entry.milestone?.name ? ` · ${entry.milestone.name}` : ""}
                   </Text>
                 </View>
                 <Badge variant="outline" className={cn("border", review.bg)}>
@@ -205,8 +206,8 @@ export default function HoursScreen() {
                   numberOfLines={1}
                   className="text-xs font-semibold text-foreground"
                 >
-                  {entry.work_item.key ? `${entry.work_item.key} · ` : ""}
-                  {entry.work_item.title}
+                  {entry.work_item?.key ? `${entry.work_item.key} · ` : ""}
+                  {entry.work_item?.title ?? "Time entry"}
                 </Text>
                 {entry.work_note ? (
                   <Text
@@ -224,9 +225,9 @@ export default function HoursScreen() {
                     <Icon
                       as={Clock}
                       size={11}
-                      className="text-brand-primary"
+                      className="text-primary"
                     />
-                    <Text className="text-xs font-bold text-brand-primary">
+                    <Text className="text-xs font-bold text-primary">
                       {formatHours(entry.minutes)}
                     </Text>
                   </Badge>

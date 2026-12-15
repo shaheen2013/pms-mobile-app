@@ -2,11 +2,11 @@
   "expo": {
     "name": "Mediusware PMS",
     "slug": "pms-mobile-app",
-    "version": "1.0.0",
+    "version": "2.2.0",
     "orientation": "portrait",
     "icon": "./assets/brand/app-icon.png",
     "scheme": "pmsmobileapp",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/brand/app-icon.png"
     },
@@ -16,6 +16,7 @@
         "foregroundImage": "./assets/brand/app-icon.png"
       },
       "predictiveBackGestureEnabled": false,
+      "versionCode": 4,
       "package": "com.anonymous.pmsmobileapp"
     },
     "web": {

@@ -1,19 +1,35 @@
+import * as WebBrowser from "expo-web-browser";
 import {
   AtSign,
+  CheckSquare,
   CornerDownRight,
   ExternalLink,
+  FileText,
+  Film,
+  ImageOff,
   ImagePlus,
   MessageSquare,
+  Music,
   Paperclip,
   PencilLine,
+  RefreshCw,
   Send,
   SmilePlus,
+  Square,
   Users,
   X,
   ZoomIn,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  type TextStyle,
+  View,
+} from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +45,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { messageText } from "@/lib/api/communication";
-import { resolveMediaUrl } from "@/lib/api/config";
+import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
 import {
   BOARD_COMMENT_REACTIONS,
   type BoardCommentReaction,
@@ -40,6 +56,20 @@ import {
   isImageFile,
   type UploadFile,
 } from "@/lib/api/uploads";
+import {
+  buildEditedCommentBody,
+  EVERYONE_MENTION_ID,
+  hasRichTextMedia,
+  parseRichTextBlocks,
+  type RichBlockNode,
+  type RichInlineNode,
+  type RichMediaBlockItem,
+  type RichMediaKind,
+  type RichTableContentNode,
+  richBlocksToPlainText,
+  safeBlockMediaUrl,
+  safeRichLinkHref,
+} from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
 export const COMMENT_REACTION_META: Record<
@@ -90,6 +120,7 @@ function authorInitials(name: string): string {
 }
 
 function attachmentFileName(raw: string): string {
+  if (/^data:/i.test(raw.trim())) return "Image";
   const clean = raw.split("?")[0] ?? raw;
   const last = clean.split("/").filter(Boolean).pop();
   if (!last) return "Attachment";
@@ -100,9 +131,639 @@ function attachmentFileName(raw: string): string {
   }
 }
 
+const RICH_TEXT_COLORS: Record<string, string> = {
+  gray: "#9b9a97",
+  brown: "#64473a",
+  red: "#e03e3e",
+  orange: "#d9730d",
+  yellow: "#dfab01",
+  green: "#4d6461",
+  blue: "#0b6e99",
+  purple: "#6940a5",
+  pink: "#ad1a72",
+};
+
+const RICH_BG_COLORS: Record<string, string> = {
+  gray: "#ebeced",
+  brown: "#e9e5e3",
+  red: "#fbe4e4",
+  orange: "#f6e9d9",
+  yellow: "#fbf3db",
+  green: "#ddedea",
+  blue: "#ddebf1",
+  purple: "#eae4f2",
+  pink: "#f4dfeb",
+};
+
+function openExternalLink(url: string) {
+  if (/^mailto:/i.test(url)) {
+    void Linking.openURL(url).catch(() => undefined);
+    return;
+  }
+  if (isRemoteHttpUrl(url)) {
+    void WebBrowser.openBrowserAsync(url).catch(() =>
+      Linking.openURL(url).catch(() => undefined),
+    );
+  }
+}
+
+function renderPlainTextWithMentions(
+  text: string,
+  keyPrefix: string,
+  extraStyle?: TextStyle,
+): ReactNode {
+  const tokenRegex = /(@\[[^\]]+\]\(membership:\d+\)|@everyone\b)/g;
+  const parts = text.split(tokenRegex);
+  if (parts.length <= 1) {
+    return extraStyle ? (
+      <Text key={keyPrefix} style={extraStyle}>
+        {text}
+      </Text>
+    ) : (
+      text
+    );
+  }
+  return parts.map((part, index) => {
+    if (!part) return null;
+    if (part === "@everyone") {
+      return (
+        <Text
+          key={`${keyPrefix}-m-${index}`}
+          className="font-bold text-planning"
+          style={extraStyle}
+        >
+          @everyone
+        </Text>
+      );
+    }
+    const mentionMatch = /^@\[([^\]]+)\]\(membership:\d+\)$/.exec(part);
+    if (mentionMatch) {
+      return (
+        <Text
+          key={`${keyPrefix}-m-${index}`}
+          className="font-bold text-primary"
+          style={extraStyle}
+        >
+          @{mentionMatch[1]}
+        </Text>
+      );
+    }
+    return extraStyle ? (
+      <Text key={`${keyPrefix}-t-${index}`} style={extraStyle}>
+        {part}
+      </Text>
+    ) : (
+      part
+    );
+  });
+}
+
+function inlineNodeStyle(styles?: RichInlineNode["styles"]): TextStyle | undefined {
+  if (!styles) return undefined;
+  const decorations: ("underline" | "line-through")[] = [];
+  if (styles.underline) decorations.push("underline");
+  if (styles.strike) decorations.push("line-through");
+  const textColor = RICH_TEXT_COLORS[String(styles.textColor)];
+  const bgColor = RICH_BG_COLORS[String(styles.backgroundColor)];
+  const backgroundColor =
+    bgColor ?? (styles.code ? "rgba(128, 128, 128, 0.14)" : undefined);
+
+  const style: TextStyle = {
+    ...(styles.bold ? { fontWeight: "700" } : {}),
+    ...(styles.italic ? { fontStyle: "italic" } : {}),
+    ...(decorations.length > 0
+      ? {
+          textDecorationLine:
+            decorations.length === 2 ? "underline line-through" : decorations[0],
+        }
+      : {}),
+    ...(styles.code ? { fontFamily: "monospace" } : {}),
+    ...(textColor ? { color: textColor } : {}),
+    ...(backgroundColor ? { backgroundColor } : {}),
+  };
+  return Object.keys(style).length > 0 ? style : undefined;
+}
+
+function renderInlineContent(
+  content: string | RichInlineNode[] | undefined,
+  keyPrefix: string,
+): ReactNode {
+  if (typeof content === "string") {
+    return renderPlainTextWithMentions(content, keyPrefix);
+  }
+  if (!Array.isArray(content) || content.length === 0) return null;
+
+  return content.map((node, index) => {
+    const key = `${keyPrefix}-${index}`;
+    if (typeof node === "string") {
+      return renderPlainTextWithMentions(node, key);
+    }
+    if (!node || typeof node !== "object") return null;
+
+    if (node.type === "mention") {
+      const name =
+        node.props?.name ??
+        node.props?.full_name ??
+        node.props?.label ??
+        "";
+      if (!name) return null;
+      const isEveryone =
+        node.props?.id === EVERYONE_MENTION_ID ||
+        name.toLowerCase() === "everyone";
+      return (
+        <Text
+          key={key}
+          className={cn(
+            "font-bold",
+            isEveryone ? "text-planning" : "text-primary",
+          )}
+        >
+          @{name}
+        </Text>
+      );
+    }
+
+    if (node.type === "link") {
+      const href = safeRichLinkHref(node.href);
+      const inner = renderInlineContent(node.content, `${key}-link`);
+      if (!href) return <Text key={key}>{inner}</Text>;
+      return (
+        <Text
+          key={key}
+          accessibilityRole="link"
+          className="text-primary underline"
+          onPress={() => openExternalLink(href)}
+        >
+          {inner}
+        </Text>
+      );
+    }
+
+    const text = typeof node.text === "string" ? node.text : "";
+    const style = inlineNodeStyle(node.styles);
+    if (!text) return null;
+    return renderPlainTextWithMentions(text, key, style);
+  });
+}
+
+function CommentImageCard({
+  uri,
+  name,
+  caption,
+  onOpen,
+  rightAction,
+}: {
+  uri: string;
+  name: string;
+  caption?: string;
+  onOpen?: () => void;
+  rightAction?: ReactNode;
+}) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const label = caption?.trim() || name.trim() || "Image";
+  const canOpenExternal = Boolean(onOpen && isRemoteHttpUrl(uri));
+
+  return (
+    <View className="gap-1.5">
+      <View className="overflow-hidden rounded-2xl border border-border/80 bg-muted/30">
+        {failed ? (
+          <View className="items-center justify-center gap-2 bg-muted/40 px-4 py-6">
+            <Icon as={ImageOff} size={22} className="text-muted-foreground" />
+            <Text className="text-center text-xs font-medium text-muted-foreground">
+              Unable to load image
+            </Text>
+            <View className="flex-row items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 rounded-xl px-3"
+                onPress={() => {
+                  setFailed(false);
+                  setLoading(true);
+                  setRetryCount((count) => count + 1);
+                }}
+              >
+                <Icon as={RefreshCw} size={12} className="text-primary" />
+                <Text className="text-xs font-medium text-foreground">
+                  Retry
+                </Text>
+              </Button>
+              {canOpenExternal ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 rounded-xl px-3"
+                  onPress={onOpen}
+                >
+                  <Icon as={ExternalLink} size={12} className="text-primary" />
+                  <Text className="text-xs font-medium text-foreground">
+                    Open
+                  </Text>
+                </Button>
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Preview image ${label}`}
+            onPress={() => setPreviewOpen(true)}
+            className="relative bg-muted/25 active:opacity-90"
+          >
+            <Image
+              key={retryCount}
+              source={{ uri }}
+              accessibilityLabel={label}
+              className="h-52 w-full bg-muted/30"
+              resizeMode="contain"
+              onLoadStart={() => setLoading(true)}
+              onLoadEnd={() => setLoading(false)}
+              onError={() => {
+                setLoading(false);
+                setFailed(true);
+              }}
+            />
+            {loading ? (
+              <View className="pointer-events-none absolute inset-0 items-center justify-center bg-muted/20">
+                <ActivityIndicator size="small" />
+              </View>
+            ) : null}
+          </Pressable>
+        )}
+
+        <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
+          <Pressable
+            accessibilityRole="button"
+            disabled={failed}
+            onPress={() => setPreviewOpen(true)}
+            className="flex-1 flex-row items-center gap-2"
+          >
+            <Icon as={ZoomIn} size={14} className="text-primary" />
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-xs font-medium text-foreground"
+            >
+              {label}
+            </Text>
+          </Pressable>
+          <View className="flex-row items-center gap-1">
+            {canOpenExternal ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 rounded-lg"
+                accessibilityLabel={`Open ${label} in browser`}
+                onPress={onOpen}
+              >
+                <Icon
+                  as={ExternalLink}
+                  size={13}
+                  className="text-muted-foreground"
+                />
+              </Button>
+            ) : null}
+            {rightAction}
+          </View>
+        </View>
+      </View>
+
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent variant="sheet" className="gap-3 px-4 pb-6 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle numberOfLines={1} className="text-base">
+              {label}
+            </DialogTitle>
+          </DialogHeader>
+          <View className="overflow-hidden rounded-2xl border border-border/70 bg-muted/30">
+            <Image
+              source={{ uri }}
+              accessibilityLabel={`Full image ${label}`}
+              className="h-96 w-full"
+              resizeMode="contain"
+            />
+          </View>
+          {canOpenExternal ? (
+            <Button
+              variant="outline"
+              className="h-11 gap-2 rounded-xl"
+              onPress={onOpen}
+            >
+              <Icon as={ExternalLink} size={15} className="text-primary" />
+              <Text className="font-semibold text-foreground">
+                Open original
+              </Text>
+            </Button>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </View>
+  );
+}
+
+function RichMediaBlock({
+  type,
+  uri,
+  name,
+  caption,
+}: {
+  type: RichMediaKind;
+  uri: string;
+  name: string;
+  caption: string;
+}) {
+  if (type === "image") {
+    return (
+      <CommentImageCard
+        uri={uri}
+        name={name || attachmentFileName(uri)}
+        caption={caption}
+        onOpen={
+          isRemoteHttpUrl(uri) ? () => openExternalLink(uri) : undefined
+        }
+      />
+    );
+  }
+
+  const label = caption || name || attachmentFileName(uri);
+  const MediaIcon =
+    type === "video" ? Film : type === "audio" ? Music : FileText;
+  const canOpen = isRemoteHttpUrl(uri);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={!canOpen}
+      onPress={() => {
+        if (canOpen) openExternalLink(uri);
+      }}
+      className="flex-row items-center justify-between gap-2.5 rounded-2xl border border-border/75 bg-card px-3 py-2.5 active:bg-muted/50"
+    >
+      <View className="flex-1 flex-row items-center gap-2.5">
+        <View className="size-8 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/70">
+          <Icon as={MediaIcon} size={15} className="text-primary" />
+        </View>
+        <View className="flex-1">
+          <Text
+            numberOfLines={1}
+            className="text-xs font-medium text-foreground"
+          >
+            {label}
+          </Text>
+          <Text className="text-micro uppercase text-muted-foreground">
+            {type}
+          </Text>
+        </View>
+      </View>
+      {canOpen ? (
+        <Icon as={ExternalLink} size={14} className="text-muted-foreground" />
+      ) : null}
+    </Pressable>
+  );
+}
+
+function RichTableBlock({ content }: { content: RichBlockNode["content"] }) {
+  if (!content || typeof content === "string" || Array.isArray(content)) {
+    return null;
+  }
+  const table = content as RichTableContentNode;
+  const rows = table.rows ?? [];
+  if (rows.length === 0) return null;
+  const headerRows = table.headerRows ?? 0;
+  const headerCols = table.headerCols ?? 0;
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      className="rounded-xl border border-border/80 bg-card"
+    >
+      <View>
+        {rows.map((row, rowIndex) => (
+          <View
+            key={rowIndex}
+            className={cn(
+              "flex-row",
+              rowIndex > 0 && "border-t border-border/70",
+            )}
+          >
+            {(row.cells ?? []).map((cell, cellIndex) => {
+              const isHeader =
+                rowIndex < headerRows || cellIndex < headerCols;
+              const cellContent =
+                typeof cell === "object" && !Array.isArray(cell)
+                  ? cell?.content
+                  : cell;
+              return (
+                <View
+                  key={cellIndex}
+                  className={cn(
+                    "min-w-24 max-w-52 px-2.5 py-1.5",
+                    cellIndex > 0 && "border-l border-border/70",
+                    isHeader && "bg-muted/60",
+                  )}
+                >
+                  <Text
+                    className={cn(
+                      "text-xs text-foreground",
+                      isHeader && "font-semibold",
+                    )}
+                  >
+                    {renderInlineContent(
+                      cellContent,
+                      `tbl-${rowIndex}-${cellIndex}`,
+                    )}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+function renderRichBlocks(
+  blocks: readonly RichBlockNode[],
+  keyPrefix: string,
+): ReactNode[] {
+  let numberedIndex = 0;
+
+  return blocks.map((block, index) => {
+    const type = block.type ?? "paragraph";
+    const key = `${keyPrefix}-b-${index}`;
+    if (type === "numberedListItem") {
+      numberedIndex += 1;
+    } else {
+      numberedIndex = 0;
+    }
+
+    const inlineContent =
+      typeof block.content === "string" || Array.isArray(block.content)
+        ? renderInlineContent(block.content, `${key}-in`)
+        : null;
+    const childNodes =
+      Array.isArray(block.children) && block.children.length > 0 ? (
+        <View className="mt-1 gap-1.5 pl-3.5">
+          {renderRichBlocks(block.children, `${key}-ch`)}
+        </View>
+      ) : null;
+
+    let element: ReactNode = null;
+
+    switch (type) {
+      case "image":
+      case "video":
+      case "audio":
+      case "file": {
+        const uri = safeBlockMediaUrl(block.props?.url, type);
+        if (!uri) {
+          return childNodes ? <View key={key}>{childNodes}</View> : null;
+        }
+        element = (
+          <RichMediaBlock
+            type={type}
+            uri={uri}
+            name={typeof block.props?.name === "string" ? block.props.name : ""}
+            caption={
+              typeof block.props?.caption === "string"
+                ? block.props.caption
+                : ""
+            }
+          />
+        );
+        break;
+      }
+      case "heading": {
+        const level = Number(block.props?.level ?? 1);
+        element = (
+          <Text
+            className={cn(
+              "font-bold text-foreground",
+              level === 1
+                ? "text-base leading-6"
+                : level === 2
+                  ? "text-sm leading-5"
+                  : "text-sm font-semibold leading-5",
+            )}
+          >
+            {inlineContent}
+          </Text>
+        );
+        break;
+      }
+      case "bulletListItem":
+      case "toggleListItem": {
+        element = (
+          <View className="flex-row items-start gap-2 pl-1">
+            <Text className="text-sm leading-5 text-muted-foreground">
+              {type === "toggleListItem" ? "▸" : "•"}
+            </Text>
+            <Text className="flex-1 text-sm leading-5 text-foreground">
+              {inlineContent}
+            </Text>
+          </View>
+        );
+        break;
+      }
+      case "numberedListItem": {
+        element = (
+          <View className="flex-row items-start gap-2 pl-1">
+            <Text className="text-sm font-medium leading-5 text-muted-foreground">
+              {numberedIndex}.
+            </Text>
+            <Text className="flex-1 text-sm leading-5 text-foreground">
+              {inlineContent}
+            </Text>
+          </View>
+        );
+        break;
+      }
+      case "checkListItem": {
+        const checked = Boolean(block.props?.checked);
+        element = (
+          <View className="flex-row items-start gap-2 pl-0.5">
+            <View className="pt-0.5">
+              <Icon
+                as={checked ? CheckSquare : Square}
+                size={15}
+                className={checked ? "text-primary" : "text-muted-foreground"}
+              />
+            </View>
+            <Text
+              className={cn(
+                "flex-1 text-sm leading-5 text-foreground",
+                checked && "line-through opacity-70",
+              )}
+            >
+              {inlineContent}
+            </Text>
+          </View>
+        );
+        break;
+      }
+      case "quote": {
+        element = (
+          <View className="border-l-2 border-border pl-3">
+            <Text className="text-sm italic leading-5 text-muted-foreground">
+              {inlineContent}
+            </Text>
+          </View>
+        );
+        break;
+      }
+      case "codeBlock": {
+        element = (
+          <View className="rounded-xl border border-border/60 bg-muted/60 px-3 py-2">
+            <Text className="font-mono text-xs leading-5 text-foreground">
+              {inlineContent}
+            </Text>
+          </View>
+        );
+        break;
+      }
+      case "divider": {
+        element = <View className="my-1 h-px bg-border/80" />;
+        break;
+      }
+      case "table": {
+        element = <RichTableBlock content={block.content} />;
+        break;
+      }
+      default: {
+        if (!inlineContent) {
+          if (!childNodes) return null;
+          return <View key={key}>{childNodes}</View>;
+        }
+        element = (
+          <Text className="text-sm leading-5 text-foreground">
+            {inlineContent}
+          </Text>
+        );
+      }
+    }
+
+    if (!childNodes) {
+      return <View key={key}>{element}</View>;
+    }
+    return (
+      <View key={key} className="gap-1">
+        {element}
+        {childNodes}
+      </View>
+    );
+  });
+}
+
 /**
- * Renders formatted comment text with `@everyone` and `@[Name](membership:id)`
- * mentions highlighted cleanly inline.
+ * Renders formatted comment bodies: full BlockNote rich-text JSON (including
+ * inline images, headings, lists, checklists, tables, links, and mentions
+ * created on Web) as well as plain text with `@everyone` and
+ * `@[Name](membership:id)` tokens.
  */
 export function CommentRichText({
   raw,
@@ -111,6 +772,25 @@ export function CommentRichText({
   raw?: string | null;
   hasAttachments?: boolean;
 }) {
+  const blocks = parseRichTextBlocks(raw);
+  if (blocks) {
+    const hasText = richBlocksToPlainText(blocks).trim().length > 0;
+    const hasMedia = hasRichTextMedia(raw);
+    if (!hasText && !hasMedia) {
+      if (hasAttachments) return null;
+      return (
+        <Text className="text-sm italic leading-6 text-muted-foreground">
+          (Attachment)
+        </Text>
+      );
+    }
+    const rendered = renderRichBlocks(blocks, "root").filter(Boolean);
+    if (rendered.length === 1) {
+      return <>{rendered[0]}</>;
+    }
+    return <View className="gap-2">{rendered}</View>;
+  }
+
   const clean = messageText(raw ?? "").trim();
   if (!clean) {
     if (hasAttachments) return null;
@@ -125,37 +805,15 @@ export function CommentRichText({
   const parts = clean.split(tokenRegex);
   if (parts.length <= 1) {
     return (
-      <Text className="text-sm text-foreground">
+      <Text className="text-sm leading-5 text-foreground">
         {formatCommentBody(raw)}
       </Text>
     );
   }
 
   return (
-    <Text className="text-sm text-foreground">
-      {parts.map((part, index) => {
-        if (!part) return null;
-        if (part === "@everyone") {
-          return (
-            <Text key={index} className="font-bold text-planning">
-              @everyone
-            </Text>
-          );
-        }
-        const mentionMatch = /^@\[([^\]]+)\]\(membership:\d+\)$/.exec(part);
-        if (mentionMatch) {
-          return (
-            <Text key={index} className="font-bold text-primary">
-              @{mentionMatch[1]}
-            </Text>
-          );
-        }
-        return (
-          <Text key={index} className="text-sm text-foreground">
-            {part}
-          </Text>
-        );
-      })}
+    <Text className="text-sm leading-5 text-foreground">
+      {renderPlainTextWithMentions(clean, "plain")}
     </Text>
   );
 }
@@ -233,90 +891,20 @@ export function CommentAttachmentRow({
 }: {
   file: string;
   onOpen: () => void;
-  rightAction?: React.ReactNode;
+  rightAction?: ReactNode;
 }) {
-  const [previewOpen, setPreviewOpen] = useState(false);
   const resolvedUri = resolveMediaUrl(file);
   const name = attachmentFileName(file);
   const isImage = isImageFile(file) && Boolean(resolvedUri);
 
   if (isImage && resolvedUri) {
     return (
-      <View className="gap-1.5">
-        <View className="overflow-hidden rounded-2xl border border-border/80 bg-muted/30">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Preview image ${name}`}
-            onPress={() => setPreviewOpen(true)}
-            className="active:opacity-90"
-          >
-            <Image
-              source={{ uri: resolvedUri }}
-              className="h-48 w-full bg-muted/40"
-              resizeMode="cover"
-            />
-          </Pressable>
-          <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPreviewOpen(true)}
-              className="flex-1 flex-row items-center gap-2"
-            >
-              <Icon as={ZoomIn} size={14} className="text-primary" />
-              <Text
-                numberOfLines={1}
-                className="flex-1 text-xs font-medium text-foreground"
-              >
-                {name}
-              </Text>
-            </Pressable>
-            <View className="flex-row items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 rounded-lg"
-                accessibilityLabel={`Open ${name} in browser`}
-                onPress={onOpen}
-              >
-                <Icon
-                  as={ExternalLink}
-                  size={13}
-                  className="text-muted-foreground"
-                />
-              </Button>
-              {rightAction}
-            </View>
-          </View>
-        </View>
-
-        <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-          <DialogContent variant="sheet" className="gap-3 px-4 pb-6 pt-3">
-            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-            <DialogHeader className="pr-10 text-left">
-              <DialogTitle numberOfLines={1} className="text-base">
-                {name}
-              </DialogTitle>
-            </DialogHeader>
-            <View className="overflow-hidden rounded-2xl border border-border/70 bg-muted/30">
-              <Image
-                source={{ uri: resolvedUri }}
-                className="h-80 w-full"
-                resizeMode="contain"
-              />
-            </View>
-            <Button
-              variant="outline"
-              className="h-11 gap-2 rounded-xl"
-              onPress={onOpen}
-            >
-              <Icon as={ExternalLink} size={15} className="text-primary" />
-              <Text className="font-semibold text-foreground">
-                Open original
-              </Text>
-            </Button>
-          </DialogContent>
-        </Dialog>
-      </View>
+      <CommentImageCard
+        uri={resolvedUri}
+        name={name}
+        onOpen={onOpen}
+        rightAction={rightAction}
+      />
     );
   }
 
@@ -523,6 +1111,27 @@ export function buildCommentInput(
   };
 }
 
+/**
+ * Builds the `SprintTaskCommentInput` payload for editing an existing comment
+ * while preserving any inline BlockNote media blocks (such as Web images) that
+ * the user kept in the edit draft.
+ */
+export function buildEditedCommentInput(
+  body: string,
+  files: readonly UploadFile[],
+  keptMedia: readonly RichMediaBlockItem[] = [],
+  mentionOptions: readonly CommentMentionOption[] = [],
+) {
+  const built = buildEditedCommentBody(body, keptMedia, mentionOptions);
+  return {
+    body: built.body,
+    files: [...files],
+    parent_id: undefined,
+    mentioned_ids: built.mentioned_ids,
+    mention_everyone: built.mention_everyone,
+  };
+}
+
 export interface CommentMentionOption {
   id: number;
   label: string;
@@ -564,6 +1173,8 @@ export function CommentComposerCard({
   mentionError,
   submitError,
   files,
+  preservedMedia = [],
+  onRemovePreservedMedia,
   onPickFiles,
   onPickImages,
   onRemoveFile,
@@ -584,6 +1195,8 @@ export function CommentComposerCard({
   mentionError?: unknown;
   submitError?: unknown;
   files: readonly UploadFile[];
+  preservedMedia?: readonly RichMediaBlockItem[];
+  onRemovePreservedMedia?: (key: string) => void;
   onPickFiles: () => void;
   onPickImages?: () => void;
   onRemoveFile: (index: number) => void;
@@ -905,12 +1518,60 @@ export function CommentComposerCard({
         </View>
       ) : null}
 
-      {files.length > 0 ? (
+      {preservedMedia.length > 0 || files.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerClassName="gap-2 py-0.5"
         >
+          {preservedMedia.map((item) => {
+            const label = item.caption || item.name || attachmentFileName(item.url);
+            if (item.type === "image") {
+              return (
+                <View
+                  key={item.key}
+                  className="relative size-16 overflow-hidden rounded-xl border border-border/80 bg-muted/40"
+                >
+                  <Image
+                    source={{ uri: item.url }}
+                    accessibilityLabel={label}
+                    className="size-full"
+                    resizeMode="cover"
+                  />
+                  {onRemovePreservedMedia ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1 top-1 size-5 rounded-full bg-black/65 active:bg-black/80"
+                      accessibilityLabel={`Remove inline ${label}`}
+                      onPress={() => onRemovePreservedMedia(item.key)}
+                    >
+                      <Icon as={X} size={11} className="text-white" />
+                    </Button>
+                  ) : null}
+                </View>
+              );
+            }
+            return (
+              <Button
+                key={item.key}
+                variant="secondary"
+                size="sm"
+                className="h-9 gap-1.5 rounded-xl border border-border/75 bg-secondary/70 px-2.5 shadow-none"
+                accessibilityLabel={`Remove inline ${label}`}
+                disabled={!onRemovePreservedMedia}
+                onPress={() => onRemovePreservedMedia?.(item.key)}
+              >
+                <Icon as={Paperclip} size={12} className="text-primary" />
+                <Text numberOfLines={1} className="max-w-36 text-xs font-medium">
+                  {label}
+                </Text>
+                {onRemovePreservedMedia ? (
+                  <Icon as={X} size={12} className="text-muted-foreground" />
+                ) : null}
+              </Button>
+            );
+          })}
           {files.map((file, index) => {
             const image = isImageFile(file.name, file.mimeType);
             if (image && file.uri) {
