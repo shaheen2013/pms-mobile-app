@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { FlatList, RefreshControl, ScrollView, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -103,7 +103,7 @@ function BoardsWorkspace({
     access,
     email,
   );
-  const [view, setView] = useState("overview");
+  const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<BoardsOverviewTab>("all_open");
@@ -116,7 +116,12 @@ function BoardsWorkspace({
     {},
   );
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const people = useBoardPeople(unitId, filtersOpen && view === "overview");
+
+  const overview = view === "overview";
+  const savedOnly = view === "saved";
+  const allBoards = boards.data ?? [];
+
+  const people = useBoardPeople(unitId, filtersOpen && overview);
   const overviewQuery = {
     ...overviewFilters,
     search: query || undefined,
@@ -125,27 +130,22 @@ function BoardsWorkspace({
   const summary = useBoardOverviewBoards(
     unitId,
     overviewQuery,
-    view === "overview" && summaryOpen,
+    allBoards.length > 0,
   );
+
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-  const tasks = useBoardOverviewTasks(
-    unitId,
-    tab,
-    overviewQuery,
-    view === "overview",
-  );
+
+  const tasks = useBoardOverviewTasks(unitId, tab, overviewQuery, overview);
   const taskRows = tasks.data?.pages.flatMap((page) => page.results) ?? [];
-  const savedCount = (boards.data ?? []).filter(
-    (board) => board.is_favorite,
-  ).length;
+  const savedBoardsCount = allBoards.filter((b) => b.is_favorite).length;
   const boardSearch = search.trim().toLowerCase();
-  const boardRows = (boards.data ?? [])
+  const boardRows = allBoards
     .filter(
       (board) =>
-        (view !== "saved" || Boolean(board.is_favorite)) &&
+        (!savedOnly || board.is_favorite) &&
         (visibility === "all" || board.visibility === visibility) &&
         (scope === "all" ||
           (scope === "created"
@@ -155,14 +155,26 @@ function BoardsWorkspace({
           board.name.toLowerCase().includes(boardSearch) ||
           (board.description ?? "").toLowerCase().includes(boardSearch)),
     )
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    .sort((a, b) => {
+      if (!savedOnly && a.is_favorite !== b.is_favorite) {
+        return a.is_favorite ? -1 : 1;
+      }
+      return b.created_at.localeCompare(a.created_at);
+    });
+
+  const overdueByBoardId = new Map<number, number>();
+  for (const row of summary.data ?? []) {
+    if ((row.overdue ?? 0) > 0) {
+      overdueByBoardId.set(row.board_id, row.overdue ?? 0);
+    }
+  }
+
   const assignedToMe = tab === "assigned_to_me";
   const assignedCount = tasks.data?.pages[0]?.counts?.assigned_to_me;
   const myBoardsOnly = scope === "created";
-  const myBoardsCount = (boards.data ?? []).filter(
+  const myBoardsCount = allBoards.filter(
     (board) => board.my_role === "owner",
   ).length;
-  const overview = view === "overview";
   const tasksInfinite = useInfiniteScroll(tasks, { enabled: overview });
   const activeFilterCount = overview
     ? [
@@ -178,20 +190,25 @@ function BoardsWorkspace({
   const rows: (Board | BoardsOverviewTask)[] = overview ? taskRows : boardRows;
   const refreshing =
     boards.isRefetching || stats.isRefetching || tasks.isRefetching;
+
   function refresh() {
     void boards.refetch();
     void stats.refetch();
+    if (allBoards.length > 0) {
+      void summary.refetch();
+    }
     if (overview) {
       void tasks.refetch();
-      if (summaryOpen) void summary.refetch();
     }
   }
+
   function openBoard(board: Board) {
     router.push({
       pathname: "/boards/[boardId]",
       params: { boardId: String(board.id), unitId: String(unitId) },
     });
   }
+
   const activeFilterChips: { key: string; label: string; clear: () => void }[] =
     overview
       ? [
@@ -199,7 +216,7 @@ function BoardsWorkspace({
             ? [
                 {
                   key: "board",
-                  label: `Board: ${boards.data?.find((b) => b.id === boardFilter)?.name ?? boardFilter}`,
+                  label: `Board: ${allBoards.find((b) => b.id === boardFilter)?.name ?? boardFilter}`,
                   clear: () => setBoardFilter(undefined),
                 },
               ]
@@ -218,7 +235,10 @@ function BoardsWorkspace({
                           )?.full_name ?? overviewFilters.assignee)
                   }`,
                   clear: () =>
-                    setOverviewFilters((old) => ({ ...old, assignee: undefined })),
+                    setOverviewFilters((old) => ({
+                      ...old,
+                      assignee: undefined,
+                    })),
                 },
               ]
             : []),
@@ -228,7 +248,10 @@ function BoardsWorkspace({
                   key: "category",
                   label: `Status: ${BOARD_CATEGORIES[overviewFilters.category] ?? overviewFilters.category}`,
                   clear: () =>
-                    setOverviewFilters((old) => ({ ...old, category: undefined })),
+                    setOverviewFilters((old) => ({
+                      ...old,
+                      category: undefined,
+                    })),
                 },
               ]
             : []),
@@ -238,7 +261,10 @@ function BoardsWorkspace({
                   key: "priority",
                   label: `Priority: ${overviewFilters.priority[0].toUpperCase() + overviewFilters.priority.slice(1)}`,
                   clear: () =>
-                    setOverviewFilters((old) => ({ ...old, priority: undefined })),
+                    setOverviewFilters((old) => ({
+                      ...old,
+                      priority: undefined,
+                    })),
                 },
               ]
             : []),
@@ -261,12 +287,13 @@ function BoardsWorkspace({
         data={rows}
         keyExtractor={(item) => `${view}-${item.id}`}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-3 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-3 px-5 pb-5 pt-5"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} />
         }
         ListHeaderComponent={
-          <View className="gap-4 pb-1">
+          <View className="gap-3.5 pb-1">
+            {/* Header */}
             <View className="flex-row items-center justify-between gap-3">
               <View className="flex-1 gap-0.5">
                 <Text
@@ -277,7 +304,8 @@ function BoardsWorkspace({
                   Boards
                 </Text>
                 <Text className="text-xs text-muted-foreground">
-                  {workspaceName} · {boards.data?.length ?? 0} active boards
+                  {workspaceName} · {allBoards.length} active{" "}
+                  {allBoards.length === 1 ? "board" : "boards"}
                 </Text>
               </View>
               {permissions.can("pms.add_board") ? (
@@ -293,7 +321,7 @@ function BoardsWorkspace({
               ) : null}
             </View>
 
-            {/* KPI Summary Cards */}
+            {/* Selectable Tinted KPI Cards */}
             <View className="flex-row gap-2.5">
               {(
                 [
@@ -302,75 +330,73 @@ function BoardsWorkspace({
                     value: stats.data?.open_tasks,
                     tab: "all_open" as const,
                     icon: Layers,
-                    cardTone: "border-pastel-info-border bg-pastel-info/35",
-                    iconBg: "bg-pastel-info",
                     iconColor: "text-primary",
-                    valueColor: "text-foreground",
-                    activeRing: "border-primary/60 bg-pastel-info/60",
+                    inactiveStyle: "border-border/80 bg-pastel-info/35",
+                    activeStyle: "border-primary bg-pastel-info/70",
+                    radioRing: "border-primary",
+                    radioDot: "bg-primary",
                   },
                   {
                     label: "Overdue",
                     value: stats.data?.overdue ?? stats.data?.overdue_tasks,
                     tab: "overdue" as const,
                     icon: AlertCircle,
-                    cardTone: "border-destructive/15 bg-destructive/5",
-                    iconBg: "bg-destructive/12",
                     iconColor: "text-destructive",
-                    valueColor: "text-destructive",
-                    activeRing: "border-destructive/50 bg-destructive/10",
+                    inactiveStyle: "border-border/80 bg-destructive/5",
+                    activeStyle: "border-destructive bg-destructive/12",
+                    radioRing: "border-destructive",
+                    radioDot: "bg-destructive",
                   },
                   {
                     label: "Blocked",
                     value: stats.data?.blocked,
                     tab: "blocked" as const,
                     icon: ShieldAlert,
-                    cardTone: "border-warning/25 bg-pastel-warning/55",
-                    iconBg: "bg-pastel-warning",
                     iconColor: "text-warning",
-                    valueColor: "text-foreground",
-                    activeRing: "border-warning/60 bg-pastel-warning/80",
+                    inactiveStyle: "border-border/80 bg-pastel-warning/45",
+                    activeStyle: "border-warning bg-pastel-warning/85",
+                    radioRing: "border-warning",
+                    radioDot: "bg-warning",
                   },
                 ] as const
               ).map((metric) => {
                 const selected = overview && tab === metric.tab;
                 return (
-                  <Button
+                  <Pressable
                     key={metric.label}
-                    variant="ghost"
-                    className={cn(
-                      "h-auto flex-1 flex-col items-stretch gap-2 rounded-2xl border p-3 shadow-xs",
-                      metric.cardTone,
-                      selected && metric.activeRing,
-                    )}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
                     onPress={() => {
                       setView("overview");
                       setTab(metric.tab);
                     }}
+                    className={cn(
+                      "flex-1 justify-between rounded-2xl border p-3 active:opacity-85",
+                      selected ? metric.activeStyle : metric.inactiveStyle,
+                    )}
                   >
+                    {/* Top Row: Category-Colored Icon + Selection Radio Ring */}
                     <View className="flex-row items-center justify-between">
+                      <Icon as={metric.icon} size={16} className={metric.iconColor} />
+
                       <View
                         className={cn(
-                          "size-8 items-center justify-center rounded-xl",
-                          metric.iconBg,
+                          "size-4 items-center justify-center rounded-full border bg-card/80",
+                          selected ? metric.radioRing : "border-border",
                         )}
                       >
-                        <Icon
-                          as={metric.icon}
-                          size={15}
-                          className={metric.iconColor}
-                        />
+                        {selected ? (
+                          <View className={cn("size-2 rounded-full", metric.radioDot)} />
+                        ) : null}
                       </View>
                     </View>
-                    <View className="gap-0.5">
+
+                    {/* Bottom Row: Primary Dark Number + Gray Label */}
+                    <View className="mt-3 gap-0.5">
                       {metric.value == null && stats.isLoading ? (
-                        <Skeleton className="my-0.5 h-6 w-12 rounded-md" />
+                        <Skeleton className="my-0.5 h-7 w-10 rounded-md" />
                       ) : (
-                        <Text
-                          className={cn(
-                            "text-xl font-bold tracking-tight",
-                            metric.valueColor,
-                          )}
-                        >
+                        <Text className="text-2xl font-bold tracking-tight text-foreground">
                           {metric.value ?? "-"}
                         </Text>
                       )}
@@ -381,12 +407,12 @@ function BoardsWorkspace({
                         {metric.label}
                       </Text>
                     </View>
-                  </Button>
+                  </Pressable>
                 );
               })}
             </View>
 
-            {/* Primary 3-Tab Pill Switcher */}
+            {/* 3-Way Primary Switcher: Boards | Tasks | Saved */}
             <Tabs
               value={view}
               onValueChange={(value) => {
@@ -394,75 +420,127 @@ function BoardsWorkspace({
                 setSearch("");
               }}
             >
-              <TabsList className="h-12 w-full rounded-3xl border border-border/70 bg-secondary p-1">
+              <TabsList className="h-11 w-full rounded-full border border-border/70 bg-secondary p-1">
+                {/* 1. Boards */}
                 <TabsTrigger
                   value="all"
-                  className="relative flex-[1.2] overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
                 >
                   {view === "all" ? (
                     <View
                       pointerEvents="none"
-                      style={{ borderRadius: 999 }}
-                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
                     />
                   ) : null}
-                  <Text
-                    numberOfLines={1}
-                    className={cn(
-                      "text-xs",
-                      view === "all"
-                        ? "font-semibold text-primary-foreground"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    All boards ({boards.data?.length ?? 0})
-                  </Text>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="saved"
-                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
-                >
-                  {view === "saved" ? (
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        view === "all"
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Boards
+                    </Text>
                     <View
-                      pointerEvents="none"
-                      style={{ borderRadius: 999 }}
-                      className="absolute inset-0 rounded-3xl bg-brand-navy"
-                    />
-                  ) : null}
-                  <Text
-                    numberOfLines={1}
-                    className={cn(
-                      "text-xs",
-                      view === "saved"
-                        ? "font-semibold text-primary-foreground"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    Saved ({savedCount})
-                  </Text>
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        view === "all" ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          view === "all" ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {allBoards.length > 99 ? "99+" : allBoards.length}
+                      </Text>
+                    </View>
+                  </View>
                 </TabsTrigger>
+
+                {/* 2. Tasks */}
                 <TabsTrigger
                   value="overview"
-                  className="relative flex-1 overflow-hidden rounded-3xl border-0 bg-transparent px-2 shadow-none active:bg-transparent dark:border-transparent dark:bg-transparent"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
                 >
                   {overview ? (
                     <View
                       pointerEvents="none"
-                      style={{ borderRadius: 999 }}
-                      className="absolute inset-0 rounded-3xl bg-brand-navy"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
                     />
                   ) : null}
-                  <Text
-                    numberOfLines={1}
-                    className={cn(
-                      "text-xs",
-                      overview
-                        ? "font-semibold text-primary-foreground"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    Tasks ({stats.data?.open_tasks ?? taskRows.length})
-                  </Text>
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        overview
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Tasks
+                    </Text>
+                    <View
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        overview ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          overview ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {(stats.data?.open_tasks ?? 0) > 99
+                          ? "99+"
+                          : (stats.data?.open_tasks ?? 0)}
+                      </Text>
+                    </View>
+                  </View>
+                </TabsTrigger>
+
+                {/* 3. Saved */}
+                <TabsTrigger
+                  value="saved"
+                  className="relative flex-1 overflow-hidden rounded-full border-0 bg-transparent px-1.5 shadow-none dark:border-transparent dark:bg-transparent"
+                >
+                  {savedOnly ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-0 rounded-full bg-brand-navy"
+                    />
+                  ) : null}
+                  <View className="flex-row items-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        savedOnly
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs font-medium text-foreground"
+                      }
+                    >
+                      Saved
+                    </Text>
+                    <View
+                      className={cn(
+                        "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                        savedOnly ? "bg-white/20" : "bg-card",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-micro font-bold leading-none",
+                          savedOnly ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {savedBoardsCount > 99 ? "99+" : savedBoardsCount}
+                      </Text>
+                    </View>
+                  </View>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -473,12 +551,20 @@ function BoardsWorkspace({
                 <Icon as={Search} size={17} className="text-muted-foreground" />
                 <Input
                   accessibilityLabel={
-                    overview ? "Search board tasks" : "Search boards"
+                    overview
+                      ? "Search board tasks"
+                      : savedOnly
+                        ? "Search saved boards"
+                        : "Search boards"
                   }
                   value={search}
                   onChangeText={setSearch}
                   placeholder={
-                    overview ? "Search tasks..." : "Search boards..."
+                    overview
+                      ? "Search tasks..."
+                      : savedOnly
+                        ? "Search saved boards..."
+                        : "Search boards..."
                   }
                   className="h-full flex-1 border-0 bg-transparent px-0 text-sm shadow-none sm:h-full"
                 />
@@ -603,9 +689,7 @@ function BoardsWorkspace({
                   </Avatar>
                   {myBoardsCount > 0 ? (
                     <View
-                      key={
-                        myBoardsOnly ? "my-boards-on" : "my-boards-off"
-                      }
+                      key={myBoardsOnly ? "my-boards-on" : "my-boards-off"}
                       pointerEvents="none"
                       className={cn(
                         "absolute -right-1 -top-1 min-w-5 items-center justify-center rounded-xl border px-1 py-0.5",
@@ -667,8 +751,8 @@ function BoardsWorkspace({
               </ScrollView>
             ) : null}
 
-            {/* Collapsible Board Health Summary */}
-            {overview ? (
+            {/* Collapsible Board Health Summary (Shown in All boards tab) */}
+            {view === "all" && allBoards.length > 0 ? (
               <Card className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs">
                 <Button
                   variant="ghost"
@@ -697,9 +781,9 @@ function BoardsWorkspace({
                         className="text-micro text-muted-foreground"
                       >
                         {boardFilter !== undefined
-                          ? (boards.data?.find((b) => b.id === boardFilter)
+                          ? (allBoards.find((b) => b.id === boardFilter)
                               ?.name ?? "Filtered board")
-                          : `${boards.data?.length ?? 0} active boards · Tap to inspect`}
+                          : `${allBoards.length} active boards`}
                       </Text>
                     </View>
                   </View>
@@ -718,7 +802,7 @@ function BoardsWorkspace({
                         summaryOpen ? "text-foreground" : "text-primary",
                       )}
                     >
-                      {summaryOpen ? "Hide" : "Show summary"}
+                      {summaryOpen ? "Hide" : "Summary"}
                     </Text>
                     <Icon
                       as={summaryOpen ? ChevronUp : ChevronDown}
@@ -833,6 +917,7 @@ function BoardsWorkspace({
                                     isSelected ? undefined : row.board_id,
                                   );
                                   setTab("all_open");
+                                  setView("overview");
                                 }}
                               >
                                 <View className="flex-row items-center justify-between gap-2">
@@ -965,9 +1050,7 @@ function BoardsWorkspace({
                   showAvatars
                 />
               }
-              error={
-                error ?? stats.error ?? favorite.error ?? permissions.error
-              }
+              error={error ?? favorite.error ?? permissions.error}
             />
             {error ? (
               <Button variant="outline" onPress={refresh}>
@@ -976,9 +1059,13 @@ function BoardsWorkspace({
             ) : null}
 
             {!loading && !error && rows.length > 0 ? (
-              <View className="flex-row items-center justify-between pt-1">
+              <View className="flex-row items-center justify-between pt-0.5">
                 <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {overview ? TASK_SECTION_LABELS[tab] : "Boards"}
+                  {overview
+                    ? TASK_SECTION_LABELS[tab]
+                    : savedOnly
+                      ? "Saved boards"
+                      : "Boards"}
                 </Text>
                 <Text className="text-xs text-muted-foreground">
                   {rows.length} shown
@@ -1006,6 +1093,7 @@ function BoardsWorkspace({
           ) : (
             <BoardCard
               board={item}
+              overdueCount={overdueByBoardId.get(item.id) ?? 0}
               onOpen={() => openBoard(item)}
               onFavorite={() =>
                 favorite.mutate({
@@ -1023,15 +1111,25 @@ function BoardsWorkspace({
             <Card className="rounded-2xl border-dashed py-0 shadow-none">
               <CardContent className="items-center gap-2 p-8">
                 <View className="mb-1 size-14 items-center justify-center rounded-2xl bg-primary/10">
-                  <Icon as={Kanban} size={25} className="text-primary" />
+                  <Icon
+                    as={savedOnly ? Star : Kanban}
+                    size={25}
+                    className="text-primary"
+                  />
                 </View>
                 <Text className="font-semibold">
-                  {overview ? "You're all caught up" : "No boards found"}
+                  {overview
+                    ? "You're all caught up"
+                    : savedOnly
+                      ? "No saved boards yet"
+                      : "No boards found"}
                 </Text>
                 <Text className="text-center text-xs leading-5 text-muted-foreground">
                   {overview
                     ? "No tasks match this view. Try another filter or open a board."
-                    : "Try changing your search or create a board for your team."}
+                    : savedOnly
+                      ? "Tap the star icon on any board to save it here for quick access."
+                      : "Try changing your search or create a board for your team."}
                 </Text>
               </CardContent>
             </Card>
@@ -1061,7 +1159,7 @@ function BoardsWorkspace({
               accessibilityLabel="Filter by board"
               value={String(boardFilter ?? "all")}
               allLabel="All boards"
-              options={(boards.data ?? []).map((board) => ({
+              options={allBoards.map((board) => ({
                 value: String(board.id),
                 label: board.name,
               }))}
@@ -1196,161 +1294,252 @@ function OverviewTaskCard({
   onPress: () => void;
 }) {
   const priority = task.priority?.value;
-  const accent =
-    priority === "urgent"
-      ? "bg-destructive"
-      : priority === "high"
-        ? "bg-warning"
-        : "bg-primary/45";
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-sm shadow-black/5">
-      <Button
-        variant="ghost"
-        className="h-auto flex-row items-stretch gap-0 rounded-none p-0"
-        accessibilityLabel={`Open task ${task.title}`}
-        onPress={onPress}
-      >
-        <View className={cn("w-1", accent)} />
-        <View className="flex-1 gap-2.5 p-3.5">
-          <View className="flex-row items-center gap-2">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open task ${task.title}`}
+      onPress={onPress}
+      className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
+    >
+      {/* Main Body */}
+      <View className="gap-2.5 px-4 pb-3 pt-3.5">
+               
+                {/* Row 1: Task Title First + Clean Single-Layer Priority Pill */}
+        <View className="flex-row items-start justify-between gap-3">
+          <Text
+            numberOfLines={2}
+            className="flex-1 text-subhead font-bold leading-5 text-foreground"
+          >
+            {task.title}
+          </Text>
+
+          {priority ? (
+            <View
+              className={cn(
+                "rounded-full px-2.5 py-0.5",
+                priority === "urgent"
+                  ? "bg-destructive/12"
+                  : priority === "high"
+                    ? "bg-pastel-warning"
+                    : priority === "low"
+                      ? "bg-muted"
+                      : "bg-pastel-info",
+              )}
+            >
+              <Text
+                className={cn(
+                  "bg-transparent text-micro font-semibold capitalize",
+                  priority === "urgent"
+                    ? "text-destructive"
+                    : priority === "high"
+                      ? "text-warning"
+                      : priority === "low"
+                        ? "text-muted-foreground"
+                        : "text-primary",
+                )}
+              >
+                {priority}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+
+
+        {/* Row 2: Board Context + Tinted Column Status Pill */}
+        <View className="flex-row items-center gap-2">
+          <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+            <Icon as={Kanban} size={13} className="text-muted-foreground" />
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-xs font-medium text-muted-foreground"
+            >
+              {task.board.name}
+            </Text>
+          </View>
+
+          <View className="flex-row items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-0.5">
             <View
               className="size-2 rounded-full"
               style={{ backgroundColor: task.column.color }}
             />
             <Text
               numberOfLines={1}
-              className="flex-1 text-xs font-medium text-muted-foreground"
+              className="text-micro font-semibold text-foreground/85"
             >
-              {task.board.name} · {task.column.name}
+              {task.column.name}
             </Text>
-            <BoardPriorityBadge priority={priority} />
-          </View>
-          <Text className="text-subhead font-semibold leading-5 text-foreground">
-            {task.title}
-          </Text>
-          <View className="flex-row items-center justify-between gap-2 pt-0.5">
-            <BoardTaskMeta due={task.due_date} overdue={task.is_overdue} />
-            <View className="flex-row items-center gap-2">
-              {(task.assignees?.length ?? 0) > 0 ? (
-                <BoardAvatars people={task.assignees ?? []} />
-              ) : null}
-              <Icon
-                as={ChevronRight}
-                size={15}
-                className="text-muted-foreground"
-              />
-            </View>
           </View>
         </View>
-      </Button>
-    </Card>
+      </View>
+
+            {/* Footer Strip: Due Date / No Due Date + Assignees */}
+      <View className="flex-row items-center justify-between border-t border-border/50 bg-muted/30 px-4 py-2">
+        {task.due_date ? (
+          <BoardTaskMeta due={task.due_date} overdue={task.is_overdue} />
+        ) : (
+          <Text className="text-micro font-medium text-muted-foreground">
+            No due date
+          </Text>
+        )}
+
+        {(task.assignees?.length ?? 0) > 0 ? (
+          <BoardAvatars people={task.assignees ?? []} />
+        ) : (
+          <Text className="text-micro font-medium text-muted-foreground">
+            Unassigned
+          </Text>
+        )}
+      </View>
+
+    </Pressable>
   );
 }
 
+
 function BoardCard({
   board,
+  overdueCount,
   onOpen,
   onFavorite,
   favoritePending,
 }: {
   board: Board;
+  overdueCount: number;
   onOpen: () => void;
   onFavorite: () => void;
   favoritePending: boolean;
 }) {
   const progress = boardProgress(board.columns ?? []);
+  const preview = board.description
+    ? boardDescriptionPreview(board.description).trim()
+    : "";
+  const hasUniqueDescription =
+    preview.length > 0 &&
+    preview.toLowerCase() !== board.name.trim().toLowerCase();
+  const members = (board.members ?? []).map((member) => member.user);
+  const columnCount = board.columns?.length ?? 0;
+
   return (
-    <Card className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-sm shadow-black/5">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${board.name}`}
+      onPress={onOpen}
+      className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
+    >
+      {/* Band 1: Header (Icon, Title/Subtitle, Star Bookmark) */}
       <View className="flex-row items-center gap-3 px-4 pt-3.5">
-        <View className="size-11 items-center justify-center rounded-xl bg-pastel-info">
-          <Icon as={Kanban} size={20} className="text-primary" />
+        <View className="size-10 items-center justify-center rounded-xl bg-pastel-info">
+          <Icon as={Kanban} size={19} className="text-primary" />
         </View>
-        <Button
-          variant="ghost"
-          className="h-auto flex-1 flex-col items-start gap-0.5 px-0 py-1"
-          onPress={onOpen}
-        >
+
+        <View className="min-w-0 flex-1 gap-0.5">
           <Text
             className="text-subhead font-bold text-foreground"
             numberOfLines={1}
           >
             {board.name}
           </Text>
-          {board.description ? (
+          {hasUniqueDescription ? (
             <Text
               numberOfLines={1}
               className="text-xs text-muted-foreground"
             >
-              {boardDescriptionPreview(board.description)}
+              {preview}
             </Text>
-          ) : null}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            "size-9 rounded-full",
-            board.is_favorite ? "bg-pastel-info" : "bg-muted/60",
+          ) : (
+            <View className="flex-row items-center gap-1">
+              <Icon
+                as={board.visibility === "private" ? LockKeyhole : Globe2}
+                size={11}
+                className="text-muted-foreground"
+              />
+              <Text className="text-caption text-muted-foreground">
+                {board.visibility === "private" ? "Private" : "SBU"} ·{" "}
+                {board.my_role}
+              </Text>
+            </View>
           )}
+        </View>
+
+                        <Pressable
+          hitSlop={6}
+          accessibilityRole="button"
           accessibilityLabel={
             board.is_favorite ? `Unstar ${board.name}` : `Star ${board.name}`
           }
           disabled={favoritePending}
-          onPress={onFavorite}
+          onPress={(e) => {
+            e.stopPropagation();
+            onFavorite();
+          }}
+          className="size-9 items-center justify-center rounded-full bg-muted/60 active:bg-muted"
         >
           <Icon
-            as={Star}
-            size={17}
-            className={
-              board.is_favorite ? "text-primary" : "text-muted-foreground"
-            }
-            fill={board.is_favorite ? "currentColor" : "none"}
-          />
-        </Button>
+  as={Star}
+  size={16}
+  color={board.is_favorite ? "#F59E0B" : undefined}
+  stroke={board.is_favorite ? "#F59E0B" : undefined}
+  fill={board.is_favorite ? "#F59E0B" : "none"}
+  className={!board.is_favorite ? "text-muted-foreground" : undefined}
+/>
+        </Pressable>
+
+
       </View>
-      <Button
-        variant="ghost"
-        className="h-auto flex-col items-stretch gap-3 px-4 pb-4 pt-3"
-        onPress={onOpen}
-        accessibilityLabel={`Open ${board.name}`}
-      >
+
+      {/* Band 2: Progress Metric + Full-Width Bar */}
+      <View className="gap-2 px-4 pb-3.5 pt-3">
         <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-1.5">
-            <Icon
-              as={CheckCircle2}
-              size={14}
-              className="text-muted-foreground"
-            />
-            <Text className="text-caption text-muted-foreground">
-              {progress.done} of {progress.total} tasks completed
-            </Text>
+          <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-1.5">
+              <Icon
+                as={CheckCircle2}
+                size={13}
+                className="text-muted-foreground"
+              />
+              <Text className="text-caption font-medium text-muted-foreground">
+                {progress.done} of {progress.total} tasks
+              </Text>
+            </View>
+
+            {overdueCount > 0 ? (
+              <Badge
+                variant="secondary"
+                className="border-0 bg-destructive/10 px-2 py-0.5"
+              >
+                <Text className="text-micro font-semibold text-destructive">
+                  {overdueCount} overdue
+                </Text>
+              </Badge>
+            ) : null}
           </View>
+
           <Text className="text-xs font-bold text-primary">
             {progress.percent}%
           </Text>
         </View>
-        <Progress value={progress.percent} className="h-2" />
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-1.5">
-            <Icon
-              as={board.visibility === "private" ? LockKeyhole : Globe2}
-              size={13}
-              className="text-muted-foreground"
-            />
-            <Text className="text-caption text-muted-foreground">
-              {board.visibility === "private" ? "Private" : "SBU"} ·{" "}
-              {board.my_role}
-            </Text>
-          </View>
-          <View className="flex-row items-center gap-2">
-            <BoardAvatars
-              people={(board.members ?? []).map((member) => member.user)}
-            />
-            <Icon as={ChevronRight} size={15} className="text-muted-foreground" />
-          </View>
-        </View>
-      </Button>
-    </Card>
+
+        <Progress value={progress.percent} className="h-1.5 w-full" />
+      </View>
+
+      {/* Band 3: Tinted Footer Strip (Team Avatars + Column Count) */}
+      <View className="flex-row items-center justify-between border-t border-border/50 bg-muted/35 px-4 py-2">
+        {members.length > 0 ? (
+          <BoardAvatars people={members} />
+        ) : (
+          <Text className="text-micro font-medium text-muted-foreground">
+            No members assigned
+          </Text>
+        )}
+
+        <Text className="text-micro font-medium text-muted-foreground">
+          {columnCount} {columnCount === 1 ? "column" : "columns"}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
+
+

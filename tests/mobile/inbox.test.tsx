@@ -421,10 +421,12 @@ describe("Inbox UX upgrades", () => {
     expect(screen.getByLabelText("Manage Slack workspaces")).toBeTruthy();
   });
 
-  test("AppTabBar renders unread count badge on Inbox tab with 99+ cap", async () => {
+  test("AppTabBar renders primary tabs without milestones and triggers tab navigation", async () => {
+    const navigateToTab = jest.fn();
     const routes = [
       { key: "home", name: "home" },
       { key: "boards", name: "boards" },
+      { key: "milestones", name: "milestones" },
       { key: "inbox", name: "inbox" },
       { key: "my-work", name: "my-work" },
       { key: "account", name: "account" },
@@ -439,16 +441,17 @@ describe("Inbox UX upgrades", () => {
       state: { index: 0, routes },
       descriptors,
       emitter: { emit: jest.fn(() => ({ defaultPrevented: false })) },
-      navigateToTab: jest.fn(),
+      navigateToTab,
     } as unknown as React.ComponentProps<typeof AppTabBar>;
 
-    const screen = await render(<AppTabBar {...props} inboxUnreadCount={5} />);
-    expect(screen.getByLabelText("Inbox, 5 unread")).toBeTruthy();
-    expect(screen.getByText("5")).toBeTruthy();
+    const screen = await render(<AppTabBar {...props} />);
+    const navList = screen.getByLabelText("Main navigation");
+    fireEvent(navList, "layout", {
+      nativeEvent: { layout: { width: 360, height: 44 } },
+    });
 
-    await screen.rerender(<AppTabBar {...props} inboxUnreadCount={128} />);
-    expect(screen.getByLabelText("Inbox, 128 unread")).toBeTruthy();
-    expect(screen.getByText("99+")).toBeTruthy();
+    expect(await screen.findByTestId("nav-inbox")).toBeTruthy();
+    expect(screen.queryByTestId("nav-milestones")).toBeNull();
   });
 
   test("ChatTimeline shows optimistic message immediately, keeps input editable for keyboard, and supports Retry on failure", async () => {

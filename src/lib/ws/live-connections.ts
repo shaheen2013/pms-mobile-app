@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useChatStore } from "@/store/use-chat-store";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -95,12 +95,36 @@ export function useLiveConnections() {
   const workspaceId = useAuthStore((s) => s.selectedWorkspace.id);
   const { data: me } = useCurrentEmployee(signedIn);
   const qc = useQueryClient();
-  const employeeId = me?.id;
+
+  const employeeIdRef = useRef<number | undefined>(me?.id);
+  employeeIdRef.current = me?.id;
 
   useEffect(() => {
     if (!signedIn || !token) return;
     const getAccessToken = () => useAuthStore.getState().accessToken;
-    const currentSession = () => { const state = useAuthStore.getState(); return state.signedIn && state.accessToken === token && state.selectedWorkspace.id === workspaceId; };
+    const currentSession = () => {
+      const state = useAuthStore.getState();
+      return (
+        state.signedIn &&
+        state.accessToken === token &&
+        state.selectedWorkspace.id === workspaceId
+      );
+    };
+
+    let notifTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNotifRefresh = () => {
+      if (notifTimer) return;
+      notifTimer = setTimeout(() => {
+        notifTimer = null;
+        if (currentSession()) {
+          void qc.invalidateQueries({
+            queryKey: qk.notifications.all,
+            refetchType: "active",
+          });
+        }
+      }, 600);
+    };
+
     const notifications = createReconnectingSocket({
       path: "/ws/notifications/",
       getAccessToken,
@@ -130,13 +154,13 @@ export function useLiveConnections() {
         } catch {
           /* Ignore non-JSON notification frames. */
         }
-        void qc.invalidateQueries({ queryKey: qk.notifications.all });
+        scheduleNotifRefresh();
       },
       onStatusChange: (status) => {
-        if (status === "open")
-          void qc.invalidateQueries({ queryKey: qk.notifications.all });
+        if (status === "open") scheduleNotifRefresh();
       },
     });
+
     const slack = createReconnectingSocket({
       path: "/ws/group-messaging/",
       getAccessToken,
@@ -147,31 +171,56 @@ export function useLiveConnections() {
             type?: string;
             conversation_id?: number;
           };
-          if (event.type === "connected") resumeSlackSubscription();
-          if (event.conversation_id || event.type === "connected")
-            void qc.invalidateQueries({ queryKey: ["slack"] });
+          if (event.type === "connected") {
+            resumeSlackSubscription();
+            void qc.invalidateQueries({
+              queryKey: ["slack"],
+              refetchType: "active",
+            });
+          } else if (event.conversation_id) {
+            void qc.invalidateQueries({
+              predicate: ({ queryKey }) =>
+                queryKey[0] === "slack" &&
+                (queryKey.length === 1 ||
+                  queryKey.includes(event.conversation_id)),
+              refetchType: "active",
+            });
+          }
         } catch {
           /* Ignore malformed frames. */
         }
       },
       onStatusChange: (status) => {
         if (status === "open")
-          void qc.invalidateQueries({ queryKey: ["slack"] });
+          void qc.invalidateQueries({
+            queryKey: ["slack"],
+            refetchType: "active",
+          });
       },
     });
     bindSlackSocket(slack);
+
     const communication = createCommunicationClient({
       getAccessToken,
-      employeeId,
+      employeeId: employeeIdRef.current,
     });
     bindCommunicationClient(communication);
+
     const unsubscribe = communication.subscribe((event) => {
       if (!currentSession()) return;
+      const empId = employeeIdRef.current;
+
       if (event.type === "connected" || event.type === "disconnected") {
         useChatStore.setState({ connected: event.type === "connected" });
-        qc.setQueryData(qk.communication.presence, event.type === "connected" && employeeId ? { [employeeId]: "online" } : {});
+        qc.setQueryData(
+          qk.communication.presence,
+          event.type === "connected" && empId ? { [empId]: "online" } : {},
+        );
         if (event.type === "connected")
-          void qc.invalidateQueries({ queryKey: ["communication"] });
+          void qc.invalidateQueries({
+            queryKey: ["communication"],
+            refetchType: "active",
+          });
       }
       if (event.type === "user.status" && event.sender)
         qc.setQueryData<Record<number, string>>(
@@ -200,21 +249,21 @@ export function useLiveConnections() {
                 })),
               };
             }
-            return applyMessageEvent(data, event, employeeId);
+            return applyMessageEvent(data, event, empId);
           },
         );
         if (replyParentId != null) {
           qc.setQueryData<InfiniteData<PageResult<ApiMessage>>>(
             qk.communication.thread(event.channel_id, replyParentId),
             (data) =>
-              data && applyMessageEvent(data, event, employeeId, replyParentId),
+              data && applyMessageEvent(data, event, empId, replyParentId),
           );
         } else if (event.type !== "message.created") {
           // Events like message.liked, message.like.removed, message.deleted, and
           // message.updated may omit parent_id; patch every cached thread for this channel.
           qc.setQueriesData<InfiniteData<PageResult<ApiMessage>>>(
             { queryKey: ["communication", "thread", event.channel_id] },
-            (data) => data && applyMessageEvent(data, event, employeeId),
+            (data) => data && applyMessageEvent(data, event, empId),
           );
         }
         if (event.type === "message.deleted") {
@@ -223,6 +272,12 @@ export function useLiveConnections() {
           });
           void qc.invalidateQueries({
             queryKey: ["communication", "thread", event.channel_id],
+            refetchType: "active",
+          });
+        } else if (replyParentId != null) {
+          void qc.invalidateQueries({
+            queryKey: ["communication", "thread", event.channel_id],
+            refetchType: "active",
           });
         }
       }
@@ -242,6 +297,7 @@ export function useLiveConnections() {
             queryKey[1] !== "messages" &&
             queryKey[1] !== "thread" &&
             queryKey[1] !== "presence",
+          refetchType: "active",
         });
       if (event.type === "channel.revoked") {
         qc.removeQueries({
@@ -252,7 +308,9 @@ export function useLiveConnections() {
         });
       }
     });
+
     return () => {
+      if (notifTimer) clearTimeout(notifTimer);
       useChatStore.setState({ connected: false });
       unsubscribe();
       bindCommunicationClient(null);
@@ -261,5 +319,5 @@ export function useLiveConnections() {
       bindSlackSocket(null);
       slack.stop();
     };
-  }, [signedIn, token, workspaceId, employeeId, qc]);
+  }, [signedIn, token, workspaceId, qc]);
 }
