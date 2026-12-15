@@ -341,7 +341,7 @@ export default function DashboardScreen() {
                 className="h-10 flex-1 justify-center gap-1.5 rounded-xl px-2.5 shadow-none sm:h-10"
                 onPress={() => router.push("/hours")}
               >
-                <Icon as={Clock} size={15} className="text-brand-primary" />
+                <Icon as={Clock} size={15} className="text-warning" />
                 <Text className="text-xs font-semibold" numberOfLines={1}>
                   Hours
                 </Text>
