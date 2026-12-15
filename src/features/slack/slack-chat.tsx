@@ -255,6 +255,7 @@ export function SlackChat({
   const id = useRef(newDraftId());
   const shouldScrollToBottomRef = useRef(true);
   const prevRowCountRef = useRef(0);
+  const prevKeyboardHeightRef = useRef(0);
   const [failedRetry, setFailedRetry] = useState(false);
   const search = body.match(/@([^@\n]*)$/)?.[1];
   const options = useQuery({
@@ -284,12 +285,14 @@ export function SlackChat({
   }, [conversationId]);
 
   useEffect(() => {
-    if (keyboardHeight <= 0 || rows.length === 0) return;
+    const opened = prevKeyboardHeightRef.current === 0 && keyboardHeight > 0;
+    prevKeyboardHeightRef.current = keyboardHeight;
+    if (!opened || prevRowCountRef.current === 0) return;
     const timer = setTimeout(() => {
       list.current?.scrollToEnd({ animated: true });
     }, 60);
     return () => clearTimeout(timer);
-  }, [keyboardHeight, rows.length]);
+  }, [keyboardHeight]);
 
   async function submit() {
     const trimmed = body.trim();

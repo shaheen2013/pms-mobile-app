@@ -76,6 +76,7 @@ import {
 type OptimisticMessage = {
   clientId: string;
   tempId: number;
+  baselineMaxServerId: number;
   body: string;
   files: UploadFile[];
   fileIds: number[];
@@ -172,7 +173,9 @@ export function ChatTimeline({
   const alive = useRef(true);
   const isNearBottomRef = useRef(true);
   const shouldScrollToBottomRef = useRef(true);
-  const prevServerCountRef = useRef(0);
+  const prevTotalCountRef = useRef(0);
+  const prevKeyboardHeightRef = useRef(0);
+  const stableKeysRef = useRef<Map<number, string>>(new Map());
 
   const serverRows = useMemo(() => {
     const raw = query.data?.pages.flatMap((page) => page.results) ?? [];
@@ -187,30 +190,59 @@ export function ChatTimeline({
     ].sort((a, b) => a.created_at.localeCompare(b.created_at));
   }, [query.data, parentId]);
 
-  // Drop confirmed optimistic items as soon as the matching server message
-  // arrives so there is never a duplicate bubble or a disappear/reappear flash.
-  const activeOptimistic = useMemo(() => {
+  const maxServerId = useMemo(
+    () => serverRows.reduce((max, row) => (row.id > max ? row.id : max), 0),
+    [serverRows],
+  );
+
+  // Reconcile optimistic messages against serverRows immediately — even while
+  // status is still "sending" — using baselineMaxServerId so the real message
+  // replaces its optimistic bubble on the exact same frame with zero duplicate
+  // bounce and preserves its FlatList key in place.
+  const { activeOptimistic, matchedPairs } = useMemo(() => {
     const myId = me.data?.id;
-    return optimistic.filter((opt) => {
-      if (opt.status !== "confirmed") return true;
-      const optTime = Date.parse(opt.created_at);
-      const matched = serverRows.some((srv) => {
+    const claimedServerIds = new Set<number>();
+    const pairs: [number, string][] = [];
+    const remaining: OptimisticMessage[] = [];
+
+    for (const opt of optimistic) {
+      if (opt.status === "failed") {
+        remaining.push(opt);
+        continue;
+      }
+      const optText = opt.body.trim();
+      const match = serverRows.find((srv) => {
+        if (srv.id <= opt.baselineMaxServerId || claimedServerIds.has(srv.id)) {
+          return false;
+        }
         if (myId != null && srv.sender?.id != null && srv.sender.id !== myId) {
           return false;
         }
-        const srvTime = Date.parse(srv.created_at);
-        if (Math.abs(srvTime - optTime) > 120_000) return false;
         const srvText = messageText(srv.body ?? "").trim();
-        const optText = opt.body.trim();
         if (optText && srvText === optText) return true;
         if (!optText && opt.files.length > 0 && (srv.files?.length ?? 0) > 0) {
           return true;
         }
         return false;
       });
-      return !matched;
-    });
+      if (match) {
+        claimedServerIds.add(match.id);
+        pairs.push([match.id, `opt-${opt.clientId}`]);
+      } else {
+        remaining.push(opt);
+      }
+    }
+
+    return { activeOptimistic: remaining, matchedPairs: pairs };
   }, [optimistic, serverRows, me.data?.id]);
+
+  useEffect(() => {
+    for (const [serverId, optKey] of matchedPairs) {
+      if (!stableKeysRef.current.has(serverId)) {
+        stableKeysRef.current.set(serverId, optKey);
+      }
+    }
+  }, [matchedPairs]);
 
   const rows = useMemo<TimelineMessage[]>(() => {
     if (activeOptimistic.length === 0) return serverRows;
@@ -242,13 +274,15 @@ export function ChatTimeline({
 
   const latest = serverRows.at(-1)?.id;
 
-  // Auto-scroll when a new message arrives from the server while user is near the bottom.
+  // Only scroll to bottom when the total rendered row count actually grows
+  // (e.g. a brand-new incoming message while near bottom), NOT when an
+  // optimistic message is replaced in place by its matching server message.
   useEffect(() => {
-    if (serverRows.length > prevServerCountRef.current && isNearBottomRef.current) {
+    if (rows.length > prevTotalCountRef.current && isNearBottomRef.current) {
       shouldScrollToBottomRef.current = true;
     }
-    prevServerCountRef.current = serverRows.length;
-  }, [serverRows.length]);
+    prevTotalCountRef.current = rows.length;
+  }, [rows.length]);
 
   const knownMentionNames = useMemo(
     () => members.map((m) => m.name).filter(Boolean),
@@ -281,13 +315,17 @@ export function ChatTimeline({
     };
   }, []);
 
+  // Scroll once when the keyboard transitions from closed to open, never on
+  // message confirmation renders.
   useEffect(() => {
-    if (keyboardHeight <= 0 || rows.length === 0) return;
+    const opened = prevKeyboardHeightRef.current === 0 && keyboardHeight > 0;
+    prevKeyboardHeightRef.current = keyboardHeight;
+    if (!opened || !isNearBottomRef.current) return;
     const timer = setTimeout(() => {
       list.current?.scrollToEnd({ animated: true });
     }, 60);
     return () => clearTimeout(timer);
-  }, [keyboardHeight, rows.length]);
+  }, [keyboardHeight]);
 
   useEffect(() => {
     if (!connected || !latest) return;
@@ -445,6 +483,7 @@ export function ChatTimeline({
     const optimisticItem: OptimisticMessage = {
       clientId: draft.clientId || newDraftId(),
       tempId: nextTempId.current--,
+      baselineMaxServerId: maxServerId,
       body: trimmedBody,
       files: filesSnapshot,
       fileIds: fileIdsSnapshot,
@@ -632,9 +671,12 @@ export function ChatTimeline({
       <FlatList<TimelineMessage>
         ref={list}
         data={rows}
-        keyExtractor={(row) =>
-          row._optimistic ? `opt-${row._optimistic.clientId}` : String(row.id)
-        }
+        keyExtractor={(row) => {
+          if (row._optimistic) return `opt-${row._optimistic.clientId}`;
+          const matchedPair = matchedPairs.find(([srvId]) => srvId === row.id);
+          if (matchedPair) return matchedPair[1];
+          return stableKeysRef.current.get(row.id) ?? String(row.id);
+        }}
         contentContainerClassName="gap-2 px-4 py-3"
         keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
@@ -809,7 +851,7 @@ export function ChatTimeline({
                       ) : null}
 
                       {optMeta ? (
-                        <View className="mt-2 flex-row flex-wrap items-center gap-2">
+                        <View className="mt-2 min-h-7 flex-row flex-wrap items-center gap-2">
                           {optMeta.status === "sending" ? (
                             <View className="flex-row items-center gap-1">
                               <Icon
@@ -869,7 +911,7 @@ export function ChatTimeline({
                           ) : null}
                         </View>
                       ) : (
-                        <View className="mt-2 flex-row items-center gap-2">
+                        <View className="mt-2 min-h-7 flex-row items-center gap-2">
                           <Pressable
                             accessibilityRole="button"
                             disabled={!connected || like.isPending}
