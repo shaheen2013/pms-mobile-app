@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
 import {
   addChannelMember,
@@ -16,12 +17,15 @@ import {
   updateChannel,
   type ApiMessage,
 } from "../communication";
+import type { PageResult } from "../pages";
 import { qk } from "../query-keys";
+import type { BusinessUnitEmployeeProfile } from "../types/business-units";
 import type {
   CreateChannelInput,
   UpdateChannelInput,
 } from "../types/communication";
 import { getCommunicationClient } from "@/lib/ws/communication-client";
+import { applyMessageEvent } from "@/lib/ws/live-connections";
 
 export function useChannels(projectId: number | undefined) {
   return useQuery({
@@ -132,7 +136,8 @@ export function useSendMessage(channelId: number, parentId?: number) {
   });
 }
 
-export function useToggleMessageLike(channelId: number) {
+export function useToggleMessageLike(channelId: number, parentId?: number) {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (message: ApiMessage) => {
       if (
@@ -141,8 +146,65 @@ export function useToggleMessageLike(channelId: number) {
           channel_id: channelId,
           message_id: message.id,
         })
-      )
+      ) {
         throw new Error("Not connected. Please try again.");
+      }
+    },
+    onMutate: (message) => {
+      const messagesKey = qk.communication.messages(channelId);
+      const threadKey = parentId
+        ? qk.communication.thread(channelId, parentId)
+        : undefined;
+
+      void qc.cancelQueries({ queryKey: messagesKey });
+      if (threadKey) void qc.cancelQueries({ queryKey: threadKey });
+
+      const previousMessages =
+        qc.getQueryData<InfiniteData<PageResult<ApiMessage>>>(messagesKey);
+      const previousThread = threadKey
+        ? qc.getQueryData<InfiniteData<PageResult<ApiMessage>>>(threadKey)
+        : undefined;
+
+      const me = qc.getQueryData<BusinessUnitEmployeeProfile>(qk.businessUnitMe);
+      const employeeId = me?.id ?? 0;
+      const nextLiked = !message.liked_by_me;
+      const syntheticEvent = {
+        type: nextLiked ? "message.liked" : "message.like.removed",
+        channel_id: channelId,
+        message_id: message.id,
+        sender: {
+          id: employeeId,
+          name: me?.full_name ?? "You",
+        },
+      };
+
+      if (previousMessages) {
+        qc.setQueryData<InfiniteData<PageResult<ApiMessage>>>(
+          messagesKey,
+          (data) =>
+            data ? applyMessageEvent(data, syntheticEvent, employeeId) : data,
+        );
+      }
+      if (threadKey && previousThread) {
+        qc.setQueryData<InfiniteData<PageResult<ApiMessage>>>(
+          threadKey,
+          (data) =>
+            data
+              ? applyMessageEvent(data, syntheticEvent, employeeId, parentId)
+              : data,
+        );
+      }
+
+      return { previousMessages, previousThread, messagesKey, threadKey };
+    },
+    onError: (_error, _message, context) => {
+      if (!context) return;
+      if (context.previousMessages !== undefined) {
+        qc.setQueryData(context.messagesKey, context.previousMessages);
+      }
+      if (context.threadKey && context.previousThread !== undefined) {
+        qc.setQueryData(context.threadKey, context.previousThread);
+      }
     },
   });
 }

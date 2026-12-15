@@ -65,7 +65,9 @@ export function applyMessageEvent(
       event.sender
     ) {
       const others = (row.liked_by ?? []).filter(
-        (person) => person.id !== event.sender!.id,
+        (person) =>
+          person.id !== event.sender!.id &&
+          !(event.sender!.id === employeeId && person.id <= 0),
       );
       const liked = event.type === "message.liked";
       return {
@@ -207,15 +209,18 @@ export function useLiveConnections() {
             (data) =>
               data && applyMessageEvent(data, event, employeeId, replyParentId),
           );
+        } else if (event.type !== "message.created") {
+          // Events like message.liked, message.like.removed, message.deleted, and
+          // message.updated may omit parent_id; patch every cached thread for this channel.
+          qc.setQueriesData<InfiniteData<PageResult<ApiMessage>>>(
+            { queryKey: ["communication", "thread", event.channel_id] },
+            (data) => data && applyMessageEvent(data, event, employeeId),
+          );
         }
         if (event.type === "message.deleted") {
           void qc.invalidateQueries({
             queryKey: qk.communication.messages(event.channel_id),
           });
-          void qc.invalidateQueries({
-            queryKey: ["communication", "thread", event.channel_id],
-          });
-        } else if (replyParentId == null && event.type !== "message.created") {
           void qc.invalidateQueries({
             queryKey: ["communication", "thread", event.channel_id],
           });

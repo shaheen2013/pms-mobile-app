@@ -541,4 +541,74 @@ describe("Inbox UX upgrades", () => {
     );
     expect(nextThread.pages[0].results.map((m) => m.id)).toEqual([88]);
   });
+
+  test("ChatTimeline toggles message Like optimistically in main & thread caches and rolls back on disconnect", async () => {
+    const frameMock = jest.fn<CommunicationClient["frame"]>(() => true);
+    bindCommunicationClient({
+      subscribe: () => () => undefined,
+      getStatus: () => "open",
+      frame: frameMock,
+      send: jest.fn(async () => undefined),
+      stop: jest.fn(),
+    });
+    useChatStore.setState({ connected: true });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          next: null,
+          results: [
+            {
+              id: 701,
+              parent_id: null,
+              sender: { id: 8, full_name: "Grace Hopper", image: null },
+              body: "Optimistic like test",
+              edited: false,
+              created_at: "2026-12-15T06:00:00Z",
+              liked_by: [],
+              liked_by_me: false,
+              files: [],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(<ChatTimeline channelId={12} />, {
+      wrapper: Wrapper,
+    });
+
+    const likeBtn = await screen.findByLabelText("Like message 701");
+    await fireEvent.press(likeBtn);
+
+    // Updates immediately without waiting for server WS echo
+    expect(await screen.findByLabelText("Unlike message 701")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(frameMock).toHaveBeenCalledWith({
+      action: "like",
+      channel_id: 12,
+      message_id: 701,
+    });
+
+    // Rapid second tap immediately unlikes
+    await fireEvent.press(screen.getByLabelText("Unlike message 701"));
+    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    expect(frameMock).toHaveBeenLastCalledWith({
+      action: "like_remove",
+      channel_id: 12,
+      message_id: 701,
+    });
+
+    // Failure rolls back optimistic like cleanly
+    frameMock.mockReturnValueOnce(false);
+    await fireEvent.press(screen.getByLabelText("Like message 701"));
+    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    expect(
+      await screen.findByText("Not connected. Please try again."),
+    ).toBeTruthy();
+  });
 });

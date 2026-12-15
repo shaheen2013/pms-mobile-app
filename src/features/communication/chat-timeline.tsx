@@ -144,7 +144,7 @@ export function ChatTimeline({
   const historyInfinite = useInfiniteScroll(query, { direction: "top" });
   const me = useCurrentEmployee();
   const send = useSendMessage(channelId, parentId);
-  const like = useToggleMessageLike(channelId);
+  const like = useToggleMessageLike(channelId, parentId);
   const connected = useChatStore((s) => s.connected);
   const token = useAuthStore((s) => s.accessToken);
   const key = `${channelId}:${parentId ?? "channel"}`;
@@ -914,7 +914,15 @@ export function ChatTimeline({
                         <View className="mt-2 min-h-7 flex-row items-center gap-2">
                           <Pressable
                             accessibilityRole="button"
-                            disabled={!connected || like.isPending}
+                            accessibilityLabel={
+                              item.liked_by_me
+                                ? `Unlike message ${item.id}`
+                                : `Like message ${item.id}`
+                            }
+                            accessibilityState={{
+                              selected: Boolean(item.liked_by_me),
+                            }}
+                            disabled={!connected}
                             onPress={() => like.mutate(item)}
                             className={cn(
                               "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
