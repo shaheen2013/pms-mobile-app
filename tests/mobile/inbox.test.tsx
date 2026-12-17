@@ -15,6 +15,7 @@ import InboxScreen from "@/app/(app)/inbox";
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
 import { ChatTimeline } from "@/features/communication/chat-timeline";
 import { NotificationList } from "@/features/notifications/notification-list";
+import { SlackChat } from "@/features/slack/slack-chat";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { resolveChannelFileUrl } from "@/lib/api/communication";
 import { notificationDestination } from "@/lib/api/notifications";
@@ -923,5 +924,139 @@ describe("Inbox UX upgrades", () => {
 
     expect(await screen.findByText("1 new message")).toBeTruthy();
     expect(screen.getByPlaceholderText("Message #general")).toBeTruthy();
+  });
+
+  test("SlackChat only shows Edit and Delete for messages authored by the signed-in user", async () => {
+    useAuthStore.setState({
+      email: "solyman@example.test",
+      user: { id: 7, email: "solyman@example.test", full_name: "Md Solyman Hossen" },
+    });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return {
+          id: 7,
+          email: "solyman@example.test",
+          full_name: "Md Solyman Hossen",
+        };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          count: 3,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 301,
+              conversation: 55,
+              direction: "out",
+              text: "hello in thread",
+              mentions: [],
+              sender: null,
+              sender_name: "Rashedul Islam",
+              sender_avatar_url: "",
+              author: {
+                id: 99,
+                name: "Rashedul Islam",
+                email: "rashedul@example.test",
+                avatar_url: "",
+              },
+              parent: null,
+              reply_count: 0,
+              status: "sent",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T08:58:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+            {
+              id: 302,
+              conversation: 55,
+              direction: "in",
+              text: "ei chilo amader feature",
+              mentions: [],
+              sender: {
+                id: 10,
+                external_id: "U_OTHER",
+                display_name: "Fazal - Tester Client",
+                real_name: "Fazal",
+                avatar_url: "",
+                erp_user: null,
+              },
+              sender_name: "Fazal - Tester Client",
+              sender_avatar_url: "",
+              author: null,
+              parent: null,
+              reply_count: 4,
+              status: "received",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T08:58:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+            {
+              id: 303,
+              conversation: 55,
+              direction: "out",
+              text: "My own slack message",
+              mentions: [],
+              sender: null,
+              sender_name: "Md Solyman Hossen",
+              sender_avatar_url: "",
+              author: {
+                id: 7,
+                name: "Md Solyman Hossen",
+                email: "solyman@example.test",
+                avatar_url: "",
+              },
+              parent: null,
+              reply_count: 0,
+              status: "sent",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T09:00:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(
+      <SlackChat
+        conversationId={55}
+        channelName="development"
+        canSend
+        slackUserId="U_ME"
+        slackUserEmail="solyman@example.test"
+        openThread={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    // Other outbound user's message: NO Edit, NO Delete, NO "You"
+    const otherMsg = await screen.findByText("hello in thread");
+    expect(screen.queryByText("You")).toBeNull();
+    await fireEvent.press(otherMsg);
+    expect(screen.queryByLabelText("Edit Slack message 301")).toBeNull();
+    expect(screen.queryByLabelText("Delete Slack message 301")).toBeNull();
+    expect(screen.getByLabelText("Reply to Slack message 301")).toBeTruthy();
+
+    // Inbound user's message: NO Edit, NO Delete
+    await fireEvent.press(screen.getByText("ei chilo amader feature"));
+    expect(screen.queryByLabelText("Edit Slack message 302")).toBeNull();
+    expect(screen.queryByLabelText("Delete Slack message 302")).toBeNull();
+
+    // Current user's own outbound message: DOES show Edit & Delete
+    await fireEvent.press(screen.getByText("My own slack message"));
+    expect(await screen.findByLabelText("Edit Slack message 303")).toBeTruthy();
+    expect(screen.getByLabelText("Delete Slack message 303")).toBeTruthy();
   });
 });
