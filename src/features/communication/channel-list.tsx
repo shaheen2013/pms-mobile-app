@@ -1,16 +1,24 @@
 import { router } from "expo-router";
 import {
-  ChevronRight,
+  ChevronDown,
   Globe,
   Hash,
   Lock,
+  Pin,
   Plus,
   Search,
+  Star,
   Users,
   X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +29,9 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useDialogSheetMetrics,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
@@ -30,7 +41,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
@@ -39,22 +49,41 @@ import {
   useChannelMembers,
   useChannels,
 } from "@/lib/api/hooks/use-communication";
+import { useFavorites } from "@/lib/api/hooks/use-search-favorites";
+import type { Channel, ChannelMember } from "@/lib/api/types/communication";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
-export function ChannelList() {
+type ChannelFilter = "all" | "unread" | "starred" | "private";
+
+export function ChannelList({
+  selectedProjectId,
+  onSelectProjectId,
+}: {
+  selectedProjectId?: number;
+  onSelectProjectId?: (id: number) => void;
+} = {}) {
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const projects = useBusinessUnitProjects(unitId);
-  const [projectId, setProjectId] = useState<number>();
+  const [localProjectId, setLocalProjectId] = useState<number>();
+  const resolvedProjectId = selectedProjectId ?? localProjectId;
+  const setProjectId = (id: number) => {
+    setLocalProjectId(id);
+    onSelectProjectId?.(id);
+  };
+
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<ChannelFilter>("all");
   const project =
-    projects.data?.find((p) => p.id === projectId) ??
+    projects.data?.find((p) => p.id === resolvedProjectId) ??
     projects.data?.find((p) => p.active) ??
     projects.data?.[0];
   const channels = useChannels(project?.id);
+  const favoritesQuery = useFavorites("", Boolean(unitId));
   const actions = useChannelActions(project?.id ?? 0);
   const general = channels.data?.find((c) => c.is_default);
   const candidates = useChannelMembers(project?.id ?? 0, general?.id ?? 0);
+
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -63,14 +92,47 @@ export function ChannelList() {
   const [memberSearch, setMemberSearch] = useState("");
   const [error, setError] = useState<string>();
 
+  const starredChannelIds = useMemo(() => {
+    const ids = new Set<number>();
+    const favs = favoritesQuery.data?.pages.flatMap((p) => p.results) ?? [];
+    for (const f of favs) {
+      const kind = (f.content_type.split(".").pop() ?? "").toLowerCase();
+      if (kind.includes("channel")) {
+        ids.add(f.channel_id ?? f.target_id);
+      }
+    }
+    return ids;
+  }, [favoritesQuery.data]);
+
+  const isChannelStarred = useMemo(
+    () => (c: Channel) => Boolean(c.is_favorite) || starredChannelIds.has(c.id),
+    [starredChannelIds],
+  );
+
+  const counts = useMemo(() => {
+    const list = channels.data ?? [];
+    let unread = 0;
+    let starred = 0;
+    let priv = 0;
+    for (const c of list) {
+      if ((c.unread_count ?? 0) > 0) unread += 1;
+      if (isChannelStarred(c)) starred += 1;
+      if (c.visibility === "private") priv += 1;
+    }
+    return { all: list.length, unread, starred, private: priv };
+  }, [channels.data, isChannelStarred]);
+
   const filteredChannels = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = channels.data ?? [];
-    if (!q) return list;
-    return list.filter((c) =>
-      `${c.name} ${c.description ?? ""}`.toLowerCase().includes(q),
-    );
-  }, [channels.data, search]);
+    return list.filter((c) => {
+      if (filter === "unread" && (c.unread_count ?? 0) === 0) return false;
+      if (filter === "starred" && !isChannelStarred(c)) return false;
+      if (filter === "private" && c.visibility !== "private") return false;
+      if (!q) return true;
+      return `${c.name} ${c.description ?? ""}`.toLowerCase().includes(q);
+    });
+  }, [channels.data, filter, isChannelStarred, search]);
 
   const filteredCandidates = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
@@ -109,7 +171,8 @@ export function ChannelList() {
 
   return (
     <View className="flex-1">
-      <View className="gap-2.5 px-5 pb-2 pt-3">
+      <View className="gap-2.5 px-4 pb-2 pt-1">
+        {/* Project Selector + New Channel Button */}
         <View className="flex-row items-center gap-2">
           {project ? (
             <View className="flex-1">
@@ -124,9 +187,24 @@ export function ChannelList() {
               >
                 <SelectTrigger
                   accessibilityLabel="Select project"
-                  className="h-10 rounded-xl border-border/80 bg-card py-0 shadow-none"
+                  className="h-10 flex-row items-center justify-between rounded-full border-border/80 bg-card px-3.5 py-0 shadow-none sm:h-10"
                 >
-                  <SelectValue placeholder="Select project" />
+                  <View className="min-w-0 flex-1 flex-row items-center gap-1">
+                    <Text className="text-xs text-muted-foreground">
+                      Project
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="flex-1 text-xs font-bold text-foreground"
+                    >
+                      {project.title}
+                    </Text>
+                  </View>
+                  <Icon
+                    as={ChevronDown}
+                    size={15}
+                    className="ml-1 shrink-0 text-muted-foreground"
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {projects.data?.map((p) => (
@@ -139,42 +217,164 @@ export function ChannelList() {
                 </SelectContent>
               </Select>
             </View>
-          ) : null}
+          ) : (
+            <View className="flex-1" />
+          )}
 
           <Button
             variant="navy"
             size="sm"
-            className="h-10 rounded-xl px-3.5"
+            accessibilityLabel="Create channel"
+            className="h-10 gap-1 rounded-full px-3.5"
             disabled={!project}
-            onPress={() => setOpen(true)}
+            onPress={() => {
+              setError(undefined);
+              setOpen(true);
+            }}
           >
-            <Icon as={Plus} size={15} className="text-white" />
-            <Text className="text-xs font-semibold text-white">New</Text>
+            <Icon as={Plus} size={14} className="text-white" />
+            <Text className="text-xs font-semibold text-white">Channel</Text>
           </Button>
         </View>
 
-        {(channels.data?.length ?? 0) > 2 ? (
-          <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
-            <Icon as={Search} size={15} className="text-muted-foreground" />
-            <Input
-              accessibilityLabel="Search channels"
-              placeholder="Search channels..."
-              value={search}
-              onChangeText={setSearch}
-              className="h-10 flex-1 border-0 bg-transparent px-2 shadow-none"
-            />
-            {search.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear channel search"
-                onPress={() => setSearch("")}
-                className="size-6 items-center justify-center rounded-full bg-secondary"
+        {/* Search Input */}
+        <View className="h-11 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card px-3.5">
+          <Icon as={Search} size={15} className="text-muted-foreground" />
+          <Input
+            accessibilityLabel="Search channels"
+            placeholder="Search channels"
+            value={search}
+            onChangeText={setSearch}
+            className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+          />
+          {search.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear channel search"
+              onPress={() => setSearch("")}
+              className="size-6 items-center justify-center rounded-full bg-secondary"
+            >
+              <Icon as={X} size={12} className="text-muted-foreground" />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Filter Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="flex-row items-center gap-1.5 pr-1"
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === "all" }}
+            onPress={() => setFilter("all")}
+            className={cn(
+              "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
+              filter === "all"
+                ? "border-brand-navy bg-brand-navy"
+                : "border-border/80 bg-card",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-xs font-semibold",
+                filter === "all" ? "text-white" : "text-foreground",
+              )}
+            >
+              All
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === "unread" }}
+            onPress={() => setFilter("unread")}
+            className={cn(
+              "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
+              filter === "unread"
+                ? "border-brand-navy bg-brand-navy"
+                : "border-border/80 bg-card",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-xs font-semibold",
+                filter === "unread" ? "text-white" : "text-foreground",
+              )}
+            >
+              Unread
+            </Text>
+            {counts.unread > 0 ? (
+              <Text
+                className={cn(
+                  "text-micro font-semibold",
+                  filter === "unread"
+                    ? "text-white/80"
+                    : "text-muted-foreground",
+                )}
               >
-                <Icon as={X} size={12} className="text-muted-foreground" />
-              </Pressable>
+                {counts.unread}
+              </Text>
             ) : null}
-          </View>
-        ) : null}
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === "starred" }}
+            onPress={() => setFilter("starred")}
+            className={cn(
+              "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
+              filter === "starred"
+                ? "border-brand-navy bg-brand-navy"
+                : "border-border/80 bg-card",
+            )}
+          >
+            <Icon
+              as={Star}
+              size={12}
+              className={
+                filter === "starred" ? "text-white" : "text-muted-foreground"
+              }
+            />
+            <Text
+              className={cn(
+                "text-xs font-semibold",
+                filter === "starred" ? "text-white" : "text-foreground",
+              )}
+            >
+              Starred
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === "private" }}
+            onPress={() => setFilter("private")}
+            className={cn(
+              "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
+              filter === "private"
+                ? "border-brand-navy bg-brand-navy"
+                : "border-border/80 bg-card",
+            )}
+          >
+            <Icon
+              as={Lock}
+              size={12}
+              className={
+                filter === "private" ? "text-white" : "text-muted-foreground"
+              }
+            />
+            <Text
+              className={cn(
+                "text-xs font-semibold",
+                filter === "private" ? "text-white" : "text-foreground",
+              )}
+            >
+              Private
+            </Text>
+          </Pressable>
+        </ScrollView>
 
         <ApiFeedback
           error={projects.error}
@@ -191,7 +391,7 @@ export function ChannelList() {
       <FlatList
         data={filteredChannels}
         keyExtractor={(c) => String(c.id)}
-        contentContainerClassName="gap-2.5 px-5 pb-10 pt-1"
+        contentContainerClassName="gap-2.5 px-4 pb-24 pt-1"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -212,12 +412,16 @@ export function ChannelList() {
             <EmptyState
               icon={Hash}
               title={
-                search.trim() ? "No matching channels" : "No channels yet"
+                search.trim() || filter !== "all"
+                  ? "No matching channels"
+                  : "No channels yet"
               }
               description={
                 search.trim()
                   ? `No channels found for "${search.trim()}".`
-                  : "Create a channel to start collaborating with your project team."
+                  : filter !== "all"
+                    ? "Try switching filters or clearing your search."
+                    : "Create a channel to start collaborating with your project team."
               }
             />
           ) : undefined
@@ -230,8 +434,8 @@ export function ChannelList() {
               className={cn(
                 "overflow-hidden rounded-2xl py-0 shadow-none",
                 hasUnread
-                  ? "border-pastel-info-border bg-pastel-info/25"
-                  : "border-border/70 bg-card",
+                  ? "border-pastel-info-border bg-pastel-info/35"
+                  : "border-border/75 bg-card",
               )}
             >
               <Pressable
@@ -245,87 +449,81 @@ export function ChannelList() {
                       channelId: String(item.id),
                       projectId: String(project.id),
                       unitId: String(unitId),
+                      channelName: item.name,
+                      memberCount: String(item.member_count),
+                      unreadCount: String(item.unread_count ?? 0),
                     },
                   });
                 }}
-                className="flex-row items-center gap-3 p-3.5 active:bg-secondary/40"
+                className="flex-row items-center gap-3 px-3.5 py-3 active:bg-secondary/40"
               >
                 <View
                   className={cn(
-                    "size-10 items-center justify-center rounded-xl",
-                    isPrivate ? "bg-pastel-planning" : "bg-pastel-info",
+                    "size-11 items-center justify-center rounded-xl",
+                    isPrivate ? "bg-pastel-warning" : "bg-pastel-info",
                   )}
                 >
                   <Icon
                     as={isPrivate ? Lock : Hash}
                     size={18}
-                    className={
-                      isPrivate ? "text-planning" : "text-primary"
-                    }
+                    className={isPrivate ? "text-warning" : "text-primary"}
                   />
                 </View>
 
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <View className="flex-row items-center gap-1.5">
+                <View className="min-w-0 flex-1 gap-1">
+                  <View className="flex-row items-center justify-between gap-2">
                     <Text
                       numberOfLines={1}
-                      className="shrink text-sm font-bold text-foreground"
+                      className="flex-1 text-sm font-bold text-foreground"
                     >
                       {item.name}
                     </Text>
-                    {item.is_default ? (
-                      <Badge
-                        variant="secondary"
-                        className="border-0 bg-secondary px-1.5 py-0.5"
-                      >
-                        <Text className="text-micro font-semibold text-muted-foreground">
-                          Default
-                        </Text>
-                      </Badge>
+                    {item.is_default && !hasUnread ? (
+                      <Icon
+                        as={Pin}
+                        size={13}
+                        className="text-muted-foreground"
+                      />
                     ) : null}
                   </View>
 
-                  {item.description ? (
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {item.description}
-                    </Text>
-                  ) : null}
-
-                  <View className="mt-0.5 flex-row items-center gap-2">
+                  <View className="flex-row items-center gap-2">
                     <View className="flex-row items-center gap-1">
                       <Icon
                         as={Users}
-                        size={11}
+                        size={12}
                         className="text-muted-foreground"
                       />
-                      <Text className="text-caption text-muted-foreground">
+                      <Text className="text-xs text-muted-foreground">
                         {item.member_count}{" "}
                         {item.member_count === 1 ? "member" : "members"}
                       </Text>
                     </View>
-                    <Text className="text-caption capitalize text-muted-foreground">
-                      · {item.visibility}
-                    </Text>
+
+                    {isPrivate ? (
+                      <View className="flex-row items-center gap-1 rounded-full bg-pastel-warning px-2 py-0.5">
+                        <Icon as={Lock} size={10} className="text-warning" />
+                        <Text className="text-micro font-bold text-warning">
+                          Private
+                        </Text>
+                      </View>
+                    ) : (
+                      <View className="rounded-full bg-secondary px-2 py-0.5">
+                        <Text className="text-micro font-semibold text-muted-foreground">
+                          Public
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
 
-                <View className="flex-row items-center gap-2">
-                  {hasUnread ? (
-                    <View className="min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5">
-                      <Text className="text-xs font-bold text-white">
-                        {item.unread_count > 99 ? "99+" : item.unread_count}
-                      </Text>
-                    </View>
-                  ) : null}
-                  <Icon
-                    as={ChevronRight}
-                    size={16}
-                    className="text-muted-foreground"
-                  />
-                </View>
+                {hasUnread ? (
+                  <View className="size-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5">
+                    <Text className="text-micro font-bold text-white">
+                      {item.unread_count > 99 ? "99+" : item.unread_count}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
             </Card>
           );
@@ -333,210 +531,281 @@ export function ChannelList() {
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent variant="sheet" className="gap-3.5 px-5 pb-6 pt-3">
-          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-          <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
-            <View className="flex-row items-center gap-3">
-              <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
-                <Icon
-                  as={visibility === "private" ? Lock : Hash}
-                  size={18}
-                  className="text-white"
-                />
-              </View>
-              <View className="flex-1 gap-0.5">
-                <DialogTitle className="text-lg font-bold tracking-tight">
-                  Create channel
-                </DialogTitle>
-                <Text className="text-xs text-muted-foreground">
-                  Start a focused conversation space for {project?.title ?? "your project"}
-                </Text>
-              </View>
-            </View>
-          </DialogHeader>
-
-          <View className="gap-2.5">
-            <View className="flex-row items-center rounded-xl border border-border/80 bg-background px-3">
-              <Icon
-                as={visibility === "private" ? Lock : Hash}
-                size={15}
-                className="text-muted-foreground"
-              />
-              <Input
-                maxLength={80}
-                accessibilityLabel="Channel name"
-                value={name}
-                onChangeText={setName}
-                placeholder="Channel name (e.g. design-review)"
-                className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
-              />
-            </View>
-
-            <Input
-              maxLength={255}
-              accessibilityLabel="Channel description"
-              value={description}
-              onChangeText={setDescription}
-              placeholder="What is this channel about? (optional)"
-              className="h-11 rounded-xl border-border/80 bg-background"
-            />
-          </View>
-
-          <View className="gap-1.5">
-            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Visibility
-            </Text>
-            <View className="flex-row gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: visibility === "public" }}
-                onPress={() => setVisibility("public")}
-                className={cn(
-                  "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
-                  visibility === "public"
-                    ? "border-pastel-info-border bg-pastel-info"
-                    : "border-border/80 bg-secondary/40",
-                )}
-              >
-                <Icon
-                  as={Globe}
-                  size={15}
-                  className={
-                    visibility === "public"
-                      ? "text-primary"
-                      : "text-muted-foreground"
-                  }
-                />
-                <Text
-                  className={cn(
-                    "text-xs font-semibold",
-                    visibility === "public"
-                      ? "text-primary"
-                      : "text-foreground",
-                  )}
-                >
-                  Public
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: visibility === "private" }}
-                onPress={() => setVisibility("private")}
-                className={cn(
-                  "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
-                  visibility === "private"
-                    ? "border-planning/40 bg-pastel-planning"
-                    : "border-border/80 bg-secondary/40",
-                )}
-              >
-                <Icon
-                  as={Lock}
-                  size={15}
-                  className={
-                    visibility === "private"
-                      ? "text-planning"
-                      : "text-muted-foreground"
-                  }
-                />
-                <Text
-                  className={cn(
-                    "text-xs font-semibold",
-                    visibility === "private"
-                      ? "text-planning"
-                      : "text-foreground",
-                  )}
-                >
-                  Private
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {visibility === "private" ? (
-            <View className="gap-2 rounded-2xl border border-border/70 bg-secondary/25 p-3">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Invite members
-                </Text>
-                {members.length > 0 ? (
-                  <Badge
-                    variant="secondary"
-                    className="border-0 bg-pastel-planning px-2 py-0.5"
-                  >
-                    <Text className="text-xs font-semibold text-planning">
-                      {members.length} selected
-                    </Text>
-                  </Badge>
-                ) : null}
-              </View>
-              <Input
-                placeholder="Filter project members..."
-                value={memberSearch}
-                onChangeText={setMemberSearch}
-                className="h-9 rounded-lg border-border/80 bg-background"
-              />
-              <FlatList
-                data={filteredCandidates}
-                className="max-h-40"
-                keyExtractor={(m) => String(m.id)}
-                showsVerticalScrollIndicator={false}
-                renderItem={({ item }) => (
-                  <View className="flex-row items-center gap-3 py-2">
-                    <Checkbox
-                      checked={members.includes(item.id)}
-                      accessibilityLabel={`Invite ${item.name}`}
-                      onCheckedChange={(checked) =>
-                        setMembers((old) =>
-                          checked
-                            ? [...old, item.id]
-                            : old.filter((id) => id !== item.id),
-                        )
-                      }
-                    />
-                    <Text className="flex-1 text-sm font-medium text-foreground">
-                      {item.name}
-                    </Text>
-                  </View>
-                )}
-              />
-            </View>
-          ) : null}
-
-          <ApiFeedback
-            error={
-              error
-                ? new Error(error)
-                : (actions.error ??
-                  (visibility === "private" ? candidates.error : null))
-            }
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <CreateChannelSheetBody
+            projectTitle={project?.title}
+            name={name}
+            setName={setName}
+            description={description}
+            setDescription={setDescription}
+            visibility={visibility}
+            setVisibility={setVisibility}
+            members={members}
+            setMembers={setMembers}
+            memberSearch={memberSearch}
+            setMemberSearch={setMemberSearch}
+            filteredCandidates={filteredCandidates}
+            error={error}
+            actionsError={actions.error}
+            candidatesError={candidates.error}
+            pending={actions.isPending}
+            onClose={() => setOpen(false)}
+            onCreate={create}
           />
-
-          <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
-            <Button
-              variant="outline"
-              disabled={actions.isPending}
-              className="h-11 rounded-xl border-border/80 px-4"
-              onPress={() => setOpen(false)}
-            >
-              <Text className="text-sm font-semibold text-muted-foreground">
-                Cancel
-              </Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="h-11 flex-1 rounded-xl"
-              disabled={actions.isPending}
-              onPress={create}
-            >
-              <Icon as={Plus} size={16} className="text-white" />
-              <Text className="text-sm font-semibold text-white">
-                {actions.isPending ? "Creating..." : "Create channel"}
-              </Text>
-            </Button>
-          </View>
         </DialogContent>
       </Dialog>
     </View>
+  );
+}
+
+function CreateChannelSheetBody({
+  projectTitle,
+  name,
+  setName,
+  description,
+  setDescription,
+  visibility,
+  setVisibility,
+  members,
+  setMembers,
+  memberSearch,
+  setMemberSearch,
+  filteredCandidates,
+  error,
+  actionsError,
+  candidatesError,
+  pending,
+  onClose,
+  onCreate,
+}: {
+  projectTitle?: string;
+  name: string;
+  setName: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  visibility: "public" | "private";
+  setVisibility: (v: "public" | "private") => void;
+  members: number[];
+  setMembers: React.Dispatch<React.SetStateAction<number[]>>;
+  memberSearch: string;
+  setMemberSearch: (v: string) => void;
+  filteredCandidates: ChannelMember[];
+  error?: string;
+  actionsError: unknown;
+  candidatesError: unknown;
+  pending: boolean;
+  onClose: () => void;
+  onCreate: () => void;
+}) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
+  const { onInputFocus } = useSheetScroll();
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+        <View className="flex-row items-center gap-3">
+          <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
+            <Icon
+              as={visibility === "private" ? Lock : Hash}
+              size={18}
+              className="text-white"
+            />
+          </View>
+          <View className="flex-1 gap-0.5">
+            <DialogTitle className="text-lg font-bold tracking-tight">
+              Create channel
+            </DialogTitle>
+            {!isKeyboardVisible ? (
+              <Text className="text-xs text-muted-foreground">
+                Start a focused conversation space for{" "}
+                {projectTitle ?? "your project"}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </DialogHeader>
+
+      <SheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3 pb-3"
+      >
+        <View className="gap-2.5">
+          <View className="flex-row items-center rounded-xl border border-border/80 bg-background px-3">
+            <Icon
+              as={visibility === "private" ? Lock : Hash}
+              size={15}
+              className="text-muted-foreground"
+            />
+            <Input
+              maxLength={80}
+              accessibilityLabel="Channel name"
+              value={name}
+              onChangeText={setName}
+              onFocus={onInputFocus}
+              placeholder="Channel name (e.g. design-review)"
+              className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
+            />
+          </View>
+
+          <Input
+            maxLength={255}
+            accessibilityLabel="Channel description"
+            value={description}
+            onChangeText={setDescription}
+            onFocus={onInputFocus}
+            placeholder="What is this channel about? (optional)"
+            className="h-11 rounded-xl border-border/80 bg-background"
+          />
+        </View>
+
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Visibility
+          </Text>
+          <View className="flex-row gap-2">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: visibility === "public" }}
+              onPress={() => setVisibility("public")}
+              className={cn(
+                "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                visibility === "public"
+                  ? "border-pastel-info-border bg-pastel-info"
+                  : "border-border/80 bg-secondary/40",
+              )}
+            >
+              <Icon
+                as={Globe}
+                size={15}
+                className={
+                  visibility === "public"
+                    ? "text-primary"
+                    : "text-muted-foreground"
+                }
+              />
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  visibility === "public" ? "text-primary" : "text-foreground",
+                )}
+              >
+                Public
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: visibility === "private" }}
+              onPress={() => setVisibility("private")}
+              className={cn(
+                "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                visibility === "private"
+                  ? "border-planning/40 bg-pastel-planning"
+                  : "border-border/80 bg-secondary/40",
+              )}
+            >
+              <Icon
+                as={Lock}
+                size={15}
+                className={
+                  visibility === "private"
+                    ? "text-planning"
+                    : "text-muted-foreground"
+                }
+              />
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  visibility === "private"
+                    ? "text-planning"
+                    : "text-foreground",
+                )}
+              >
+                Private
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {visibility === "private" ? (
+          <View className="gap-2 rounded-2xl border border-border/70 bg-secondary/25 p-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Invite members
+              </Text>
+              {members.length > 0 ? (
+                <Badge
+                  variant="secondary"
+                  className="border-0 bg-pastel-planning px-2 py-0.5"
+                >
+                  <Text className="text-xs font-semibold text-planning">
+                    {members.length} selected
+                  </Text>
+                </Badge>
+              ) : null}
+            </View>
+            <Input
+              placeholder="Filter project members..."
+              value={memberSearch}
+              onChangeText={setMemberSearch}
+              onFocus={onInputFocus}
+              className="h-9 rounded-lg border-border/80 bg-background"
+            />
+            {filteredCandidates.map((item) => (
+              <View key={item.id} className="flex-row items-center gap-3 py-1.5">
+                <Checkbox
+                  checked={members.includes(item.id)}
+                  accessibilityLabel={`Invite ${item.name}`}
+                  onCheckedChange={(checked) =>
+                    setMembers((old) =>
+                      checked
+                        ? [...old, item.id]
+                        : old.filter((id) => id !== item.id),
+                    )
+                  }
+                />
+                <Text className="flex-1 text-sm font-medium text-foreground">
+                  {item.name}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <ApiFeedback
+          error={
+            error
+              ? new Error(error)
+              : (actionsError ??
+                (visibility === "private" ? candidatesError : null))
+          }
+        />
+      </SheetScrollView>
+
+      <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+        <Button
+          variant="outline"
+          disabled={pending}
+          className="h-11 rounded-xl border-border/80 px-4"
+          onPress={onClose}
+        >
+          <Text className="text-sm font-semibold text-muted-foreground">
+            Cancel
+          </Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="h-11 flex-1 rounded-xl"
+          disabled={pending}
+          onPress={onCreate}
+        >
+          <Icon as={Plus} size={16} className="text-white" />
+          <Text className="text-sm font-semibold text-white">
+            {pending ? "Creating..." : "Create channel"}
+          </Text>
+        </Button>
+      </View>
+    </>
   );
 }

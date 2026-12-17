@@ -8,6 +8,7 @@ import {
   Film,
   ImageOff,
   ImagePlus,
+  Maximize2,
   MessageSquare,
   Music,
   Paperclip,
@@ -312,12 +313,14 @@ function CommentImageCard({
   caption,
   onOpen,
   rightAction,
+  compact = false,
 }: {
   uri: string;
   name: string;
   caption?: string;
   onOpen?: () => void;
   rightAction?: ReactNode;
+  compact?: boolean;
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -328,7 +331,14 @@ function CommentImageCard({
 
   return (
     <View className="gap-1.5">
-      <View className="overflow-hidden rounded-2xl border border-border/80 bg-muted/30">
+      <View
+        className={cn(
+          "overflow-hidden bg-muted/30",
+          compact
+            ? "rounded-xl"
+            : "rounded-2xl border border-border/80",
+        )}
+      >
         {failed ? (
           <View className="items-center justify-center gap-2 bg-muted/40 px-4 py-6">
             <Icon as={ImageOff} size={22} className="text-muted-foreground" />
@@ -377,8 +387,11 @@ function CommentImageCard({
               key={retryCount}
               source={{ uri }}
               accessibilityLabel={label}
-              className="h-52 w-full bg-muted/30"
-              resizeMode="contain"
+              className={cn(
+                "w-full bg-muted/30",
+                compact ? "h-44 min-w-52" : "h-52",
+              )}
+              resizeMode={compact ? "cover" : "contain"}
               onLoadStart={() => setLoading(true)}
               onLoadEnd={() => setLoading(false)}
               onError={() => {
@@ -391,43 +404,50 @@ function CommentImageCard({
                 <ActivityIndicator size="small" />
               </View>
             ) : null}
+            {compact ? (
+              <View className="pointer-events-none absolute bottom-2 right-2 size-7 items-center justify-center rounded-full bg-black/55">
+                <Icon as={Maximize2} size={13} className="text-white" />
+              </View>
+            ) : null}
           </Pressable>
         )}
 
-        <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
-          <Pressable
-            accessibilityRole="button"
-            disabled={failed}
-            onPress={() => setPreviewOpen(true)}
-            className="flex-1 flex-row items-center gap-2"
-          >
-            <Icon as={ZoomIn} size={14} className="text-primary" />
-            <Text
-              numberOfLines={1}
-              className="flex-1 text-xs font-medium text-foreground"
+        {!compact ? (
+          <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
+            <Pressable
+              accessibilityRole="button"
+              disabled={failed}
+              onPress={() => setPreviewOpen(true)}
+              className="flex-1 flex-row items-center gap-2"
             >
-              {label}
-            </Text>
-          </Pressable>
-          <View className="flex-row items-center gap-1">
-            {canOpenExternal ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 rounded-lg"
-                accessibilityLabel={`Open ${label} in browser`}
-                onPress={onOpen}
+              <Icon as={ZoomIn} size={14} className="text-primary" />
+              <Text
+                numberOfLines={1}
+                className="flex-1 text-xs font-medium text-foreground"
               >
-                <Icon
-                  as={ExternalLink}
-                  size={13}
-                  className="text-muted-foreground"
-                />
-              </Button>
-            ) : null}
-            {rightAction}
+                {label}
+              </Text>
+            </Pressable>
+            <View className="flex-row items-center gap-1">
+              {canOpenExternal ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-lg"
+                  accessibilityLabel={`Open ${label} in browser`}
+                  onPress={onOpen}
+                >
+                  <Icon
+                    as={ExternalLink}
+                    size={13}
+                    className="text-muted-foreground"
+                  />
+                </Button>
+              ) : null}
+              {rightAction}
+            </View>
           </View>
-        </View>
+        ) : null}
       </View>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
@@ -469,11 +489,13 @@ function RichMediaBlock({
   uri,
   name,
   caption,
+  compactImages = false,
 }: {
   type: RichMediaKind;
   uri: string;
   name: string;
   caption: string;
+  compactImages?: boolean;
 }) {
   if (type === "image") {
     return (
@@ -481,6 +503,7 @@ function RichMediaBlock({
         uri={uri}
         name={name || attachmentFileName(uri)}
         caption={caption}
+        compact={compactImages}
         onOpen={
           isRemoteHttpUrl(uri) ? () => openExternalLink(uri) : undefined
         }
@@ -590,6 +613,7 @@ function RichTableBlock({ content }: { content: RichBlockNode["content"] }) {
 function renderRichBlocks(
   blocks: readonly RichBlockNode[],
   keyPrefix: string,
+  options?: { compactImages?: boolean; textClassName?: string },
 ): ReactNode[] {
   let numberedIndex = 0;
 
@@ -609,7 +633,7 @@ function renderRichBlocks(
     const childNodes =
       Array.isArray(block.children) && block.children.length > 0 ? (
         <View className="mt-1 gap-1.5 pl-3.5">
-          {renderRichBlocks(block.children, `${key}-ch`)}
+          {renderRichBlocks(block.children, `${key}-ch`, options)}
         </View>
       ) : null;
 
@@ -634,6 +658,7 @@ function renderRichBlocks(
                 ? block.props.caption
                 : ""
             }
+            compactImages={options?.compactImages}
           />
         );
         break;
@@ -740,7 +765,12 @@ function renderRichBlocks(
           return <View key={key}>{childNodes}</View>;
         }
         element = (
-          <Text className="text-sm leading-5 text-foreground">
+          <Text
+            className={cn(
+              "text-sm leading-5 text-foreground",
+              options?.textClassName,
+            )}
+          >
             {inlineContent}
           </Text>
         );
@@ -768,9 +798,13 @@ function renderRichBlocks(
 export function CommentRichText({
   raw,
   hasAttachments = false,
+  compactImages = false,
+  textClassName,
 }: {
   raw?: string | null;
   hasAttachments?: boolean;
+  compactImages?: boolean;
+  textClassName?: string;
 }) {
   const blocks = parseRichTextBlocks(raw);
   if (blocks) {
@@ -779,12 +813,20 @@ export function CommentRichText({
     if (!hasText && !hasMedia) {
       if (hasAttachments) return null;
       return (
-        <Text className="text-sm italic leading-6 text-muted-foreground">
+        <Text
+          className={cn(
+            "text-sm italic leading-6 text-muted-foreground",
+            textClassName,
+          )}
+        >
           (Attachment)
         </Text>
       );
     }
-    const rendered = renderRichBlocks(blocks, "root").filter(Boolean);
+    const rendered = renderRichBlocks(blocks, "root", {
+      compactImages,
+      textClassName,
+    }).filter(Boolean);
     if (rendered.length === 1) {
       return <>{rendered[0]}</>;
     }
@@ -795,7 +837,12 @@ export function CommentRichText({
   if (!clean) {
     if (hasAttachments) return null;
     return (
-      <Text className="text-sm italic leading-6 text-muted-foreground">
+      <Text
+        className={cn(
+          "text-sm italic leading-6 text-muted-foreground",
+          textClassName,
+        )}
+      >
         (Attachment)
       </Text>
     );
@@ -805,14 +852,14 @@ export function CommentRichText({
   const parts = clean.split(tokenRegex);
   if (parts.length <= 1) {
     return (
-      <Text className="text-sm leading-5 text-foreground">
+      <Text className={cn("text-sm leading-5 text-foreground", textClassName)}>
         {formatCommentBody(raw)}
       </Text>
     );
   }
 
   return (
-    <Text className="text-sm leading-5 text-foreground">
+    <Text className={cn("text-sm leading-5 text-foreground", textClassName)}>
       {renderPlainTextWithMentions(clean, "plain")}
     </Text>
   );
@@ -888,10 +935,12 @@ export function CommentAttachmentRow({
   file,
   onOpen,
   rightAction,
+  compact = false,
 }: {
   file: string;
   onOpen: () => void;
   rightAction?: ReactNode;
+  compact?: boolean;
 }) {
   const resolvedUri = resolveMediaUrl(file);
   const name = attachmentFileName(file);
@@ -904,6 +953,7 @@ export function CommentAttachmentRow({
         name={name}
         onOpen={onOpen}
         rightAction={rightAction}
+        compact={compact}
       />
     );
   }
