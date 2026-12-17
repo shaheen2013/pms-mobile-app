@@ -48,6 +48,7 @@ import {
 } from "@/lib/api/hooks/use-business-units";
 import { useFavorites } from "@/lib/api/hooks/use-search-favorites";
 import { cn } from "@/lib/utils";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -103,6 +104,7 @@ export default function DashboardScreen() {
     [];
 
   const myTasksQuery = useMyTasks();
+  const { roleName, isSuperuser } = useUnitPermissions(unitId ?? 0);
 
 
   const dashboard = dashboardQuery.data;
@@ -121,6 +123,8 @@ export default function DashboardScreen() {
     access,
     email,
   );
+  const dynamicRoleLabel =
+    roleName?.trim() || (isSuperuser ? "Superuser" : "") || roleLabel;
 
   const recentProjects =
     dashboard?.recent_projects && dashboard.recent_projects.length > 0
@@ -214,7 +218,7 @@ export default function DashboardScreen() {
                 className="text-xs text-muted-foreground"
                 numberOfLines={1}
               >
-                {roleLabel}
+                {dynamicRoleLabel}
               </Text>
             </View>
           </CardContent>
@@ -251,7 +255,7 @@ export default function DashboardScreen() {
                 className="text-xs text-muted-foreground"
                 numberOfLines={1}
               >
-                {roleLabel} · {selectedWorkspace.name}
+                {dynamicRoleLabel} · {selectedWorkspace.name}
                 {dashboard
                   ? ` · ${dashboard.total_active_unit_members} members`
                   : ""}
