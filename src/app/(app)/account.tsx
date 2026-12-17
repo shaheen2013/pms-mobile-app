@@ -41,9 +41,11 @@ export default function AccountScreen() {
 
   const { data: liveProfile } = useCurrentEmployee();
   const unitId = Number(selectedWorkspace.id);
-  const { can, isReady } = useUnitPermissions(unitId);
+  const { can, isReady, roleName, isSuperuser } = useUnitPermissions(unitId);
   const { displayName, displayEmail, initials, roleLabel, avatarUri } =
     resolveUserProfile(liveProfile ?? storedUser, access, email);
+  const dynamicRoleLabel =
+    roleName?.trim() || (isSuperuser ? "Superuser" : "") || roleLabel;
 
   const toolItems = [
     { label: "Favorites", icon: Star, route: "/favorites" as const, visible: true },
@@ -100,7 +102,7 @@ export default function AccountScreen() {
         </Avatar>
         <Text className="text-lg font-semibold">{displayName}</Text>
         <Badge variant="secondary" className="border-0 bg-primary/8">
-          <Text className="text-xs text-primary">{roleLabel}</Text>
+          <Text className="text-xs text-primary">{dynamicRoleLabel}</Text>
         </Badge>
       </Card>
       <Card className="gap-0 rounded-xl py-0 shadow-none">
