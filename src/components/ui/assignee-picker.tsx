@@ -1,7 +1,6 @@
 import { Check, ChevronDown, Search, UserPlus, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,12 +9,12 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
-import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { resolveMediaUrl } from "@/lib/api/config";
 import { cn } from "@/lib/utils";
 
@@ -93,8 +92,6 @@ export function AssigneePicker({
   meEmail?: string | null;
   disabled?: boolean;
 }) {
-  const { height } = useWindowDimensions();
-  const keyboardHeight = useKeyboardHeight();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -225,10 +222,7 @@ export function AssigneePicker({
           else setOpen(true);
         }}
       >
-        <DialogContent
-          variant="sheet"
-          className={cn("gap-3", keyboardHeight > 0 && "pb-3")}
-        >
+        <DialogContent variant="sheet" className="gap-3">
           <View className="mx-auto mb-1 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
           <DialogHeader className="flex-row items-center gap-2 pr-8 text-left">
             <DialogTitle>{label}</DialogTitle>
@@ -266,16 +260,9 @@ export function AssigneePicker({
             ) : null}
           </View>
 
-          <ScrollView
-            style={{
-              maxHeight:
-                keyboardHeight > 0
-                  ? Math.max(140, height - keyboardHeight - 280)
-                  : Math.max(240, height * 0.5),
-            }}
-            showsVerticalScrollIndicator={false}
+          <SheetScrollView
             keyboardShouldPersistTaps="always"
-            contentContainerClassName="gap-1.5 py-1"
+            contentContainerClassName="gap-1.5 py-1 pb-2"
           >
             {assignedMatches.length > 0 ? (
               <View className="gap-1">
@@ -324,27 +311,25 @@ export function AssigneePicker({
                   : emptyText}
               </Text>
             ) : null}
-          </ScrollView>
+          </SheetScrollView>
 
-          <SafeAreaView edges={keyboardHeight > 0 ? [] : ["bottom"]}>
-            <View className="flex-row gap-3 border-t border-border/60 pt-3">
-              <Button
-                variant="outline"
-                className="flex-1 rounded-xl"
-                disabled={value.length === 0}
-                onPress={() => onChange([])}
-              >
-                <Text>Clear</Text>
-              </Button>
-              <Button
-                variant="navy"
-                className="flex-1 rounded-xl"
-                onPress={close}
-              >
-                <Text>Done</Text>
-              </Button>
-            </View>
-          </SafeAreaView>
+          <View className="flex-row gap-3 border-t border-border/60 pt-3">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              disabled={value.length === 0}
+              onPress={() => onChange([])}
+            >
+              <Text>Clear</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="flex-1 rounded-xl"
+              onPress={close}
+            >
+              <Text>Done</Text>
+            </Button>
+          </View>
         </DialogContent>
       </Dialog>
     </View>

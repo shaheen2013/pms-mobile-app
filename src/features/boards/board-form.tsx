@@ -1,9 +1,7 @@
 import { useState } from "react";
 import {
   Pressable,
-  ScrollView,
   View,
-  useWindowDimensions,
 } from "react-native";
 import {
   ArrowDown,
@@ -27,6 +25,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -74,7 +73,6 @@ export function BoardForm({
   onClose: () => void;
   onCreated?: (board: Board) => void;
 }) {
-  const { height } = useWindowDimensions();
   const create = useCreateBoard(unitId);
   const update = useUpdateBoard(unitId, board?.id ?? 0);
   const people = useBoardPeople(unitId);
@@ -200,7 +198,7 @@ export function BoardForm({
     >
       <DialogContent
         variant="sheet"
-        className="gap-0 px-5 pb-5 pt-2.5"
+        className="gap-0 px-5 pt-2.5"
       >
         <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
         <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
@@ -221,12 +219,7 @@ export function BoardForm({
           </View>
         </DialogHeader>
 
-        <ScrollView
-          style={{
-            flexShrink: 1,
-            maxHeight: Math.max(240, height * 0.56),
-          }}
-          showsVerticalScrollIndicator={false}
+        <SheetScrollView
           keyboardShouldPersistTaps="always"
           contentContainerClassName="gap-3 py-3"
         >
@@ -898,7 +891,7 @@ export function BoardForm({
           </View>
 
           <ApiFeedback error={error} />
-        </ScrollView>
+        </SheetScrollView>
 
         <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
           <Button

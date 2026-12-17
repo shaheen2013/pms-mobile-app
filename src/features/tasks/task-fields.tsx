@@ -1,11 +1,11 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
 import { useState } from "react";
-import { ScrollView } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { SheetScrollView } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PriorityPicker } from "@/components/ui/semantic-pills";
@@ -78,9 +78,8 @@ export function TaskFields({
     });
   }
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-3 pb-2"
+    <SheetScrollView
+      contentContainerClassName="gap-3 pb-3"
     >
       <Input
         accessibilityLabel="Task title"
@@ -147,6 +146,6 @@ export function TaskFields({
           {pending ? "Saving..." : task ? "Save changes" : "Create task"}
         </Text>
       </Button>
-    </ScrollView>
+    </SheetScrollView>
   );
 }

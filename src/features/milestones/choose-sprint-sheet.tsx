@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  useDialogSheetMetrics,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -76,6 +77,7 @@ function ChooseSprintSheetBody({
   recentSprintIds: number[];
   onSelectSprint: (sprint: SprintListItem) => void;
 }) {
+  const { sheetMaxHeight, isKeyboardVisible } = useDialogSheetMetrics();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<SprintFilterChip>("all");
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -226,7 +228,7 @@ function ChooseSprintSheetBody({
   ];
 
   return (
-    <DialogContent variant="sheet" className="gap-3 px-4 pb-6 pt-3">
+    <DialogContent variant="sheet" className="gap-3 px-4 pt-3">
       <View className="mx-auto h-1 w-10 rounded-full bg-border" />
 
       <View className="flex-row items-center justify-between pr-10">
@@ -309,7 +311,15 @@ function ChooseSprintSheetBody({
       ) : null}
 
       {/* Sprint list */}
-      <View className="relative max-h-96 min-h-56">
+      <View
+        className="relative shrink"
+        style={{
+          flexShrink: 1,
+          maxHeight: isKeyboardVisible
+            ? Math.max(140, sheetMaxHeight - 125)
+            : Math.max(240, sheetMaxHeight - 175),
+        }}
+      >
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"

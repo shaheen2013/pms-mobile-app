@@ -1,7 +1,6 @@
 import { ListPlus, Plus } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -25,11 +25,9 @@ import { Separator } from "@/components/ui/separator";
 import { PriorityPicker } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import { validTaskDates } from "@/features/tasks/task-fields";
-import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { useCreateBoardTask } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
 
 const BOARD_PRIORITY_OPTIONS = ["low", "high", "urgent"] as const;
@@ -49,8 +47,6 @@ export function BoardTaskForm({
   initialColumn?: number;
   onClose: () => void;
 }) {
-  const { height } = useWindowDimensions();
-  const keyboardHeight = useKeyboardHeight();
   const create = useCreateBoardTask(unitId, boardId);
   const me = useCurrentEmployee();
   const [columnId, setColumnId] = useState(
@@ -116,10 +112,7 @@ export function BoardTaskForm({
     >
       <DialogContent
         variant="sheet"
-        className={cn(
-          "gap-3 px-5 pt-2.5",
-          keyboardHeight > 0 ? "pb-3" : "pb-5",
-        )}
+        className="gap-3 px-5 pt-2.5"
       >
         <View className="mx-auto h-1 w-10 rounded-full bg-border" />
         <DialogHeader className="flex-row items-center gap-2.5 pr-10 text-left">
@@ -132,16 +125,8 @@ export function BoardTaskForm({
         </DialogHeader>
         <Separator className="bg-border/50" />
 
-        <ScrollView
-          style={{
-            maxHeight:
-              keyboardHeight > 0
-                ? Math.max(180, height - keyboardHeight - 210)
-                : Math.max(280, height * 0.64),
-          }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-3 py-0.5"
+        <SheetScrollView
+          contentContainerClassName="gap-3 py-0.5 pb-3"
         >
           {/* Title & Description */}
           <View className="gap-2">
@@ -267,31 +252,29 @@ export function BoardTaskForm({
           />
 
           <ApiFeedback error={error} />
-        </ScrollView>
+        </SheetScrollView>
 
-        <SafeAreaView edges={keyboardHeight > 0 ? [] : ["bottom"]}>
-          <View className="flex-row gap-2.5 border-t border-border/50 pt-3">
-            <Button
-              variant="outline"
-              className="h-11 flex-1 rounded-xl border-border/80 bg-card"
-              disabled={create.isPending}
-              onPress={onClose}
-            >
-              <Text className="font-semibold text-foreground">Cancel</Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="h-11 flex-[1.5] gap-1.5 rounded-xl shadow-xs"
-              disabled={create.isPending}
-              onPress={() => void save()}
-            >
-              <Icon as={Plus} size={16} className="text-white" />
-              <Text className="font-semibold text-white">
-                {create.isPending ? "Creating..." : "Create task"}
-              </Text>
-            </Button>
-          </View>
-        </SafeAreaView>
+        <View className="flex-row gap-2.5 border-t border-border/50 pt-3">
+          <Button
+            variant="outline"
+            className="h-11 flex-1 rounded-xl border-border/80 bg-card"
+            disabled={create.isPending}
+            onPress={onClose}
+          >
+            <Text className="font-semibold text-foreground">Cancel</Text>
+          </Button>
+          <Button
+            variant="navy"
+            className="h-11 flex-[1.5] gap-1.5 rounded-xl shadow-xs"
+            disabled={create.isPending}
+            onPress={() => void save()}
+          >
+            <Icon as={Plus} size={16} className="text-white" />
+            <Text className="font-semibold text-white">
+              {create.isPending ? "Creating..." : "Create task"}
+            </Text>
+          </Button>
+        </View>
       </DialogContent>
     </Dialog>
   );

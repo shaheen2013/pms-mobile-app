@@ -40,6 +40,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useDialogSheetMetrics,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
@@ -81,7 +84,7 @@ import {
 } from "@/lib/api/hooks/use-search-favorites";
 import { qk } from "@/lib/api/query-keys";
 import { updateSprintTaskStatus } from "@/lib/api/tasks";
-import type { SprintTask } from "@/lib/api/types";
+import type { SprintStatus, SprintTask } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -1165,163 +1168,28 @@ export default function MilestoneSprintsScreen() {
 
       {/* New Sprint Task Bottom Sheet */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
-          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-          <DialogHeader className="pr-10 text-left">
-            <DialogTitle className="text-lg font-bold">
-              New Sprint Task
-            </DialogTitle>
-            <DialogDescription>
-              {activeSprint ? `Adding to ${activeSprint.name}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3.5 pb-1"
-          >
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Title
-              </Text>
-              <Input
-                accessibilityLabel="Task title"
-                value={newTitle}
-                onChangeText={setNewTitle}
-                placeholder="What needs to be done?"
-                returnKeyType="done"
-                onSubmitEditing={() => void handleCreateTask()}
-                className="h-11 rounded-xl"
-                autoFocus
-              />
-            </View>
-
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Priority
-              </Text>
-              <PriorityPicker
-                value={newPriority}
-                onChange={setNewPriority}
-                options={["urgent", "high", "normal", "low"]}
-              />
-            </View>
-
-            {statuses.length > 0 ? (
-              <View className="gap-1.5">
-                <Text className="text-xs font-semibold text-muted-foreground">
-                  Status
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerClassName="gap-1.5"
-                >
-                  {statuses.map((st) => {
-                    const active = (newStatusId ?? defaultStatus) === st.id;
-                    const dotColor = st.color || "#0058CC";
-                    return (
-                      <Pressable
-                        key={st.id}
-                        accessibilityRole="button"
-                        onPress={() => setNewStatusId(st.id)}
-                        className={cn(
-                          "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
-                          active
-                            ? "border-brand-navy bg-brand-navy"
-                            : "border-border/80 bg-card",
-                        )}
-                      >
-                        <View
-                          className="size-2 rounded-full"
-                          style={{
-                            backgroundColor: active ? "#ffffff" : dotColor,
-                          }}
-                        />
-                        <Text
-                          className={cn(
-                            "text-xs font-semibold",
-                            active ? "text-white" : "text-foreground",
-                          )}
-                        >
-                          {st.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            <View className="flex-row gap-2.5">
-              <View className="flex-1">
-                <DateTimePickerField
-                  label="Start date"
-                  accessibilityLabel="Task start date"
-                  placeholder="Optional"
-                  value={newStartDate}
-                  onChange={setNewStartDate}
-                  rangeStart={newStartDate}
-                  rangeEnd={newDueDate}
-                  compact
-                />
-              </View>
-              <View className="flex-1">
-                <DateTimePickerField
-                  label="Due date"
-                  accessibilityLabel="Task due date"
-                  placeholder={addDaysIso(todayIsoDate(), 3)}
-                  value={newDueDate}
-                  onChange={setNewDueDate}
-                  minDate={newStartDate || undefined}
-                  rangeStart={newStartDate}
-                  rangeEnd={newDueDate}
-                  isDue
-                  compact
-                />
-              </View>
-            </View>
-
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Description
-              </Text>
-              <Input
-                accessibilityLabel="Task description"
-                value={newDescription}
-                onChangeText={setNewDescription}
-                placeholder="Add context or acceptance criteria (optional)"
-                multiline
-                className="min-h-16 rounded-xl py-2.5"
-              />
-            </View>
-
-            {createError ? (
-              <Text className="text-xs font-medium text-destructive">
-                {createError}
-              </Text>
-            ) : null}
-          </ScrollView>
-
-          <View className="flex-row gap-2 pt-1">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl"
-              onPress={() => setCreateOpen(false)}
-            >
-              <Text>Cancel</Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="flex-1 rounded-xl"
-              disabled={createTaskMutation.isPending}
-              onPress={() => void handleCreateTask()}
-            >
-              <Text className="text-white">
-                {createTaskMutation.isPending ? "Creating..." : "Create Task"}
-              </Text>
-            </Button>
-          </View>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <NewSprintTaskSheetBody
+            activeSprintName={activeSprint?.name}
+            newTitle={newTitle}
+            setNewTitle={setNewTitle}
+            newPriority={newPriority}
+            setNewPriority={setNewPriority}
+            statuses={statuses}
+            newStatusId={newStatusId}
+            defaultStatus={defaultStatus}
+            setNewStatusId={setNewStatusId}
+            newStartDate={newStartDate}
+            setNewStartDate={setNewStartDate}
+            newDueDate={newDueDate}
+            setNewDueDate={setNewDueDate}
+            newDescription={newDescription}
+            setNewDescription={setNewDescription}
+            createError={createError}
+            pending={createTaskMutation.isPending}
+            onCancel={() => setCreateOpen(false)}
+            onSubmit={() => void handleCreateTask()}
+          />
         </DialogContent>
       </Dialog>
 
@@ -1386,5 +1254,268 @@ export default function MilestoneSprintsScreen() {
         }}
       />
     </View>
+  );
+}
+
+function NewSprintTaskSheetBody({
+  activeSprintName,
+  newTitle,
+  setNewTitle,
+  newPriority,
+  setNewPriority,
+  statuses,
+  newStatusId,
+  defaultStatus,
+  setNewStatusId,
+  newStartDate,
+  setNewStartDate,
+  newDueDate,
+  setNewDueDate,
+  newDescription,
+  setNewDescription,
+  createError,
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  activeSprintName?: string;
+  newTitle: string;
+  setNewTitle: (v: string) => void;
+  newPriority: TaskPriority;
+  setNewPriority: (v: TaskPriority) => void;
+  statuses: SprintStatus[];
+  newStatusId?: number;
+  defaultStatus?: number;
+  setNewStatusId: (id: number) => void;
+  newStartDate: string;
+  setNewStartDate: (v: string) => void;
+  newDueDate: string;
+  setNewDueDate: (v: string) => void;
+  newDescription: string;
+  setNewDescription: (v: string) => void;
+  createError: string | null;
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="pr-10 text-left">
+        <DialogTitle className="text-lg font-bold">New Sprint Task</DialogTitle>
+        {!isKeyboardVisible && activeSprintName ? (
+          <DialogDescription>Adding to {activeSprintName}</DialogDescription>
+        ) : null}
+      </DialogHeader>
+
+      <SheetScrollView contentContainerClassName="gap-3.5 pb-3">
+        <NewSprintTaskFields
+          newTitle={newTitle}
+          setNewTitle={setNewTitle}
+          newPriority={newPriority}
+          setNewPriority={setNewPriority}
+          statuses={statuses}
+          newStatusId={newStatusId}
+          defaultStatus={defaultStatus}
+          setNewStatusId={setNewStatusId}
+          newStartDate={newStartDate}
+          setNewStartDate={setNewStartDate}
+          newDueDate={newDueDate}
+          setNewDueDate={setNewDueDate}
+          newDescription={newDescription}
+          setNewDescription={setNewDescription}
+          createError={createError}
+          onSubmit={onSubmit}
+        />
+      </SheetScrollView>
+
+      <View className="flex-row gap-2 border-t border-border/40 pt-2.5">
+        <Button
+          variant="outline"
+          className="flex-1 rounded-xl"
+          onPress={onCancel}
+        >
+          <Text>Cancel</Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="flex-1 rounded-xl"
+          disabled={pending}
+          onPress={onSubmit}
+        >
+          <Text className="text-white">
+            {pending ? "Creating..." : "Create Task"}
+          </Text>
+        </Button>
+      </View>
+    </>
+  );
+}
+
+function NewSprintTaskFields({
+  newTitle,
+  setNewTitle,
+  newPriority,
+  setNewPriority,
+  statuses,
+  newStatusId,
+  defaultStatus,
+  setNewStatusId,
+  newStartDate,
+  setNewStartDate,
+  newDueDate,
+  setNewDueDate,
+  newDescription,
+  setNewDescription,
+  createError,
+  onSubmit,
+}: {
+  newTitle: string;
+  setNewTitle: (v: string) => void;
+  newPriority: TaskPriority;
+  setNewPriority: (v: TaskPriority) => void;
+  statuses: SprintStatus[];
+  newStatusId?: number;
+  defaultStatus?: number;
+  setNewStatusId: (id: number) => void;
+  newStartDate: string;
+  setNewStartDate: (v: string) => void;
+  newDueDate: string;
+  setNewDueDate: (v: string) => void;
+  newDescription: string;
+  setNewDescription: (v: string) => void;
+  createError: string | null;
+  onSubmit: () => void;
+}) {
+  const { onInputFocus } = useSheetScroll();
+
+  return (
+    <>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Title
+        </Text>
+        <Input
+          accessibilityLabel="Task title"
+          value={newTitle}
+          onChangeText={setNewTitle}
+          placeholder="What needs to be done?"
+          returnKeyType="done"
+          onFocus={onInputFocus}
+          onSubmitEditing={onSubmit}
+          className="h-11 rounded-xl"
+          autoFocus
+        />
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Priority
+        </Text>
+        <PriorityPicker
+          value={newPriority}
+          onChange={setNewPriority}
+          options={["urgent", "high", "normal", "low"]}
+        />
+      </View>
+
+      {statuses.length > 0 ? (
+        <View className="gap-1.5">
+          <Text className="text-xs font-semibold text-muted-foreground">
+            Status
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-1.5"
+          >
+            {statuses.map((st) => {
+              const active = (newStatusId ?? defaultStatus) === st.id;
+              const dotColor = st.color || "#0058CC";
+              return (
+                <Pressable
+                  key={st.id}
+                  accessibilityRole="button"
+                  onPress={() => setNewStatusId(st.id)}
+                  className={cn(
+                    "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                    active
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-border/80 bg-card",
+                  )}
+                >
+                  <View
+                    className="size-2 rounded-full"
+                    style={{
+                      backgroundColor: active ? "#ffffff" : dotColor,
+                    }}
+                  />
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      active ? "text-white" : "text-foreground",
+                    )}
+                  >
+                    {st.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <View className="flex-row gap-2.5">
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Start date"
+            accessibilityLabel="Task start date"
+            placeholder="Optional"
+            value={newStartDate}
+            onChange={setNewStartDate}
+            rangeStart={newStartDate}
+            rangeEnd={newDueDate}
+            compact
+          />
+        </View>
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Due date"
+            accessibilityLabel="Task due date"
+            placeholder={addDaysIso(todayIsoDate(), 3)}
+            value={newDueDate}
+            onChange={setNewDueDate}
+            minDate={newStartDate || undefined}
+            rangeStart={newStartDate}
+            rangeEnd={newDueDate}
+            isDue
+            compact
+          />
+        </View>
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Description
+        </Text>
+        <Input
+          accessibilityLabel="Task description"
+          value={newDescription}
+          onChangeText={setNewDescription}
+          placeholder="Add context or acceptance criteria (optional)"
+          multiline
+          onFocus={onInputFocus}
+          className="min-h-14 rounded-xl py-2.5"
+        />
+      </View>
+
+      {createError ? (
+        <Text className="text-xs font-medium text-destructive">
+          {createError}
+        </Text>
+      ) : null}
+    </>
   );
 }
