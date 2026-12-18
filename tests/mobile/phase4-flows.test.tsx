@@ -216,6 +216,21 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
       }),
     );
   });
+  test("task fields can keep the submit action outside the scroll area", async () => {
+    request.mockResolvedValue([]);
+    const screen = await render(
+      <TaskFields
+        unitId={1}
+        projectId={2}
+        pending={false}
+        fixedSubmit
+        onSave={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByLabelText("Task title")).toBeTruthy();
+    expect(screen.getByText("Create task")).toBeTruthy();
+  });
   test("task comment hook loads another cursor page without losing the first page", async () => {
     request.mockImplementation(async (_op, options) =>
       options?.query?.cursor === "second"

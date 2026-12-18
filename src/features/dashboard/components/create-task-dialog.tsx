@@ -56,7 +56,7 @@ export function CreateTaskDialog({
           <Text>New task</Text>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85%] max-w-md rounded-2xl">
+      <DialogContent className="max-h-[85%] max-w-md overflow-hidden rounded-2xl">
         <DialogHeader>
           <DialogTitle>Create a task</DialogTitle>
         </DialogHeader>
@@ -127,7 +127,7 @@ function CreateTaskForm({ done }: { done: () => void }) {
     },
   ];
   return (
-    <View style={{ maxHeight: height * 0.65 }} className="gap-3">
+    <View style={{ height: height * 0.65 }} className="gap-3">
       <ApiFeedback
         error={
           projects.error ??
@@ -178,6 +178,7 @@ function CreateTaskForm({ done }: { done: () => void }) {
           projectId={scope.projectId}
           pending={create.isPending}
           error={create.error}
+          fixedSubmit
           onSave={(input) =>
             create.mutate(
               {

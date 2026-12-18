@@ -149,7 +149,6 @@ export function PriorityPicker<T extends PriorityLevel = PriorityLevel>({
 }
 
 export interface StatusStyleMeta {
-  dot: string;
   idleClass: string;
   idleText: string;
   activeClass: string;
@@ -165,7 +164,6 @@ export function getStatusMeta(raw?: string | null): StatusStyleMeta {
     s.includes("paid")
   ) {
     return {
-      dot: "bg-success",
       idleClass: "border-success/30 bg-pastel-success/75",
       idleText: "text-success",
       activeClass: "border-success bg-success",
@@ -179,7 +177,6 @@ export function getStatusMeta(raw?: string | null): StatusStyleMeta {
     s.includes("cancel")
   ) {
     return {
-      dot: "bg-destructive",
       idleClass: "border-destructive/30 bg-destructive/8",
       idleText: "text-destructive",
       activeClass: "border-destructive bg-destructive",
@@ -194,7 +191,6 @@ export function getStatusMeta(raw?: string | null): StatusStyleMeta {
     s.includes("open")
   ) {
     return {
-      dot: "bg-warning",
       idleClass: "border-warning/35 bg-pastel-warning/75",
       idleText: "text-warning",
       activeClass: "border-warning bg-warning",
@@ -209,14 +205,12 @@ export function getStatusMeta(raw?: string | null): StatusStyleMeta {
     s.includes("active")
   ) {
     return {
-      dot: "bg-primary",
       idleClass: "border-pastel-info-border bg-pastel-info/75",
       idleText: "text-primary",
       activeClass: "border-primary bg-primary",
     };
   }
   return {
-    dot: "bg-muted-foreground",
     idleClass: "border-border/80 bg-secondary/65",
     idleText: "text-muted-foreground",
     activeClass: "border-foreground bg-foreground",
@@ -225,11 +219,9 @@ export function getStatusMeta(raw?: string | null): StatusStyleMeta {
 
 export function StatusPill({
   label,
-  color,
   className,
 }: {
   label?: string | null;
-  color?: string | null;
   className?: string;
 }) {
   if (!label) return null;
@@ -237,15 +229,11 @@ export function StatusPill({
   return (
     <View
       className={cn(
-        "flex-row items-center gap-1 rounded-full border px-2 py-0.5",
+        "flex-row items-center rounded-full border px-2 py-0.5",
         meta.idleClass,
         className,
       )}
     >
-      <View
-        className={cn("size-1.5 rounded-full", !color && meta.dot)}
-        style={color ? { backgroundColor: color } : undefined}
-      />
       <Text
         numberOfLines={1}
         className={cn("text-micro font-semibold", meta.idleText)}

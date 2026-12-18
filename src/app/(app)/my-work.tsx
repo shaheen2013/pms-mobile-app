@@ -202,7 +202,6 @@ export default function MyWorkScreen() {
             <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
               <StatusPill
                 label={task.status_name}
-                color={task.status_color}
                 className="px-1.5 py-0"
               />
               {task.due_date ? (

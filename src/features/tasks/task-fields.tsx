@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
 import { useState } from "react";
+import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export function TaskFields({
   projectId,
   pending,
   error,
+  fixedSubmit = false,
   onSave,
 }: {
   task?: SprintTask;
@@ -44,6 +46,7 @@ export function TaskFields({
   projectId: number;
   pending: boolean;
   error?: unknown;
+  fixedSubmit?: boolean;
   onSave: (input: Partial<SprintTaskInput>) => void;
 }) {
   const members = useProjectMembers(unitId, projectId);
@@ -77,17 +80,19 @@ export function TaskFields({
       assignees,
     });
   }
-  return (
-    <SheetScrollView
-      contentContainerClassName="gap-3 pb-3"
-    >
+  const fields = (
+    <>
       <Input
         accessibilityLabel="Task title"
         placeholder="Task title"
         value={title}
         onChangeText={setTitle}
       />
-      {error instanceof ApiError && error.fieldErrors?.title ? <Text className="text-xs text-destructive">{error.fieldErrors.title.join(" ")}</Text> : null}
+      {error instanceof ApiError && error.fieldErrors?.title ? (
+        <Text className="text-xs text-destructive">
+          {error.fieldErrors.title.join(" ")}
+        </Text>
+      ) : null}
       <Input
         accessibilityLabel="Task description"
         placeholder="Description"
@@ -95,7 +100,11 @@ export function TaskFields({
         onChangeText={setDescription}
         multiline
       />
-      {error instanceof ApiError && error.fieldErrors?.description ? <Text className="text-xs text-destructive">{error.fieldErrors.description.join(" ")}</Text> : null}
+      {error instanceof ApiError && error.fieldErrors?.description ? (
+        <Text className="text-xs text-destructive">
+          {error.fieldErrors.description.join(" ")}
+        </Text>
+      ) : null}
       <Label>Priority</Label>
       <PriorityPicker
         value={priority}
@@ -141,11 +150,39 @@ export function TaskFields({
         emptyText="No members in this project yet."
       />
       <ApiFeedback error={validation ? new Error(validation) : error} />
-      <Button variant="navy" disabled={pending} onPress={submit}>
-        <Text>
-          {pending ? "Saving..." : task ? "Save changes" : "Create task"}
-        </Text>
-      </Button>
+    </>
+  );
+  const submitButton = (
+    <Button
+      variant="navy"
+      className="h-11 rounded-xl"
+      disabled={pending}
+      onPress={submit}
+    >
+      <Text>
+        {pending ? "Saving..." : task ? "Save changes" : "Create task"}
+      </Text>
+    </Button>
+  );
+
+  if (fixedSubmit) {
+    return (
+      <View className="min-h-0 flex-1 gap-2">
+        <SheetScrollView
+          className="min-h-0 flex-1"
+          contentContainerClassName="gap-3 pb-3"
+        >
+          {fields}
+        </SheetScrollView>
+        <View className="border-t border-border/50 pt-3">{submitButton}</View>
+      </View>
+    );
+  }
+
+  return (
+    <SheetScrollView contentContainerClassName="gap-3 pb-3">
+      {fields}
+      {submitButton}
     </SheetScrollView>
   );
 }
