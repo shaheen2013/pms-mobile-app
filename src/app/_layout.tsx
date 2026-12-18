@@ -141,6 +141,7 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
       <NotificationBanner />
+      <PortalHost name="create-task-dialog" />
       <PortalHost />
     </ThemeProvider>
   );

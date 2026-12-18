@@ -32,6 +32,8 @@ import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import type { SprintTaskInput } from "@/lib/api/types";
 import { useAuthStore } from "@/store/use-auth-store";
 
+const CREATE_TASK_PORTAL_HOST = "create-task-dialog";
+
 export function CreateTaskDialog({
   floating = false,
   onCreated,
@@ -57,7 +59,10 @@ export function CreateTaskDialog({
           <Text>New task</Text>
         </Button>
       </DialogTrigger>
-      <DialogContent className="h-[80%] max-h-[85%] max-w-md overflow-hidden rounded-2xl">
+      <DialogContent
+        portalHost={CREATE_TASK_PORTAL_HOST}
+        className="h-[80%] max-h-[85%] max-w-md overflow-hidden rounded-2xl"
+      >
         <DialogHeader>
           <DialogTitle>Create a task</DialogTitle>
         </DialogHeader>
