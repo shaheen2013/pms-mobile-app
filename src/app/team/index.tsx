@@ -96,7 +96,7 @@ export default function TeamScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -116,32 +116,32 @@ export default function TeamScreen() {
       >
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TeamTab)}>
-        <TabsList>
+        <TabsList className="h-12 w-full">
           {canMembers ? (
-            <TabsTrigger value="members">
+            <TabsTrigger value="members" className="flex-1">
               <Text>Members</Text>
             </TabsTrigger>
           ) : null}
           {canRoles ? (
-            <TabsTrigger value="roles">
+            <TabsTrigger value="roles" className="flex-1">
               <Text>Roles</Text>
             </TabsTrigger>
           ) : null}
           {canClients ? (
-            <TabsTrigger value="clients">
+            <TabsTrigger value="clients" className="flex-1">
               <Text>Clients</Text>
             </TabsTrigger>
           ) : null}
         </TabsList>
 
-        <View className="mt-3 flex-row items-center rounded-xl border border-border/80 bg-card px-3">
+        <View className="mt-3 flex-row items-center rounded-2xl border border-border/80 bg-card px-3">
           <Icon as={Search} size={16} className="text-muted-foreground" />
           <Input
             accessibilityLabel="Search team directory"
             placeholder={`Search ${tab}...`}
             value={search}
             onChangeText={setSearch}
-            className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
+            className="h-12 flex-1 border-0 bg-transparent px-2 shadow-none"
           />
         </View>
 

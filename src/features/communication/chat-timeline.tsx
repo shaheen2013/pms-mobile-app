@@ -3,11 +3,15 @@ import {
   AlertCircle,
   ArrowDown,
   AtSign,
+  CheckCheck,
   Clock,
+  CornerUpLeft,
   Heart,
   ImagePlus,
   MessageCircle,
+  MoreVertical,
   Paperclip,
+  Plus,
   RotateCcw,
   Search,
   SendHorizontal,
@@ -27,13 +31,17 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   CommentAttachmentRow,
   CommentRichText,
   detectActiveMention,
 } from "@/components/ui/comment-ui";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -128,6 +136,8 @@ function dayDividerLabel(iso: string): string {
 
 export function ChatTimeline({
   channelId,
+  channelName,
+  initialUnreadCount = 0,
   parentId,
   members = [],
   presence = {},
@@ -136,6 +146,8 @@ export function ChatTimeline({
   onCloseSearch,
 }: {
   channelId: number;
+  channelName?: string;
+  initialUnreadCount?: number;
   parentId?: number;
   members?: ChannelMember[];
   presence?: Record<number, string>;
@@ -162,6 +174,14 @@ export function ChatTimeline({
     null,
   );
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [selectedMessageId, setSelectedMessageId] = useState<number | null>(
+    null,
+  );
+  const [menuMessage, setMenuMessage] = useState<TimelineMessage | null>(null);
+  const [unreadDividerCount] = useState(() =>
+    initialUnreadCount > 0 ? initialUnreadCount : 0,
+  );
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -416,6 +436,7 @@ export function ChatTimeline({
 
   async function attach() {
     try {
+      setAttachMenuOpen(false);
       const files = await pickFiles();
       if (alive.current && files.length)
         patch({ files: [...draft.files, ...files] });
@@ -426,6 +447,7 @@ export function ChatTimeline({
 
   async function attachImages() {
     try {
+      setAttachMenuOpen(false);
       const images = await pickImages();
       if (alive.current && images.length)
         patch({ files: [...draft.files, ...images] });
@@ -496,6 +518,7 @@ export function ChatTimeline({
 
     setError(undefined);
     setMentionDismissedKey(null);
+    setSelectedMessageId(null);
 
     const mentionIds = members
       .filter((m) => trimmedBody.includes(`@${m.name}`))
@@ -578,12 +601,16 @@ export function ChatTimeline({
   const typingNames = Object.values(typing).map((v) => v.name);
   const canSend =
     connected && (draft.body.trim().length > 0 || draft.files.length > 0);
+  const unreadBoundaryIndex =
+    unreadDividerCount > 0 && rows.length > 0
+      ? Math.min(unreadDividerCount, rows.length) - 1
+      : -1;
 
   return (
     <View className="flex-1 bg-background">
       {searchOpen ? (
         <View className="gap-2 border-b border-border/70 bg-card px-4 py-2.5">
-          <View className="flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
+          <View className="flex-row items-center gap-2 rounded-2xl border border-border/80 bg-background px-3">
             <Icon as={Search} size={15} className="text-muted-foreground" />
             <Input
               accessibilityLabel="Search channel messages"
@@ -725,7 +752,7 @@ export function ChatTimeline({
               if (matchedPair) return matchedPair[1];
               return stableKeysRef.current.get(row.id) ?? String(row.id);
             }}
-            contentContainerClassName="gap-2 px-4 py-3"
+            contentContainerClassName="gap-1.5 px-4 py-3"
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
             maintainVisibleContentPosition={
@@ -762,148 +789,141 @@ export function ChatTimeline({
               const showDayDivider = Boolean(
                 currentDay && currentDay !== olderDay,
               );
+              const showUnreadDivider = index === unreadBoundaryIndex;
               const sameAuthor =
                 !showDayDivider &&
+                !showUnreadDivider &&
                 older !== null &&
                 older.sender?.id != null &&
                 older.sender.id === item.sender?.id &&
                 Math.abs(
                   Date.parse(item.created_at) - Date.parse(older.created_at),
                 ) < 300_000;
-          const optMeta = item._optimistic;
-          const isOwn =
-            Boolean(optMeta) ||
-            (me.data?.id != null && item.sender?.id === me.data.id);
-          const senderName = item.sender?.full_name ?? "Member";
-          const senderAvatar = resolveMediaUrl(item.sender?.image);
-          const timeLabel = new Date(item.created_at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-          const isRichBlockBody = Boolean(parseRichTextBlocks(item.body));
-          const hasFiles = Boolean(item.files && item.files.length > 0);
 
-          return (
-            <View className="gap-2">
-              {showDayDivider ? (
-                <View className="my-1 flex-row items-center gap-2.5">
-                  <View className="h-px flex-1 bg-border/60" />
-                  <View className="rounded-full border border-border/60 bg-secondary/60 px-2.5 py-0.5">
-                    <Text className="text-micro font-semibold text-muted-foreground">
-                      {currentDay}
-                    </Text>
-                  </View>
-                  <View className="h-px flex-1 bg-border/60" />
-                </View>
-              ) : null}
+              const optMeta = item._optimistic;
+              const isOwn =
+                Boolean(optMeta) ||
+                (me.data?.id != null && item.sender?.id === me.data.id);
+              const senderName = item.sender?.full_name ?? "Member";
+              const senderAvatar = resolveMediaUrl(item.sender?.image);
+              const timeLabel = new Date(item.created_at).toLocaleTimeString(
+                [],
+                {
+                  hour: "numeric",
+                  minute: "2-digit",
+                },
+              );
+              const isRichBlockBody = Boolean(parseRichTextBlocks(item.body));
+              const hasFiles = Boolean(item.files && item.files.length > 0);
+              const likeCount = item.liked_by?.length ?? 0;
+              const isSelected = selectedMessageId === item.id;
 
-              <View
-                className={cn(
-                  "flex-row items-start gap-2.5",
-                  sameAuthor ? "mt-0" : "mt-1",
-                )}
-              >
-                {sameAuthor ? (
-                  <View className="w-9" />
-                ) : (
-                  <Avatar
-                    alt={senderName}
-                    className={cn(
-                      "mt-0.5 size-9",
-                      isOwn && "border border-primary/35",
-                    )}
-                  >
-                    {senderAvatar ? (
-                      <AvatarImage source={{ uri: senderAvatar }} />
-                    ) : null}
-                    <AvatarFallback className="bg-pastel-info">
-                      <Text className="text-xs font-bold text-primary">
-                        {initialsOf(senderName)}
-                      </Text>
-                    </AvatarFallback>
-                  </Avatar>
-                )}
-
-                <View
-                  className={cn(
-                    "min-w-0 flex-1 rounded-2xl border px-3.5 py-2.5",
-                    optMeta?.status === "failed"
-                      ? "border-destructive/40 bg-destructive/5"
-                      : isOwn
-                        ? "border-pastel-info-border bg-pastel-info/25"
-                        : "border-border/70 bg-card",
-                    optMeta?.status === "sending" && "opacity-80",
-                  )}
-                >
-                  {!sameAuthor ? (
-                    <View className="mb-1 flex-row items-center justify-between gap-2">
-                      <View className="flex-1 flex-row items-center gap-1.5">
-                        <Text
-                          numberOfLines={1}
-                          className="shrink text-xs font-bold text-foreground"
-                        >
-                          {senderName}
+              return (
+                <View className="gap-1.5">
+                  {showDayDivider ? (
+                    <View className="my-2 flex-row items-center gap-2.5">
+                      <View className="h-px flex-1 bg-border/60" />
+                      <View className="rounded-full bg-secondary px-3 py-0.5">
+                        <Text className="text-micro font-semibold text-muted-foreground">
+                          {currentDay}
                         </Text>
-                        {isOwn ? (
-                          <Badge
-                            variant="secondary"
-                            className="rounded-full bg-primary/10 px-1.5 py-0"
-                          >
-                            <Text className="text-micro font-semibold text-primary">
-                              You
-                            </Text>
-                          </Badge>
-                        ) : null}
                       </View>
-                      <Text className="text-micro text-muted-foreground">
-                        {timeLabel}
-                        {item.edited ? " · edited" : ""}
-                      </Text>
+                      <View className="h-px flex-1 bg-border/60" />
                     </View>
                   ) : null}
 
-                  {item.is_deleted ? (
-                    <Text className="text-xs italic text-muted-foreground">
-                      Message deleted
-                    </Text>
-                  ) : isRichBlockBody ? (
-                    <CommentRichText
-                      raw={item.body}
-                      hasAttachments={hasFiles}
-                    />
-                  ) : (
-                    <ChatMessageBody
-                      body={messageText(item.body)}
-                      mentionNames={knownMentionNames}
-                    />
-                  )}
+                  {showUnreadDivider ? (
+                    <View className="my-1.5 flex-row items-center gap-2.5">
+                      <View className="h-px flex-1 bg-warning/40" />
+                      <View className="rounded-full bg-pastel-warning px-2.5 py-0.5">
+                        <Text className="text-micro font-bold text-warning">
+                          {unreadDividerCount} new{" "}
+                          {unreadDividerCount === 1 ? "message" : "messages"}
+                        </Text>
+                      </View>
+                      <View className="h-px flex-1 bg-warning/40" />
+                    </View>
+                  ) : null}
 
-                  {!item.is_deleted ? (
-                    <>
-                      {hasFiles ? (
-                        <View className="mt-2 gap-2">
-                          {item.files!.map((file) => {
-                            const resolved =
-                              resolveChannelFileUrl(file.file) ?? file.file;
-                            return (
-                              <CommentAttachmentRow
-                                key={file.id}
-                                file={resolved}
-                                onOpen={() => {
-                                  if (isRemoteHttpUrl(resolved)) {
-                                    void WebBrowser.openBrowserAsync(
-                                      resolved,
-                                    ).catch(setError);
-                                  }
-                                }}
-                              />
+                  {isOwn ? (
+                    <View
+                      accessibilityLabel="Your message"
+                      className={cn(
+                        "items-end",
+                        sameAuthor ? "mt-0.5" : "mt-2",
+                      )}
+                    >
+                      <Pressable
+                        onPress={() => {
+                          if (!optMeta && !item.is_deleted) {
+                            setSelectedMessageId((prev) =>
+                              prev === item.id ? null : item.id,
                             );
-                          })}
-                        </View>
-                      ) : null}
+                          }
+                        }}
+                        onLongPress={() => {
+                          if (!optMeta && !item.is_deleted) {
+                            setSelectedMessageId(item.id);
+                          }
+                        }}
+                        className={cn(
+                          "max-w-[82%] rounded-2xl px-3.5 py-2.5",
+                          optMeta?.status === "failed"
+                            ? "border border-destructive/40 bg-destructive/10"
+                            : "bg-brand-navy",
+                          optMeta?.status === "sending" && "opacity-80",
+                        )}
+                      >
+                        {item.is_deleted ? (
+                          <Text className="text-xs italic text-white/70">
+                            Message deleted
+                          </Text>
+                        ) : isRichBlockBody ? (
+                          <CommentRichText
+                            raw={item.body}
+                            hasAttachments={hasFiles}
+                            compactImages
+                            textClassName={
+                              optMeta?.status === "failed"
+                                ? "text-foreground"
+                                : "text-white"
+                            }
+                          />
+                        ) : (
+                          <ChatMessageBody
+                            body={messageText(item.body)}
+                            mentionNames={knownMentionNames}
+                            own={optMeta?.status !== "failed"}
+                          />
+                        )}
 
+                        {!item.is_deleted && hasFiles ? (
+                          <View className="mt-2 gap-2">
+                            {item.files!.map((file) => {
+                              const resolved =
+                                resolveChannelFileUrl(file.file) ?? file.file;
+                              return (
+                                <CommentAttachmentRow
+                                  key={file.id}
+                                  file={resolved}
+                                  compact
+                                  onOpen={() => {
+                                    if (isRemoteHttpUrl(resolved)) {
+                                      void WebBrowser.openBrowserAsync(
+                                        resolved,
+                                      ).catch(setError);
+                                    }
+                                  }}
+                                />
+                              );
+                            })}
+                          </View>
+                        ) : null}
+                      </Pressable>
+
+                      {/* Own bubble footer: Sending / Failed / Read + Reactions */}
                       {optMeta ? (
-                        <View className="mt-2 min-h-7 flex-row flex-wrap items-center gap-2">
+                        <View className="mt-1 flex-row flex-wrap items-center justify-end gap-2">
                           {optMeta.status === "sending" ? (
                             <View className="flex-row items-center gap-1">
                               <Icon
@@ -963,81 +983,255 @@ export function ChatTimeline({
                           ) : null}
                         </View>
                       ) : (
-                        <View className="mt-2 min-h-7 flex-row items-center gap-2">
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              item.liked_by_me
-                                ? `Unlike message ${item.id}`
-                                : `Like message ${item.id}`
-                            }
-                            accessibilityState={{
-                              selected: Boolean(item.liked_by_me),
-                            }}
-                            disabled={!connected}
-                            onPress={() => like.mutate(item)}
-                            className={cn(
-                              "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                              item.liked_by_me
-                                ? "border-pastel-info-border bg-pastel-info"
-                                : "border-border/70 bg-secondary/40",
-                            )}
-                          >
-                            <Icon
-                              as={Heart}
-                              size={12}
-                              className={
-                                item.liked_by_me
-                                  ? "text-primary"
-                                  : "text-muted-foreground"
-                              }
-                            />
-                            <Text
-                              className={cn(
-                                "text-micro font-semibold",
-                                item.liked_by_me
-                                  ? "text-primary"
-                                  : "text-muted-foreground",
-                              )}
-                            >
-                              {item.liked_by?.length
-                                ? `${item.liked_by.length}`
-                                : "Like"}
-                            </Text>
-                          </Pressable>
-
-                          {onThread ? (
+                        <View className="mt-1 flex-row items-center justify-end gap-2">
+                          {likeCount > 0 ? (
                             <Pressable
                               accessibilityRole="button"
-                              onPress={() => onThread(item.id)}
-                              className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
+                              disabled={!connected}
+                              onPress={() => like.mutate(item)}
+                              className="flex-row items-center gap-1 rounded-full border border-pastel-info-border bg-pastel-info px-2 py-0.5"
                             >
                               <Icon
-                                as={MessageCircle}
-                                size={12}
-                                className="text-muted-foreground"
+                                as={Heart}
+                                size={11}
+                                className="text-primary"
                               />
-                              <Text className="text-micro font-semibold text-muted-foreground">
-                                {item.total_replies
-                                  ? `${item.total_replies} replies`
-                                  : "Reply"}
+                              <Text className="text-micro font-bold text-primary">
+                                {likeCount}
                               </Text>
                             </Pressable>
                           ) : null}
 
-                          {sameAuthor ? (
-                            <Text className="ml-auto text-micro text-muted-foreground">
-                              {timeLabel}
-                            </Text>
+                          {item.total_replies ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => onThread?.(item.id)}
+                              className="flex-row items-center gap-1 rounded-full bg-secondary px-2 py-0.5"
+                            >
+                              <Icon
+                                as={MessageCircle}
+                                size={11}
+                                className="text-primary"
+                              />
+                              <Text className="text-micro font-semibold text-primary">
+                                {item.total_replies}
+                              </Text>
+                            </Pressable>
                           ) : null}
+
+                          <View className="flex-row items-center gap-1">
+                            <Icon
+                              as={CheckCheck}
+                              size={12}
+                              className="text-primary"
+                            />
+                            <Text className="text-micro font-semibold text-primary">
+                              Read · {timeLabel}
+                            </Text>
+                          </View>
                         </View>
                       )}
-                    </>
-                  ) : null}
+
+                      {isSelected && !optMeta && !item.is_deleted ? (
+                        <MessageActionBar
+                          item={item}
+                          connected={connected}
+                          onLike={() => {
+                            like.mutate(item);
+                            setSelectedMessageId(null);
+                          }}
+                          onEmoji={() => {
+                            setSelectedMessageId(null);
+                            setEmojiPickerOpen(true);
+                          }}
+                          onReply={
+                            onThread
+                              ? () => {
+                                  setSelectedMessageId(null);
+                                  onThread(item.id);
+                                }
+                              : undefined
+                          }
+                          onMore={() => {
+                            setSelectedMessageId(null);
+                            setMenuMessage(item);
+                          }}
+                        />
+                      ) : null}
+                    </View>
+                  ) : (
+                    <View className={cn(sameAuthor ? "mt-0.5" : "mt-2")}>
+                      {!sameAuthor ? (
+                        <View className="mb-1 flex-row items-center gap-2 pl-10">
+                          <Text
+                            numberOfLines={1}
+                            className="text-xs font-bold text-foreground"
+                          >
+                            {senderName}
+                          </Text>
+                          <Text className="text-micro text-muted-foreground">
+                            {timeLabel}
+                            {item.edited ? " · edited" : ""}
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <View className="flex-row items-start gap-2">
+                        {sameAuthor ? (
+                          <View className="w-8" />
+                        ) : (
+                          <Avatar alt={senderName} className="mt-0.5 size-8">
+                            {senderAvatar ? (
+                              <AvatarImage source={{ uri: senderAvatar }} />
+                            ) : null}
+                            <AvatarFallback className="bg-pastel-info">
+                              <Text className="text-micro font-bold text-primary">
+                                {initialsOf(senderName)}
+                              </Text>
+                            </AvatarFallback>
+                          </Avatar>
+                        )}
+
+                        <View className="min-w-0 flex-1 items-start gap-1">
+                          <Pressable
+                            onPress={() => {
+                              if (!item.is_deleted) {
+                                setSelectedMessageId((prev) =>
+                                  prev === item.id ? null : item.id,
+                                );
+                              }
+                            }}
+                            onLongPress={() => {
+                              if (!item.is_deleted) {
+                                setSelectedMessageId(item.id);
+                              }
+                            }}
+                            className={cn(
+                              "max-w-[92%] rounded-2xl bg-secondary px-3.5 py-2.5 active:opacity-90",
+                              hasFiles && "w-full max-w-[92%]",
+                            )}
+                          >
+                            {!item.is_deleted && hasFiles ? (
+                              <View className="mb-2 gap-2">
+                                {item.files!.map((file) => {
+                                  const resolved =
+                                    resolveChannelFileUrl(file.file) ??
+                                    file.file;
+                                  return (
+                                    <CommentAttachmentRow
+                                      key={file.id}
+                                      file={resolved}
+                                      compact
+                                      onOpen={() => {
+                                        if (isRemoteHttpUrl(resolved)) {
+                                          void WebBrowser.openBrowserAsync(
+                                            resolved,
+                                          ).catch(setError);
+                                        }
+                                      }}
+                                    />
+                                  );
+                                })}
+                              </View>
+                            ) : null}
+
+                            {item.is_deleted ? (
+                              <Text className="text-xs italic text-muted-foreground">
+                                Message deleted
+                              </Text>
+                            ) : isRichBlockBody ? (
+                              <CommentRichText
+                                raw={item.body}
+                                hasAttachments={hasFiles}
+                                compactImages
+                              />
+                            ) : (
+                              <ChatMessageBody
+                                body={messageText(item.body)}
+                                mentionNames={knownMentionNames}
+                              />
+                            )}
+                          </Pressable>
+
+                          {likeCount > 0 || (item.total_replies ?? 0) > 0 ? (
+                            <View className="flex-row items-center gap-1.5">
+                              {likeCount > 0 ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  disabled={!connected}
+                                  onPress={() => like.mutate(item)}
+                                  className={cn(
+                                    "flex-row items-center gap-1 rounded-full border px-2 py-0.5",
+                                    item.liked_by_me
+                                      ? "border-pastel-info-border bg-pastel-info"
+                                      : "border-border/70 bg-card",
+                                  )}
+                                >
+                                  <Icon
+                                    as={Heart}
+                                    size={11}
+                                    className="text-primary"
+                                  />
+                                  <Text className="text-micro font-bold text-primary">
+                                    {likeCount}
+                                  </Text>
+                                </Pressable>
+                              ) : null}
+
+                              {item.total_replies && onThread ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  onPress={() => onThread(item.id)}
+                                  className="flex-row items-center gap-1 rounded-full border border-border/70 bg-card px-2 py-0.5"
+                                >
+                                  <Icon
+                                    as={MessageCircle}
+                                    size={11}
+                                    className="text-primary"
+                                  />
+                                  <Text className="text-micro font-semibold text-primary">
+                                    {item.total_replies}{" "}
+                                    {item.total_replies === 1
+                                      ? "reply"
+                                      : "replies"}
+                                  </Text>
+                                </Pressable>
+                              ) : null}
+                            </View>
+                          ) : null}
+
+                          {isSelected && !item.is_deleted ? (
+                            <MessageActionBar
+                              item={item}
+                              connected={connected}
+                              onLike={() => {
+                                like.mutate(item);
+                                setSelectedMessageId(null);
+                              }}
+                              onEmoji={() => {
+                                setSelectedMessageId(null);
+                                setEmojiPickerOpen(true);
+                              }}
+                              onReply={
+                                onThread
+                                  ? () => {
+                                      setSelectedMessageId(null);
+                                      onThread(item.id);
+                                    }
+                                  : undefined
+                              }
+                              onMore={() => {
+                                setSelectedMessageId(null);
+                                setMenuMessage(item);
+                              }}
+                            />
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                  )}
                 </View>
-              </View>
-            </View>
-          );
+              );
             }}
           />
 
@@ -1120,9 +1314,7 @@ export function ChatTimeline({
                     {member.name}
                   </Text>
                   <View className="rounded-full bg-pastel-info px-2 py-0.5">
-                    <Text className="text-micro font-bold text-primary">
-                      @
-                    </Text>
+                    <Text className="text-micro font-bold text-primary">@</Text>
                   </View>
                 </Pressable>
               );
@@ -1136,9 +1328,33 @@ export function ChatTimeline({
         />
       ) : null}
 
+      {/* Quick attachment tray when + is tapped */}
+      {attachMenuOpen ? (
+        <View className="mx-3 mb-2 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card p-2 shadow-sm">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Attach image"
+            onPress={() => void attachImages()}
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-pastel-info py-2.5 active:opacity-80"
+          >
+            <Icon as={ImagePlus} size={16} className="text-primary" />
+            <Text className="text-xs font-semibold text-primary">Photo</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Attach document"
+            onPress={() => void attach()}
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-secondary py-2.5 active:opacity-80"
+          >
+            <Icon as={Paperclip} size={16} className="text-foreground" />
+            <Text className="text-xs font-semibold text-foreground">File</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* Modern SafeArea bottom composer */}
       <View
-        className="border-t border-border/70 bg-card px-3 pt-2.5"
+        className="border-t border-border/60 bg-background px-3 pt-2"
         style={{
           paddingBottom:
             keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 10) + 6,
@@ -1147,16 +1363,15 @@ export function ChatTimeline({
         <View className="gap-2">
           {!connected || typingNames.length > 0 ? (
             <View className="flex-row items-center gap-1.5 px-1">
-              <View
-                className={cn(
-                  "size-2 rounded-full",
-                  connected ? "bg-success" : "bg-warning",
-                )}
-              />
+              {!connected ? (
+                <View className="size-2 rounded-full bg-warning" />
+              ) : null}
               <Text className="text-caption text-muted-foreground">
                 {!connected
                   ? "Reconnecting..."
-                  : `${typingNames.join(", ")} typing...`}
+                  : typingNames.length === 1
+                    ? `${typingNames[0]} is typing...`
+                    : `${typingNames.join(", ")} are typing...`}
               </Text>
             </View>
           ) : null}
@@ -1216,7 +1431,11 @@ export function ChatTimeline({
                       onPress={() => void remove(index)}
                       className="size-5 items-center justify-center rounded-full bg-background"
                     >
-                      <Icon as={X} size={11} className="text-muted-foreground" />
+                      <Icon
+                        as={X}
+                        size={11}
+                        className="text-muted-foreground"
+                      />
                     </Pressable>
                   </View>
                 );
@@ -1225,14 +1444,37 @@ export function ChatTimeline({
           ) : null}
 
           <View className="flex-row items-end gap-2">
-            <View className="min-h-11 flex-1 flex-row items-end rounded-3xl border border-border/80 bg-background px-1.5 py-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open attachments"
+              accessibilityState={{ expanded: attachMenuOpen }}
+              onPress={() => {
+                setEmojiPickerOpen(false);
+                setAttachMenuOpen((prev) => !prev);
+              }}
+              className={cn(
+                "mb-0.5 size-10 items-center justify-center rounded-full",
+                attachMenuOpen ? "bg-brand-navy" : "bg-secondary active:bg-secondary/75",
+              )}
+            >
+              <Icon
+                as={attachMenuOpen ? X : Plus}
+                size={18}
+                className={attachMenuOpen ? "text-white" : "text-primary"}
+              />
+            </Pressable>
+
+            <View className="min-h-11 flex-1 flex-row items-end rounded-full border border-border/80 bg-secondary/45 px-2 py-1">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
                   emojiPickerOpen ? "Close emoji picker" : "Open emoji picker"
                 }
                 accessibilityState={{ expanded: emojiPickerOpen }}
-                onPress={() => setEmojiPickerOpen((prev) => !prev)}
+                onPress={() => {
+                  setAttachMenuOpen(false);
+                  setEmojiPickerOpen((prev) => !prev);
+                }}
                 className={cn(
                   "mb-0.5 size-8 items-center justify-center rounded-full",
                   emojiPickerOpen ? "bg-pastel-info" : "active:bg-secondary",
@@ -1240,7 +1482,7 @@ export function ChatTimeline({
               >
                 <Icon
                   as={Smile}
-                  size={19}
+                  size={18}
                   className={
                     emojiPickerOpen ? "text-primary" : "text-muted-foreground"
                   }
@@ -1250,7 +1492,11 @@ export function ChatTimeline({
               <Input
                 accessibilityLabel="Message"
                 placeholder={
-                  parentId ? "Reply in thread..." : "Message or @mention..."
+                  parentId
+                    ? "Reply in thread..."
+                    : channelName
+                      ? `Message #${channelName}`
+                      : "Message or @mention..."
                 }
                 multiline
                 blurOnSubmit={false}
@@ -1275,47 +1521,166 @@ export function ChatTimeline({
                     });
                   }
                 }}
-                className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-2 py-1.5 text-sm shadow-none"
+                className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-1.5 py-1.5 text-sm shadow-none"
               />
 
-              <View className="mb-0.5 flex-row items-center gap-0.5">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Attach image"
-                  onPress={() => void attachImages()}
-                  className="size-8 items-center justify-center rounded-full active:bg-secondary"
-                >
-                  <Icon as={ImagePlus} size={18} className="text-primary" />
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Attach file"
-                  onPress={() => void attach()}
-                  className="size-8 items-center justify-center rounded-full active:bg-secondary"
-                >
-                  <Icon
-                    as={Paperclip}
-                    size={18}
-                    className="text-muted-foreground"
-                  />
-                </Pressable>
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach file"
+                onPress={() => void attach()}
+                className="mb-0.5 size-8 items-center justify-center rounded-full active:bg-secondary"
+              >
+                <Icon
+                  as={Paperclip}
+                  size={17}
+                  className="text-muted-foreground"
+                />
+              </Pressable>
             </View>
 
-            <Button
-              variant="navy"
-              size="icon"
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Send"
-              className="size-11 rounded-full"
+              accessibilityState={{ disabled: !canSend }}
               disabled={!canSend}
               onPress={submit}
+              className={cn(
+                "mb-0.5 size-10 items-center justify-center rounded-full",
+                canSend
+                  ? "bg-brand-navy active:opacity-90"
+                  : "bg-pastel-info",
+              )}
             >
-              <Icon as={SendHorizontal} size={17} className="text-white" />
-            </Button>
+              <Icon
+                as={SendHorizontal}
+                size={16}
+                className={canSend ? "text-white" : "text-primary/50"}
+              />
+            </Pressable>
           </View>
         </View>
       </View>
+
+      {/* Message More Actions Sheet */}
+      <Dialog
+        open={!!menuMessage}
+        onOpenChange={(open) => !open && setMenuMessage(null)}
+      >
+        {menuMessage ? (
+          <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogTitle className="pr-10 text-base font-bold">
+              Message actions
+            </DialogTitle>
+            <View className="divide-y divide-border/50 rounded-2xl border border-border/80 bg-card">
+              <Pressable
+                accessibilityRole="button"
+                disabled={!connected}
+                onPress={() => {
+                  const m = menuMessage;
+                  setMenuMessage(null);
+                  like.mutate(m);
+                }}
+                className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+              >
+                <Icon as={Heart} size={17} className="text-primary" />
+                <Text className="text-sm font-semibold text-foreground">
+                  {menuMessage.liked_by_me ? "Remove reaction" : "React with heart"}
+                </Text>
+              </Pressable>
+              {onThread ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const id = menuMessage.id;
+                    setMenuMessage(null);
+                    onThread(id);
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+                >
+                  <Icon as={CornerUpLeft} size={17} className="text-foreground" />
+                  <Text className="text-sm font-semibold text-foreground">
+                    Reply in thread
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+    </View>
+  );
+}
+
+function MessageActionBar({
+  item,
+  connected,
+  onLike,
+  onEmoji,
+  onReply,
+  onMore,
+}: {
+  item: TimelineMessage;
+  connected: boolean;
+  onLike: () => void;
+  onEmoji: () => void;
+  onReply?: () => void;
+  onMore: () => void;
+}) {
+  return (
+    <View className="mt-1 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-2 py-1 shadow-md shadow-black/10">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          item.liked_by_me
+            ? `Unlike message ${item.id}`
+            : `Like message ${item.id}`
+        }
+        accessibilityState={{ selected: Boolean(item.liked_by_me) }}
+        disabled={!connected}
+        onPress={onLike}
+        className={cn(
+          "size-7 items-center justify-center rounded-full",
+          item.liked_by_me ? "bg-pastel-info" : "active:bg-secondary",
+        )}
+      >
+        <Icon
+          as={Heart}
+          size={14}
+          className={item.liked_by_me ? "text-destructive" : "text-destructive/80"}
+          fill={item.liked_by_me ? "#DC2626" : "none"}
+        />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="React with emoji"
+        onPress={onEmoji}
+        className="size-7 items-center justify-center rounded-full active:bg-secondary"
+      >
+        <Icon as={Smile} size={14} className="text-muted-foreground" />
+      </Pressable>
+
+      {onReply ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Reply to message ${item.id}`}
+          onPress={onReply}
+          className="flex-row items-center gap-1 rounded-full px-2 py-1 active:bg-secondary"
+        >
+          <Icon as={CornerUpLeft} size={13} className="text-foreground" />
+          <Text className="text-xs font-semibold text-foreground">Reply</Text>
+        </Pressable>
+      ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Message actions"
+        onPress={onMore}
+        className="size-7 items-center justify-center rounded-full active:bg-secondary"
+      >
+        <Icon as={MoreVertical} size={14} className="text-muted-foreground" />
+      </Pressable>
     </View>
   );
 }
@@ -1327,9 +1692,11 @@ function escapeRegExp(value: string): string {
 function ChatMessageBody({
   body,
   mentionNames,
+  own = false,
 }: {
   body: string;
   mentionNames: string[];
+  own?: boolean;
 }) {
   if (!body) return null;
   const sortedNames = [...mentionNames]
@@ -1361,15 +1728,24 @@ function ChatMessageBody({
   }
 
   return (
-    <Text className="text-sm leading-5 text-foreground">
+    <Text
+      className={cn(
+        "text-sm leading-5",
+        own ? "text-white" : "text-foreground",
+      )}
+    >
       {segments.map((seg, i) => (
         <Text
           key={i}
           className={cn(
             "text-sm leading-5",
             seg.isMention
-              ? "font-bold text-primary"
-              : "text-foreground",
+              ? own
+                ? "font-bold text-blue-200"
+                : "font-bold text-primary"
+              : own
+                ? "text-white"
+                : "text-foreground",
           )}
         >
           {seg.text}

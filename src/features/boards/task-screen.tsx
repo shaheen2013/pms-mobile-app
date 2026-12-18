@@ -731,7 +731,7 @@ function BoardTaskContent({
                                       />
                                     ) : null}
                                     <AvatarFallback className="bg-primary/12">
-                                      <Text className="text-[9px] font-bold text-primary">
+                                      <Text className="text-caption font-bold text-primary">
                                         {initialsOf(person.full_name)}
                                       </Text>
                                     </AvatarFallback>
@@ -739,7 +739,7 @@ function BoardTaskContent({
                                 ))}
                                 {assignedPeople.length > 3 ? (
                                   <View className="ml-1 size-6 items-center justify-center rounded-full bg-muted">
-                                    <Text className="text-[10px] font-bold text-foreground">
+                                    <Text className="text-caption font-bold text-foreground">
                                       +{assignedPeople.length - 3}
                                     </Text>
                                   </View>

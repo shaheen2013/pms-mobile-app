@@ -7,8 +7,8 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { useEffect, useState, useRef } from "react";
+import { AppState, RefreshControl, ScrollView, View } from "react-native";
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
@@ -41,17 +41,30 @@ export default function VaultScreen() {
   const items =
     credentials.data?.pages.flatMap((page) => page.results) ?? [];
 
+  const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const generation = useRef(0);
   useEffect(() => {
-    const ids = Object.keys(revealed);
-    if (ids.length === 0) return;
-    const timer = setTimeout(() => {
+    const hide = () => {
+      generation.current += 1;
+      Object.values(timers.current).forEach(clearTimeout);
+      timers.current = {};
       setRevealed({});
-    }, 15_000);
-    return () => clearTimeout(timer);
-  }, [revealed]);
+    };
+    const subscription = AppState.addEventListener("change", state => {
+      if (state !== "active") hide();
+    });
+    return () => {
+      generation.current += 1;
+      Object.values(timers.current).forEach(clearTimeout);
+      timers.current = {};
+      subscription.remove();
+    };
+  }, [unitId]);
 
   async function handleToggleReveal(id: number) {
     if (revealed[id] !== undefined) {
+      clearTimeout(timers.current[id]);
+      delete timers.current[id];
       setRevealed((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -59,7 +72,15 @@ export default function VaultScreen() {
       });
       return;
     }
-    const detail = await revealMutation.mutateAsync(id);
+    const requestGeneration = generation.current;
+    let detail;
+    try { detail = await revealMutation.mutateAsync(id); } catch { return; }
+    if (requestGeneration !== generation.current || AppState.currentState !== "active") return;
+    clearTimeout(timers.current[id]);
+    timers.current[id] = setTimeout(() => {
+      setRevealed(previous => { const next = { ...previous }; delete next[id]; return next; });
+      delete timers.current[id];
+    }, 15_000);
     setRevealed((prev) => ({
       ...prev,
       [id]: detail.details ?? "No secret details saved.",
@@ -73,7 +94,7 @@ export default function VaultScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -84,14 +105,14 @@ export default function VaultScreen() {
         }
       >
 
-      <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
+      <View className="flex-row items-center rounded-2xl border border-border/80 bg-card px-3">
         <Icon as={Search} size={16} className="text-muted-foreground" />
         <Input
           accessibilityLabel="Search vault credentials"
           placeholder="Search service or project..."
           value={search}
           onChangeText={setSearch}
-          className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
+          className="h-12 flex-1 border-0 bg-transparent px-2 shadow-none"
         />
       </View>
 
@@ -156,7 +177,7 @@ export default function VaultScreen() {
           const secret = revealed[item.id];
           const isRevealed = secret !== undefined;
           return (
-            <Card key={item.id} className="gap-3 rounded-2xl p-4 shadow-none">
+            <Card key={item.id} className={cn("gap-3 rounded-2xl p-4 shadow-none", isRevealed && "border-planning/40 bg-pastel-planning/25")}>
               <View className="flex-row items-start justify-between gap-2">
                 <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
                   <View className="size-10 items-center justify-center rounded-xl bg-pastel-planning">
@@ -210,7 +231,7 @@ export default function VaultScreen() {
               </View>
 
               {isRevealed ? (
-                <View className="gap-1.5 rounded-xl border border-success/30 bg-pastel-success/35 p-3">
+                <View className="gap-1.5 rounded-xl border border-planning/25 bg-card p-3">
                   <View className="flex-row items-center gap-1.5">
                     <Icon as={ShieldCheck} size={13} className="text-success" />
                     <Text className="text-xs font-semibold text-success">
@@ -236,7 +257,7 @@ export default function VaultScreen() {
                 <Button
                   variant={isRevealed ? "outline" : "navy"}
                   size="sm"
-                  className="rounded-xl"
+                  className="rounded-full"
                   disabled={revealMutation.isPending}
                   onPress={() => void handleToggleReveal(item.id)}
                 >

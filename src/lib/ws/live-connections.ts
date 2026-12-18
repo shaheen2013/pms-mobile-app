@@ -97,7 +97,7 @@ export function useLiveConnections() {
   const qc = useQueryClient();
 
   const employeeIdRef = useRef<number | undefined>(me?.id);
-  employeeIdRef.current = me?.id;
+  useEffect(() => { employeeIdRef.current = me?.id; }, [me?.id]);
 
   useEffect(() => {
     if (!signedIn || !token) return;

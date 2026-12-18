@@ -1,11 +1,11 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
-import { useState } from "react";
-import { ScrollView } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { SheetScrollView } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PriorityPicker } from "@/components/ui/semantic-pills";
@@ -37,6 +37,8 @@ export function TaskFields({
   projectId,
   pending,
   error,
+  embedded = false,
+  onSubmitReady,
   onSave,
 }: {
   task?: SprintTask;
@@ -44,6 +46,8 @@ export function TaskFields({
   projectId: number;
   pending: boolean;
   error?: unknown;
+  embedded?: boolean;
+  onSubmitReady?: (submit: () => void) => void;
   onSave: (input: Partial<SprintTaskInput>) => void;
 }) {
   const members = useProjectMembers(unitId, projectId);
@@ -59,7 +63,7 @@ export function TaskFields({
     task?.assignees.map((p) => p.project_member_id) ?? [],
   );
   const [validation, setValidation] = useState<string>();
-  function submit() {
+  const submit = useCallback(() => {
     const problem = !title.trim()
       ? "Enter a task title."
       : validTaskDates(start, due);
@@ -76,19 +80,32 @@ export function TaskFields({
       due_date: due || null,
       assignees,
     });
-  }
-  return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-3 pb-2"
-    >
+  }, [assignees, description, due, onSave, priority, start, task, title]);
+
+  const submitRef = useRef(submit);
+  const submitLatest = useCallback(() => submitRef.current(), []);
+
+  useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
+
+  useEffect(() => {
+    onSubmitReady?.(submitLatest);
+  }, [onSubmitReady, submitLatest]);
+
+  const fields = (
+    <>
       <Input
         accessibilityLabel="Task title"
         placeholder="Task title"
         value={title}
         onChangeText={setTitle}
       />
-      {error instanceof ApiError && error.fieldErrors?.title ? <Text className="text-xs text-destructive">{error.fieldErrors.title.join(" ")}</Text> : null}
+      {error instanceof ApiError && error.fieldErrors?.title ? (
+        <Text className="text-xs text-destructive">
+          {error.fieldErrors.title.join(" ")}
+        </Text>
+      ) : null}
       <Input
         accessibilityLabel="Task description"
         placeholder="Description"
@@ -96,7 +113,11 @@ export function TaskFields({
         onChangeText={setDescription}
         multiline
       />
-      {error instanceof ApiError && error.fieldErrors?.description ? <Text className="text-xs text-destructive">{error.fieldErrors.description.join(" ")}</Text> : null}
+      {error instanceof ApiError && error.fieldErrors?.description ? (
+        <Text className="text-xs text-destructive">
+          {error.fieldErrors.description.join(" ")}
+        </Text>
+      ) : null}
       <Label>Priority</Label>
       <PriorityPicker
         value={priority}
@@ -142,11 +163,27 @@ export function TaskFields({
         emptyText="No members in this project yet."
       />
       <ApiFeedback error={validation ? new Error(validation) : error} />
-      <Button variant="navy" disabled={pending} onPress={submit}>
-        <Text>
-          {pending ? "Saving..." : task ? "Save changes" : "Create task"}
-        </Text>
-      </Button>
-    </ScrollView>
+    </>
+  );
+  if (embedded) return fields;
+
+  const submitButton = (
+    <Button
+      variant="navy"
+      className="h-11 rounded-xl"
+      disabled={pending}
+      onPress={submit}
+    >
+      <Text>
+        {pending ? "Saving..." : task ? "Save changes" : "Create task"}
+      </Text>
+    </Button>
+  );
+
+  return (
+    <SheetScrollView contentContainerClassName="gap-3 pb-3">
+      {fields}
+      {submitButton}
+    </SheetScrollView>
   );
 }

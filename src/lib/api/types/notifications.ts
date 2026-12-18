@@ -24,6 +24,11 @@ export const NOTIFICATION_TYPES = [
   "playbook_updated",
   "guidance_published",
   "guidance_updated",
+  "blocker_assigned",
+  "blocker_decision_requested",
+  "blocker_decision_recorded",
+  "blocker_resolved",
+  "blocker_reopened",
   "custom",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -58,6 +63,9 @@ export interface NotificationObjectSummary {
   id: number;
   type: string;
   title: string;
+  parent_type?: string;
+  task_id?: number;
+  business_unit_name?: string;
   sprint_id?: number;
   milestone_id?: number;
   business_unit_id?: number;

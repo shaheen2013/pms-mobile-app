@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
-import { RefreshControl, ScrollView } from "react-native";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { useMemo, useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
@@ -8,6 +9,8 @@ import { useUnitActivityLogs } from "@/lib/api/hooks/use-workspace-tools";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function UnitActivityScreen() {
+  const [actor, setActor] = useState<string>();
+  const [action, setAction] = useState<string>();
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const parsedProjectId = projectId ? Number(projectId) : undefined;
@@ -44,7 +47,7 @@ export default function UnitActivityScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -60,8 +63,12 @@ export default function UnitActivityScreen() {
         skeletonVariant="compact"
       />
 
+      <View className="flex-row flex-wrap gap-2">
+        <Select value={{value: actor ?? "all", label: actor ?? "Everyone"}} onValueChange={option => setActor(option?.value === "all" ? undefined : option?.value)}><SelectTrigger accessibilityLabel="Filter activity by member" className="rounded-full"><SelectValue placeholder="Everyone" /></SelectTrigger><SelectContent><SelectItem value="all" label="Everyone" />{[...new Set(items.map(item => item.user?.full_name).filter((name): name is string => Boolean(name)))].map(name => <SelectItem key={name} value={name} label={name} />)}</SelectContent></Select>
+        <Select value={{value: action ?? "all", label: action ?? "All types"}} onValueChange={option => setAction(option?.value === "all" ? undefined : option?.value)}><SelectTrigger accessibilityLabel="Filter activity by type" className="rounded-full"><SelectValue placeholder="All types" /></SelectTrigger><SelectContent><SelectItem value="all" label="All types" />{[...new Set(items.map(item => item.action))].map(name => <SelectItem key={name} value={name} label={name} />)}</SelectContent></Select>
+      </View>
       <ActivityGroupList
-        items={items}
+        items={items.filter(item => (!actor || item.user?.full_name === actor) && (!action || item.action === action))}
         showEmpty={!activity.isLoading && !activity.isError}
       />
 

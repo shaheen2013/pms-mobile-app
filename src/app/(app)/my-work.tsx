@@ -1,24 +1,29 @@
 import { router, useLocalSearchParams } from "expo-router";
 import {
-  AlertCircle,
   Calendar,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   Clock3,
+  Flag,
   Layers,
+  ListChecks,
+  MessageSquare,
+  Search,
+  SlidersHorizontal,
+  X,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
-import { PageHeading } from "@/components/layout/page";
 import { LoadMore } from "@/components/ui/api-feedback";
 import { CardListSkeleton } from "@/components/ui/app-skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import { Input } from "@/components/ui/input";
 import {
   PRIORITY_META,
-  PriorityPill,
   StatusPill,
 } from "@/components/ui/semantic-pills";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,7 +36,7 @@ import type { MyTask, TaskPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 const PRIORITIES: { value: "all" | TaskPriority; label: string }[] = [
-  { value: "all", label: "All priorities" },
+  { value: "all", label: "All" },
   { value: "urgent", label: "Urgent" },
   { value: "high", label: "High" },
   { value: "normal", label: "Normal" },
@@ -47,6 +52,36 @@ function isCompletedTask(task: MyTask): boolean {
   );
 }
 
+function todayKey(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function loggedTimeLabel(minutes?: number | null): string {
+  const total = Math.round(Number(minutes) || 0);
+  if (total >= 60) {
+    const hours = Math.floor(total / 60);
+    const remaining = total % 60;
+    return remaining ? `${hours}h ${remaining}m` : `${hours}h`;
+  }
+  return `${total}m`;
+}
+
+function taskDueLabel(dueDate: string, today: string): string {
+  if (dueDate === today) return "Today";
+  const difference =
+    (new Date(`${today}T00:00:00`).getTime() -
+      new Date(`${dueDate}T00:00:00`).getTime()) /
+    86_400_000;
+  if (difference > 0) return `${Math.round(difference)}d overdue`;
+  const date = new Date(`${dueDate}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? dueDate
+    : date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export default function MyWorkScreen() {
   const params = useLocalSearchParams<{ filter?: string }>();
   const filter =
@@ -57,25 +92,217 @@ export default function MyWorkScreen() {
   const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>(
     "all",
   );
+  const [search, setSearch] = useState("");
+  const [showPriorityFilter, setShowPriorityFilter] = useState(false);
+  const [completedExpanded, setCompletedExpanded] = useState(false);
+  const [latestDueFirst, setLatestDueFirst] = useState(false);
 
   const query = useMyTasks();
   const tasksScroll = useInfiniteScroll(query);
-  const allTasks = query.data?.pages.flatMap((p) => p.results) ?? [];
+  const allTasks = useMemo(
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data?.pages],
+  );
+  const today = todayKey();
 
-  const filtered = allTasks.filter((task) => {
-    if (filter === "completed" && !isCompletedTask(task)) return false;
-    if (filter === "active" && isCompletedTask(task)) return false;
-    if (priorityFilter !== "all" && task.priority !== priorityFilter) {
-      return false;
-    }
-    return true;
-  });
+  const filtered = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    return allTasks.filter((task) => {
+      if (filter === "completed" && !isCompletedTask(task)) return false;
+      if (filter === "active" && isCompletedTask(task)) return false;
+      if (priorityFilter !== "all" && task.priority !== priorityFilter) {
+        return false;
+      }
+      if (
+        normalizedSearch &&
+        ![
+          task.title,
+          task.sprint_name,
+          task.status_name,
+          task.due_date ?? "",
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(normalizedSearch)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [allTasks, filter, priorityFilter, search]);
+
+  const completedTasks = filtered
+    .filter(isCompletedTask)
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+  const activeTasks = filtered.filter((task) => !isCompletedTask(task));
+  const compareDueDate = (a: MyTask, b: MyTask) => {
+    const order = (a.due_date ?? "9999-12-31").localeCompare(
+      b.due_date ?? "9999-12-31",
+    );
+    return latestDueFirst ? -order : order;
+  };
+  const overdueTasks = activeTasks
+    .filter((task) => task.due_date && task.due_date < today)
+    .sort(compareDueDate);
+  const dueTodayTasks = activeTasks
+    .filter((task) => task.due_date === today)
+    .sort(compareDueDate);
+  const upcomingTasks = activeTasks
+    .filter((task) => task.due_date && task.due_date > today)
+    .sort(compareDueDate);
+  const noDueDateTasks = activeTasks
+    .filter((task) => !task.due_date)
+    .sort(compareDueDate);
+
+  function renderTask(task: MyTask, overdue = false) {
+    const priority = PRIORITY_META[task.priority];
+    const checklist = task.checklist_progress;
+    return (
+      <Card
+        key={task.id}
+        className={cn(
+          "rounded-xl border-border/70 py-0 shadow-none",
+          overdue && "border-l-[3px] border-l-warning",
+        )}
+      >
+        <Button
+          variant="ghost"
+          className="h-auto justify-start rounded-xl p-2.5"
+          onPress={() =>
+            router.push({
+              pathname: "/tasks/[taskId]",
+              params: {
+                taskId: String(task.id),
+                unitId: String(task.unit_id),
+                projectId: String(task.project_id),
+                milestoneId: String(task.milestone_id),
+                sprintId: String(task.sprint),
+              },
+            })
+          }
+        >
+          <View className="min-w-0 flex-1 gap-1.5">
+            <Text
+              className="text-sm font-bold leading-5 text-foreground"
+              numberOfLines={1}
+            >
+              {task.title}
+            </Text>
+
+            <View className="flex-row items-center gap-1">
+              <Icon as={Layers} size={11} className="text-muted-foreground" />
+              <Text
+                className="text-caption text-muted-foreground"
+                numberOfLines={1}
+              >
+                {task.sprint_name}
+              </Text>
+            </View>
+
+            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+              <StatusPill
+                label={task.status_name}
+                className="px-1.5 py-0"
+              />
+              {task.due_date ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={Calendar}
+                    size={11}
+                    className={overdue ? "text-warning" : "text-primary"}
+                  />
+                  <Text
+                    className={cn(
+                      "text-micro font-semibold",
+                      overdue ? "text-warning" : "text-primary",
+                    )}
+                  >
+                    {taskDueLabel(task.due_date, today)}
+                  </Text>
+                </View>
+              ) : null}
+              <View className="flex-row items-center gap-1">
+                <Icon
+                  as={Flag}
+                  size={11}
+                  className={priority.idleText}
+                />
+                <Text
+                  className={cn(
+                    "text-micro font-semibold capitalize",
+                    priority.idleText,
+                  )}
+                >
+                  {task.priority}
+                </Text>
+              </View>
+              {task.total_working_time ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={Clock3}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {loggedTimeLabel(task.total_working_time)}
+                  </Text>
+                </View>
+              ) : null}
+              {checklist && checklist.total > 0 ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={ListChecks}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {checklist.completed}/{checklist.total}
+                  </Text>
+                </View>
+              ) : null}
+              {task.comment_count ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={MessageSquare}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {task.comment_count}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Button>
+      </Card>
+    );
+  }
+
+  function renderGroup(title: string, tasks: MyTask[], overdue = false) {
+    if (tasks.length === 0) return null;
+    return (
+      <View key={title} className="gap-2.5">
+        <Text
+          className={cn(
+            "text-xs font-bold",
+            overdue ? "text-warning" : "text-muted-foreground",
+          )}
+        >
+          {title} · {tasks.length}
+        </Text>
+        <View className="gap-2.5">
+          {tasks.map((task) => renderTask(task, overdue))}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View nativeID="tab-panel-my-work" className="flex-1 bg-background">
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-24 pt-5"
+        contentContainerClassName="gap-4 px-5 pb-24 pt-4"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -85,92 +312,130 @@ export default function MyWorkScreen() {
         }
         {...tasksScroll.scrollViewProps}
       >
-        <PageHeading
-          title="My Work"
-          description="Your assigned tasks across all sprints."
-        />
-
-        <CreateTaskDialog />
-
         <Tabs
           value={filter}
           onValueChange={(value) => router.setParams({ filter: value })}
         >
           <TabsList className="h-11 w-full rounded-xl">
             <TabsTrigger value="all" className="h-9 flex-1">
-              <Text className="text-xs">All ({allTasks.length})</Text>
+              <Text className="text-xs">All {allTasks.length}</Text>
             </TabsTrigger>
             <TabsTrigger value="active" className="h-9 flex-1">
-              <Text className="text-xs">Active</Text>
+              <Text className="text-xs">
+                Active {allTasks.filter((task) => !isCompletedTask(task)).length}
+              </Text>
             </TabsTrigger>
             <TabsTrigger value="completed" className="h-9 flex-1">
-              <Text className="text-xs">Completed</Text>
+              <Text className="text-xs">
+                Completed{" "}
+                {allTasks.filter((task) => isCompletedTask(task)).length}
+              </Text>
             </TabsTrigger>
           </TabsList>
         </Tabs>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2"
-        >
-          {PRIORITIES.map((item) => {
-            const active = priorityFilter === item.value;
-            const meta =
-              item.value === "all" ? null : PRIORITY_META[item.value];
-            return (
+        <View className="flex-row items-center gap-2">
+          <View className="h-11 flex-1 flex-row items-center rounded-xl border border-border/70 bg-card px-3">
+            <Icon as={Search} size={17} className="text-muted-foreground" />
+            <Input
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search my tasks"
+              accessibilityLabel="Search my tasks"
+              className="h-10 flex-1 border-0 bg-transparent px-2 shadow-none"
+              returnKeyType="search"
+            />
+            {search.length > 0 ? (
               <Pressable
-                key={item.value}
                 accessibilityRole="button"
-                onPress={() => setPriorityFilter(item.value)}
-                className={cn(
-                  "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
-                  active
-                    ? meta
-                      ? meta.activeClass
-                      : "border-brand-navy bg-brand-navy"
-                    : meta
-                      ? meta.idleClass
-                      : "border-border/80 bg-card",
-                )}
+                accessibilityLabel="Clear task search"
+                onPress={() => setSearch("")}
+                hitSlop={8}
               >
-                {meta ? (
-                  <View
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      active ? "bg-white" : meta.dot,
-                    )}
-                  />
-                ) : null}
-                <Text
+                <Icon
+                  as={X}
+                  size={16}
+                  className="text-muted-foreground"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+          <Button
+            variant={showPriorityFilter ? "secondary" : "outline"}
+            size="icon"
+            className="size-11 rounded-xl"
+            accessibilityLabel="Toggle task filters"
+            accessibilityState={{ selected: showPriorityFilter }}
+            onPress={() => setShowPriorityFilter((visible) => !visible)}
+          >
+            <Icon
+              as={SlidersHorizontal}
+              size={17}
+              className="text-foreground"
+            />
+          </Button>
+        </View>
+
+        {showPriorityFilter ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2"
+          >
+            {PRIORITIES.map((item) => {
+              const active = priorityFilter === item.value;
+              const meta =
+                item.value === "all" ? null : PRIORITY_META[item.value];
+              return (
+                <Pressable
+                  key={item.value}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter priority ${item.label}`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setPriorityFilter(item.value)}
                   className={cn(
-                    "text-xs font-semibold",
+                    "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
                     active
-                      ? "text-white"
+                      ? meta
+                        ? meta.activeClass
+                        : "border-brand-navy bg-brand-navy"
                       : meta
-                        ? meta.idleText
-                        : "text-foreground",
+                        ? meta.idleClass
+                        : "border-border/80 bg-card",
                   )}
                 >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                  {meta ? (
+                    <View
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        active ? "bg-white" : meta.dot,
+                      )}
+                    />
+                  ) : null}
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      active
+                        ? "text-white"
+                        : meta
+                          ? meta.idleText
+                          : "text-foreground",
+                    )}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {query.isError ? (
           <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
             <CardContent className="gap-3 p-4">
-              <View className="flex-row items-center gap-2">
-                <Icon as={AlertCircle} size={18} className="text-destructive" />
-                <Text className="flex-1 text-sm text-destructive">
-                  {getApiErrorMessage(
-                    query.error,
-                    "Unable to load your tasks.",
-                  )}
-                </Text>
-              </View>
+              <Text className="text-sm text-destructive">
+                {getApiErrorMessage(query.error, "Unable to load your tasks.")}
+              </Text>
               <Button
                 variant="outline"
                 size="sm"
@@ -186,88 +451,75 @@ export default function MyWorkScreen() {
           <CardListSkeleton count={3} />
         ) : null}
 
-        <View className="gap-3">
-          {filtered.map((task) => {
-            return (
-              <Card
-                key={task.id}
-                className="rounded-2xl border-border/70 py-0 shadow-none"
-              >
-                <Button
-                  variant="ghost"
-                  className="h-auto justify-start gap-3 rounded-2xl p-4"
-                  onPress={() =>
-                    router.push({
-                      pathname: "/tasks/[taskId]",
-                      params: {
-                        taskId: String(task.id),
-                        unitId: String(task.unit_id),
-                        projectId: String(task.project_id),
-                        milestoneId: String(task.milestone_id),
-                        sprintId: String(task.sprint),
-                      },
-                    })
-                  }
-                >
-                  <View className="flex-1 gap-2">
-                    <View className="flex-row items-center justify-between gap-2">
-                      <PriorityPill priority={task.priority} />
-                      <StatusPill label={task.status_name} />
-                    </View>
+        {filter !== "completed" && activeTasks.length > 0 ? (
+          <View className="flex-row items-center justify-between">
+            <Text className="text-caption text-muted-foreground">
+              {overdueTasks.length} overdue · {dueTodayTasks.length} due today
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sort tasks by due date"
+              onPress={() => setLatestDueFirst((latest) => !latest)}
+              className="flex-row items-center gap-1"
+            >
+              <Text className="text-caption font-semibold text-primary">
+                Sort: {latestDueFirst ? "Latest due" : "Due date"}
+              </Text>
+              <Icon
+                as={ChevronDown}
+                size={13}
+                className="text-primary"
+              />
+            </Pressable>
+          </View>
+        ) : null}
 
-                    <Text
-                      className="text-sm font-semibold leading-5"
-                      numberOfLines={2}
-                    >
-                      {task.title}
+        <View className="gap-4">
+          {filter === "completed" ? (
+            <View className="gap-2.5">
+              {completedTasks.map((task) => renderTask(task))}
+            </View>
+          ) : (
+            <>
+              {renderGroup("Overdue", overdueTasks, true)}
+              {renderGroup("Today", dueTodayTasks)}
+              {renderGroup("Upcoming", upcomingTasks)}
+              {renderGroup("No due date", noDueDateTasks)}
+
+              {filter === "all" && completedTasks.length > 0 ? (
+                <View className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: completedExpanded }}
+                    onPress={() => setCompletedExpanded((expanded) => !expanded)}
+                    className="h-12 flex-row items-center gap-2.5 px-4"
+                  >
+                    <Icon
+                      as={CircleCheck}
+                      size={17}
+                      className="text-success"
+                    />
+                    <Text className="flex-1 text-sm font-semibold text-foreground">
+                      Completed
                     </Text>
-
-                    <View className="flex-row flex-wrap items-center gap-3">
-                      <View className="flex-row items-center gap-1">
-                        <Icon
-                          as={Layers}
-                          size={12}
-                          className="text-muted-foreground"
-                        />
-                        <Text className="text-caption text-muted-foreground">
-                          {task.sprint_name}
-                        </Text>
-                      </View>
-                      {task.due_date ? (
-                        <View className="flex-row items-center gap-1">
-                          <Icon
-                            as={Calendar}
-                            size={12}
-                            className="text-muted-foreground"
-                          />
-                          <Text className="text-caption text-muted-foreground">
-                            {task.due_date}
-                          </Text>
-                        </View>
-                      ) : null}
-                      {task.total_working_time ? (
-                        <View className="flex-row items-center gap-1">
-                          <Icon
-                            as={Clock3}
-                            size={12}
-                            className="text-muted-foreground"
-                          />
-                          <Text className="text-caption text-muted-foreground">
-                            {Math.round(task.total_working_time)}m
-                          </Text>
-                        </View>
-                      ) : null}
+                    <Text className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                      {completedTasks.length}
+                    </Text>
+                    <Icon
+                      as={completedExpanded ? ChevronDown : ChevronRight}
+                      size={16}
+                      className="text-muted-foreground"
+                    />
+                  </Pressable>
+                  {completedExpanded ? (
+                    <View className="gap-2.5 border-t border-border/60 p-3">
+                      {completedTasks.map((task) => renderTask(task))}
                     </View>
-                  </View>
-                  <Icon
-                    as={ChevronRight}
-                    size={18}
-                    className="text-muted-foreground"
-                  />
-                </Button>
-              </Card>
-            );
-          })}
+                  ) : null}
+                </View>
+              ) : null}
+            </>
+          )}
 
           <LoadMore {...query} label="Load more tasks" />
 
@@ -278,12 +530,15 @@ export default function MyWorkScreen() {
               <Text className="text-center text-sm leading-6 text-muted-foreground">
                 {filter === "completed"
                   ? "Complete a task and it will appear here."
-                  : "No assigned tasks found in this filter."}
+                  : search.trim()
+                    ? "No tasks match your search."
+                    : "No assigned tasks found in this filter."}
               </Text>
             </Card>
           ) : null}
         </View>
       </ScrollView>
+      <CreateTaskDialog floating onCreated={() => void query.refetch()} />
     </View>
   );
 }

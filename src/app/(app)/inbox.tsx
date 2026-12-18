@@ -1,5 +1,7 @@
 import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import {
+  Check,
   ChevronRight,
   Hash,
   Lock,
@@ -8,13 +10,20 @@ import {
   Settings2,
   X,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  SheetScrollView,
+} from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,69 +36,108 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { ChannelList } from "@/features/communication/channel-list";
+import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import { useChannels } from "@/lib/api/hooks/use-communication";
 import {
+  useSlackAction,
   useSlackChannels,
   useSlackProjects,
   useSlackWorkspaces,
 } from "@/lib/api/hooks/use-slack";
+import { slackApi } from "@/lib/api/slack";
 import type { SlackWorkspace } from "@/lib/api/types/slack";
 import { cn } from "@/lib/utils";
-import { useChatStore } from "@/store/use-chat-store";
+import { useAuthStore } from "@/store/use-auth-store";
 
 type InboxTab = "channels" | "slack";
 
+const SLACK_BENEFITS = [
+  "Read and reply to Slack channels",
+  "Get all notifications in one place",
+  "Choose which channels to sync",
+] as const;
+
 export default function InboxScreen() {
   const [tab, setTab] = useState<InboxTab>("channels");
-  const connected = useChatStore((s) => s.connected);
+  const [selectedProjectId, setSelectedProjectId] = useState<number>();
+  const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
+  const projects = useBusinessUnitProjects(unitId);
+
+  const activeProject = useMemo(
+    () =>
+      projects.data?.find((p) => p.id === selectedProjectId) ??
+      projects.data?.find((p) => p.active) ??
+      projects.data?.[0],
+    [projects.data, selectedProjectId],
+  );
+  const channels = useChannels(activeProject?.id);
+  const unreadChannelCount = useMemo(
+    () =>
+      (channels.data ?? []).filter((ch) => (ch.unread_count ?? 0) > 0).length,
+    [channels.data],
+  );
 
   return (
     <View nativeID="tab-panel-inbox" className="flex-1 bg-background">
-      <View className="gap-2.5 border-b border-border/60 bg-background px-4 pb-3 pt-3">
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2">
-            <Text
-              role="heading"
-              aria-level={1}
-              className="text-xl font-bold tracking-tight text-foreground"
-            >
-              Inbox
-            </Text>
-            {connected ? (
-              <View className="flex-row items-center gap-1 rounded-full bg-pastel-success px-2 py-0.5">
-                <View className="size-1.5 rounded-full bg-success" />
-                <Text className="text-micro font-bold text-success">Live</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
+      <View className="bg-background px-4 pb-2 pt-3.5">
         <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
-          <TabsList className="h-10 w-full rounded-xl p-1">
-            <TabsTrigger value="channels" className="flex-1 rounded-lg px-2">
+          <TabsList className="h-11 w-full rounded-2xl border border-border/70 bg-secondary p-1">
+            <TabsTrigger value="channels" className="flex-1 rounded-xl px-2">
               <View className="flex-row items-center justify-center gap-1.5">
                 <Icon
                   as={Hash}
-                  size={13}
+                  size={14}
                   className={
                     tab === "channels" ? "text-white" : "text-muted-foreground"
                   }
                 />
-                <Text numberOfLines={1} className="text-xs font-semibold">
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "text-xs font-semibold",
+                    tab === "channels"
+                      ? "text-white"
+                      : "text-muted-foreground",
+                  )}
+                >
                   Channels
                 </Text>
+                {unreadChannelCount > 0 ? (
+                  <View
+                    className={cn(
+                      "min-w-4.5 items-center justify-center rounded-full px-1.5 py-0.5",
+                      tab === "channels" ? "bg-white" : "bg-primary",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold leading-none",
+                        tab === "channels" ? "text-brand-navy" : "text-white",
+                      )}
+                    >
+                      {unreadChannelCount > 99 ? "99+" : unreadChannelCount}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </TabsTrigger>
 
-            <TabsTrigger value="slack" className="flex-1 rounded-lg px-2">
+            <TabsTrigger value="slack" className="flex-1 rounded-xl px-2">
               <View className="flex-row items-center justify-center gap-1.5">
                 <Icon
                   as={MessageSquare}
-                  size={13}
+                  size={14}
                   className={
                     tab === "slack" ? "text-white" : "text-muted-foreground"
                   }
                 />
-                <Text numberOfLines={1} className="text-xs font-semibold">
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "text-xs font-semibold",
+                    tab === "slack" ? "text-white" : "text-muted-foreground",
+                  )}
+                >
                   Slack
                 </Text>
               </View>
@@ -98,7 +146,14 @@ export default function InboxScreen() {
         </Tabs>
       </View>
 
-      {tab === "channels" ? <ChannelList /> : <InboxSlackPanel />}
+      {tab === "channels" ? (
+        <ChannelList
+          selectedProjectId={activeProject?.id}
+          onSelectProjectId={setSelectedProjectId}
+        />
+      ) : (
+        <InboxSlackPanel />
+      )}
     </View>
   );
 }
@@ -165,7 +220,7 @@ function InboxSlackWorkspaceSection({
         return (
           <Card
             key={channel.id}
-            className="overflow-hidden rounded-2xl border-border/70 bg-card py-0 shadow-none"
+            className="overflow-hidden rounded-2xl border-border/75 bg-card py-0 shadow-none"
           >
             <Pressable
               accessibilityRole="button"
@@ -184,14 +239,14 @@ function InboxSlackWorkspaceSection({
             >
               <View
                 className={cn(
-                  "size-10 items-center justify-center rounded-xl",
-                  isPrivate ? "bg-pastel-planning" : "bg-pastel-info",
+                  "size-11 items-center justify-center rounded-xl",
+                  isPrivate ? "bg-pastel-warning" : "bg-pastel-info",
                 )}
               >
                 <Icon
                   as={isPrivate ? Lock : Hash}
                   size={18}
-                  className={isPrivate ? "text-planning" : "text-primary"}
+                  className={isPrivate ? "text-warning" : "text-primary"}
                 />
               </View>
               <View className="min-w-0 flex-1 gap-0.5">
@@ -233,6 +288,11 @@ function InboxSlackPanel() {
   const list = projects.data ?? [];
   const [selectedProjectId, setSelectedProjectId] = useState<string>();
   const [search, setSearch] = useState("");
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteLink, setInviteLink] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const action = useSlackAction();
+
   const project =
     list.find((p) => p.id === selectedProjectId) ??
     list.find((p) => p.invited_channel_count > 0) ??
@@ -240,10 +300,55 @@ function InboxSlackPanel() {
   const projectId = Number(project?.id) || 0;
   const workspaces = useSlackWorkspaces(projectId);
 
+  const hasWorkspaces = (workspaces.data?.length ?? 0) > 0;
+  const showConnectHero =
+    !projects.isLoading &&
+    !projects.isError &&
+    !workspaces.isLoading &&
+    !workspaces.isError &&
+    (list.length === 0 || !hasWorkspaces);
+
+  async function handleConnectWorkspace() {
+    if (!project?.can_manage || projectId <= 0) {
+      router.push("/slack");
+      return;
+    }
+    try {
+      const auth = await action.mutateAsync(() => slackApi.install(projectId));
+      const authorizeUrl = (auth as { authorize_url?: string })?.authorize_url;
+      if (authorizeUrl && /^https:\/\//.test(authorizeUrl)) {
+        await WebBrowser.openBrowserAsync(authorizeUrl);
+      } else {
+        router.push("/slack");
+      }
+    } catch {
+      router.push("/slack");
+    }
+  }
+
+  async function handleOpenInviteLink() {
+    const trimmed = inviteLink.trim();
+    if (!trimmed) {
+      setInviteError("Paste a Slack invite link to continue.");
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setInviteError("Enter a valid https:// Slack invite link.");
+      return;
+    }
+    setInviteError(null);
+    setInviteOpen(false);
+    setInviteLink("");
+    await WebBrowser.openBrowserAsync(trimmed);
+  }
+
   return (
     <ScrollView
       className="flex-1"
-      contentContainerClassName="gap-3.5 px-4 pb-10 pt-3"
+      contentContainerClassName={cn(
+        "gap-3.5 px-4 pb-10 pt-2",
+        showConnectHero && "flex-grow justify-center pb-20",
+      )}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -255,65 +360,69 @@ function InboxSlackPanel() {
         />
       }
     >
-      <View className="flex-row items-center gap-2">
-        {project ? (
-          <View className="flex-1">
-            <Select
-              value={{ value: project.id, label: project.name }}
-              onValueChange={(option) => {
-                if (option) setSelectedProjectId(option.value);
-              }}
+      {hasWorkspaces ? (
+        <>
+          <View className="flex-row items-center gap-2">
+            {project ? (
+              <View className="flex-1">
+                <Select
+                  value={{ value: project.id, label: project.name }}
+                  onValueChange={(option) => {
+                    if (option) setSelectedProjectId(option.value);
+                  }}
+                >
+                  <SelectTrigger
+                    accessibilityLabel="Select Slack project"
+                    className="h-10 rounded-full border-border/80 bg-card px-3.5 py-0 shadow-none"
+                  >
+                    <SelectValue placeholder="Select project" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {list.map((p) => (
+                      <SelectItem key={p.id} value={p.id} label={p.name} />
+                    ))}
+                  </SelectContent>
+                </Select>
+              </View>
+            ) : (
+              <View className="flex-1" />
+            )}
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-10 gap-1.5 rounded-full border-border/80 bg-card px-3.5 shadow-none"
+              accessibilityLabel="Manage Slack workspaces"
+              onPress={() => router.push("/slack")}
             >
-              <SelectTrigger
-                accessibilityLabel="Select Slack project"
-                className="h-10 rounded-xl border-border/80 bg-card py-0 shadow-none"
-              >
-                <SelectValue placeholder="Select project" />
-              </SelectTrigger>
-              <SelectContent>
-                {list.map((p) => (
-                  <SelectItem key={p.id} value={p.id} label={p.name} />
-                ))}
-              </SelectContent>
-            </Select>
+              <Icon as={Settings2} size={14} className="text-primary" />
+              <Text className="text-xs font-semibold text-foreground">
+                Manage
+              </Text>
+            </Button>
           </View>
-        ) : (
-          <View className="flex-1" />
-        )}
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-10 gap-1.5 rounded-xl border-border/80 bg-card px-3 shadow-none"
-          accessibilityLabel="Manage Slack workspaces"
-          onPress={() => router.push("/slack")}
-        >
-          <Icon as={Settings2} size={14} className="text-primary" />
-          <Text className="text-xs font-semibold text-foreground">Manage</Text>
-        </Button>
-      </View>
-
-      {(workspaces.data?.length ?? 0) > 0 ? (
-        <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
-          <Icon as={Search} size={15} className="text-muted-foreground" />
-          <Input
-            accessibilityLabel="Search Slack channels"
-            placeholder="Filter Slack channels..."
-            value={search}
-            onChangeText={setSearch}
-            className="h-10 flex-1 border-0 bg-transparent px-2 shadow-none"
-          />
-          {search.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear Slack search"
-              onPress={() => setSearch("")}
-              className="size-6 items-center justify-center rounded-full bg-secondary"
-            >
-              <Icon as={X} size={12} className="text-muted-foreground" />
-            </Pressable>
-          ) : null}
-        </View>
+          <View className="h-11 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card px-3.5">
+            <Icon as={Search} size={15} className="text-muted-foreground" />
+            <Input
+              accessibilityLabel="Search Slack channels"
+              placeholder="Filter Slack channels..."
+              value={search}
+              onChangeText={setSearch}
+              className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+            />
+            {search.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear Slack search"
+                onPress={() => setSearch("")}
+                className="size-6 items-center justify-center rounded-full bg-secondary"
+              >
+                <Icon as={X} size={12} className="text-muted-foreground" />
+              </Pressable>
+            ) : null}
+          </View>
+        </>
       ) : null}
 
       <ApiFeedback
@@ -335,26 +444,123 @@ function InboxSlackPanel() {
         />
       ))}
 
-      {!projects.isLoading &&
-      !projects.isError &&
-      !workspaces.isLoading &&
-      !workspaces.isError &&
-      (list.length === 0 || (workspaces.data?.length ?? 0) === 0) ? (
-        <View className="gap-3 pt-2">
-          <EmptyState
-            icon={MessageSquare}
-            title="No Slack workspaces connected"
-            description="Connect or link a Slack workspace to view invited channels and reply directly from Inbox."
-          />
-          <Button
-            variant="navy"
-            className="h-11 rounded-xl"
-            onPress={() => router.push("/slack")}
-          >
-            <Text className="text-sm font-semibold text-white">Open Slack</Text>
-          </Button>
+      {showConnectHero ? (
+        <View className="items-center gap-5 px-3 py-4">
+          <View className="size-16 items-center justify-center rounded-2xl bg-pastel-info">
+            <Icon as={MessageSquare} size={28} className="text-primary" />
+          </View>
+
+          <View className="items-center gap-1.5">
+            <Text className="text-center text-lg font-bold tracking-tight text-foreground">
+              Connect your Slack workspace
+            </Text>
+            <Text className="max-w-xs text-center text-xs leading-5 text-muted-foreground">
+              See the channels you&apos;re invited to and reply without leaving
+              Inbox.
+            </Text>
+          </View>
+
+          <View className="w-full max-w-xs gap-2.5">
+            {SLACK_BENEFITS.map((benefit) => (
+              <View key={benefit} className="flex-row items-center gap-3">
+                <View className="size-6 items-center justify-center rounded-full bg-pastel-info">
+                  <Icon as={Check} size={13} className="text-primary" />
+                </View>
+                <Text className="flex-1 text-xs font-medium text-foreground">
+                  {benefit}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <View className="w-full max-w-xs gap-2.5 pt-1">
+            <Button
+              variant="navy"
+              className="h-12 w-full rounded-full"
+              disabled={action.isPending}
+              onPress={() => void handleConnectWorkspace()}
+            >
+              <Text className="text-sm font-semibold text-white">
+                {action.isPending
+                  ? "Connecting..."
+                  : "Connect Slack workspace"}
+              </Text>
+            </Button>
+
+            <Button
+              variant="outline"
+              className="h-12 w-full rounded-full border-border/80 bg-card shadow-none"
+              onPress={() => {
+                setInviteError(null);
+                setInviteOpen(true);
+              }}
+            >
+              <Text className="text-sm font-semibold text-brand-navy dark:text-foreground">
+                I have an invite link
+              </Text>
+            </Button>
+          </View>
+
+          <Text className="text-center text-micro text-muted-foreground">
+            You approve access in Slack and can disconnect any time.
+          </Text>
         </View>
       ) : null}
+
+      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="pr-10 text-left">
+            <DialogTitle className="text-lg font-bold">
+              Join Slack workspace
+            </DialogTitle>
+            <DialogDescription>
+              Paste your Slack invite URL or open Slack settings to link an
+              existing workspace.
+            </DialogDescription>
+          </DialogHeader>
+
+          <SheetScrollView contentContainerClassName="gap-3 pb-2">
+            <Input
+              accessibilityLabel="Slack invite link"
+              placeholder="https://join.slack.com/t/..."
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={inviteLink}
+              onChangeText={setInviteLink}
+              className="h-11 rounded-xl"
+            />
+            {inviteError ? (
+              <Text className="text-xs font-medium text-destructive">
+                {inviteError}
+              </Text>
+            ) : null}
+          </SheetScrollView>
+
+          <View className="flex-row gap-2 border-t border-border/50 pt-2.5">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              onPress={() => {
+                setInviteOpen(false);
+                router.push("/slack");
+              }}
+            >
+              <Text className="text-xs font-semibold">Manage Slack</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="flex-1 rounded-xl"
+              onPress={() => void handleOpenInviteLink()}
+            >
+              <Text className="text-xs font-semibold text-white">
+                Open invite
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
     </ScrollView>
   );
 }

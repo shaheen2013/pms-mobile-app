@@ -4,7 +4,12 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
+  CheckSquare,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  History,
+  MoreVertical,
   Pencil,
   Plus,
   Search,
@@ -13,43 +18,54 @@ import {
   X,
   Zap,
 } from "lucide-react-native";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import {
   addDaysIso,
   DateTimePickerField,
   todayIsoDate,
 } from "@/components/ui/date-time-picker";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useDialogSheetMetrics,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import {
-  PriorityPicker,
-  PriorityPill,
-  StatusPill,
-} from "@/components/ui/semantic-pills";
+import { PriorityPicker } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
+import { ChooseSprintSheet } from "@/features/milestones/choose-sprint-sheet";
 import {
   SprintFormSheet,
   type SprintFormSeed,
 } from "@/features/milestones/milestone-sprint-sheets";
+import { MoveTaskSheet } from "@/features/milestones/move-task-sheet";
+import {
+  formatRelativeDueText,
+  formatShortDate,
+  getMilestoneStatusInfo,
+  getMilestoneSummaryFromList,
+  getSprintCategory,
+  getSprintCategoryLabel,
+  getTaskAssigneesDisplay,
+  getTaskStatusTone,
+  getToneClasses,
+} from "@/features/milestones/project-ui-helpers";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import {
@@ -57,6 +73,7 @@ import {
   useCreateTask,
   useDeleteSprint,
   useMilestoneSprints,
+  useProjectMilestones,
   useSprintStatuses,
   useSprintTasks,
   useUpdateSprint,
@@ -65,64 +82,13 @@ import {
   useFavorites,
   useToggleFavorite,
 } from "@/lib/api/hooks/use-search-favorites";
+import { qk } from "@/lib/api/query-keys";
+import { updateSprintTaskStatus } from "@/lib/api/tasks";
+import type { SprintStatus, SprintTask } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 type TaskPriority = "urgent" | "high" | "normal" | "low";
-
-const PRIORITY_STYLE: Record<
-  TaskPriority,
-  {
-    bar: string;
-    dot: string;
-    pillBg: string;
-    pillText: string;
-    idleClass: string;
-    idleText: string;
-    activeClass: string;
-    label: string;
-  }
-> = {
-  urgent: {
-    bar: "bg-destructive",
-    dot: "bg-destructive",
-    pillBg: "bg-destructive/12",
-    pillText: "text-destructive",
-    idleClass: "border-destructive/30 bg-destructive/8",
-    idleText: "text-destructive",
-    activeClass: "border-destructive bg-destructive",
-    label: "Urgent",
-  },
-  high: {
-    bar: "bg-warning",
-    dot: "bg-warning",
-    pillBg: "bg-pastel-warning",
-    pillText: "text-warning",
-    idleClass: "border-warning/35 bg-pastel-warning/75",
-    idleText: "text-warning",
-    activeClass: "border-warning bg-warning",
-    label: "High",
-  },
-  normal: {
-    bar: "bg-primary",
-    dot: "bg-primary",
-    pillBg: "bg-pastel-info",
-    pillText: "text-primary",
-    idleClass: "border-pastel-info-border bg-pastel-info/75",
-    idleText: "text-primary",
-    activeClass: "border-primary bg-primary",
-    label: "Normal",
-  },
-  low: {
-    bar: "bg-success",
-    dot: "bg-success",
-    pillBg: "bg-pastel-success",
-    pillText: "text-success",
-    idleClass: "border-success/30 bg-pastel-success/75",
-    idleText: "text-success",
-    activeClass: "border-success bg-success",
-    label: "Low",
-  },
-};
 
 export default function MilestoneSprintsScreen() {
   const params = useLocalSearchParams<{
@@ -138,17 +104,30 @@ export default function MilestoneSprintsScreen() {
   const milestoneId = Number(params.milestoneId);
   const initialSprintId = Number(params.sprintId) || undefined;
 
+  const milestonesQuery = useProjectMilestones(unitId, projectId);
   const sprintsQuery = useMilestoneSprints(unitId, projectId, milestoneId);
-  const sprints = sprintsQuery.data ?? [];
-  const sprintListRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const sprints = useMemo(
+    () => sprintsQuery.data ?? [],
+    [sprintsQuery.data],
+  );
   const [selectedSprintId, setSelectedSprintId] = useState<number | undefined>(
     initialSprintId,
+  );
+  const [recentSprintIds, setRecentSprintIds] = useState<number[]>([]);
+
+  const currentSprint = useMemo(
+    () => sprints.find((s) => s.is_active) ?? sprints[0],
+    [sprints],
   );
 
   const activeSprint =
     sprints.find((s) => s.id === selectedSprintId) ??
-    sprints.find((s) => s.is_active) ??
+    currentSprint ??
     sprints[0];
+
+  const activeSprintIndex = activeSprint
+    ? sprints.findIndex((s) => s.id === activeSprint.id)
+    : -1;
 
   const scope = {
     unitId,
@@ -189,8 +168,15 @@ export default function MilestoneSprintsScreen() {
             "milestone" && (f.milestone_id ?? f.target_id) === milestoneId,
       ) ??
       false);
+
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [taskSearch, setTaskSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Sheet visibility states
+  const [chooseSprintOpen, setChooseSprintOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [movingTask, setMovingTask] = useState<SprintTask | null>(null);
 
   // Task creation sheet state
   const [createOpen, setCreateOpen] = useState(false);
@@ -212,6 +198,33 @@ export default function MilestoneSprintsScreen() {
     name: string;
   } | null>(null);
 
+  const qc = useQueryClient();
+  const moveTaskMutation = useMutation({
+    mutationFn: ({ taskId, statusId }: { taskId: number; statusId: number }) =>
+      updateSprintTaskStatus({ ...scope, taskId }, statusId),
+    onSuccess: () => {
+      setMovingTask(null);
+      void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.boardView(
+          unitId,
+          projectId,
+          milestoneId,
+          activeSprint?.id ?? 0,
+        ),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.sprints.all(unitId, projectId, milestoneId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.all(unitId, projectId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.projectDashboard(unitId, projectId),
+      });
+    },
+  });
+
   const statuses = useMemo(
     () => statusesQuery.data ?? [],
     [statusesQuery.data],
@@ -219,14 +232,14 @@ export default function MilestoneSprintsScreen() {
   const tasks = useMemo(() => {
     const direct = tasksQuery.data ?? [];
     if (direct.length > 0) return direct;
-    const fromStatuses = statuses.flatMap((st) =>
+    return statuses.flatMap((st) =>
       (st.tasks ?? []).map((t) => ({
         ...t,
         status_name: t.status_name || st.name,
       })),
     );
-    return fromStatuses;
   }, [tasksQuery.data, statuses]);
+
   const defaultStatus = statuses[0]?.id;
   const tasksLoading =
     tasks.length === 0 &&
@@ -239,18 +252,75 @@ export default function MilestoneSprintsScreen() {
       const key = t.status_name || "Other";
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    return [...counts.entries()];
-  }, [tasks]);
+    const ordered: [string, number][] = [];
+    for (const st of statuses) {
+      const c = counts.get(st.name);
+      if (c && c > 0) {
+        ordered.push([st.name, c]);
+        counts.delete(st.name);
+      }
+    }
+    for (const entry of counts.entries()) {
+      ordered.push(entry);
+    }
+    return ordered;
+  }, [statuses, tasks]);
 
   const filteredTasks = useMemo(() => {
     const q = taskSearch.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (statusFilter !== "all" && (t.status_name || "Other") !== statusFilter)
+      if (
+        statusFilter !== "all" &&
+        (t.status_name || "Other") !== statusFilter
+      ) {
         return false;
+      }
       if (q && !t.title.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [tasks, statusFilter, taskSearch]);
+
+  const milestoneDetail = getMilestoneSummaryFromList(
+    milestonesQuery.data,
+    milestoneId,
+  );
+  const milestoneName =
+    milestoneDetail?.name ?? params.title ?? "Milestone Sprints";
+  const milestonePct = milestoneDetail
+    ? Math.min(
+        100,
+        Math.max(0, Math.round(milestoneDetail.progress_percent)),
+      )
+    : sprints.length > 0
+      ? Math.round(
+          sprints.reduce((acc, s) => acc + s.progress_percent, 0) /
+            sprints.length,
+        )
+      : 0;
+  const milestoneStatusInfo = getMilestoneStatusInfo({
+    status: milestoneDetail?.status,
+    is_active: milestoneDetail?.is_active ?? true,
+    end_date: milestoneDetail?.end_date,
+    pct: milestonePct,
+    sprints_count: sprints.length,
+  });
+  const milestoneTone = getToneClasses(milestoneStatusInfo.tone);
+  const milestoneDateLabel = formatShortDate(milestoneDetail?.end_date);
+  const milestoneRelLabel = formatRelativeDueText(
+    milestoneDetail?.end_date,
+    milestoneStatusInfo.label === "Done",
+  );
+  const milestoneDueText = [milestoneDateLabel, milestoneRelLabel]
+    .filter(Boolean)
+    .join(" · ");
+
+  function selectSprintById(sprintId: number) {
+    setSelectedSprintId(sprintId);
+    setStatusFilter("all");
+    setRecentSprintIds((prev) =>
+      [sprintId, ...prev.filter((id) => id !== sprintId)].slice(0, 4),
+    );
+  }
 
   async function handleCreateTask() {
     const trimmed = newTitle.trim();
@@ -313,13 +383,25 @@ export default function MilestoneSprintsScreen() {
     );
   }
 
+  const activeSprintPct = activeSprint
+    ? Math.min(100, Math.max(0, Math.round(activeSprint.progress_percent)))
+    : 0;
+  const activeSprintCatLabel = activeSprint
+    ? getSprintCategoryLabel(getSprintCategory(activeSprint))
+    : "";
+  const isViewingNonCurrent =
+    Boolean(currentSprint) &&
+    Boolean(activeSprint) &&
+    currentSprint!.id !== activeSprint!.id;
+
   return (
     <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
+        {/* Navy Header */}
         <SafeAreaView
           edges={["top"]}
-          className="flex-row items-center gap-2.5 px-4 py-3"
+          className="flex-row items-center gap-3 px-4 py-3"
         >
           <Button
             variant="navyGhost"
@@ -332,63 +414,60 @@ export default function MilestoneSprintsScreen() {
           </Button>
           <View className="flex-1">
             <Text className="text-base font-bold text-white" numberOfLines={1}>
-              {params.title ?? "Milestone Sprints"}
+              {milestoneName}
             </Text>
             <Text className="text-xs text-blue-200">
-              {sprints.length} {sprints.length === 1 ? "sprint" : "sprints"}
+              {sprints.length.toLocaleString()}{" "}
+              {sprints.length === 1 ? "sprint" : "sprints"}
             </Text>
           </View>
-          {milestoneId > 0 ? (
+          <View className="flex-row items-center gap-2">
+            {milestoneId > 0 ? (
+              <Button
+                variant="navyGhost"
+                size="icon"
+                className="size-10"
+                accessibilityLabel={
+                  starred ? "Unstar milestone" : "Star milestone"
+                }
+                disabled={toggleFav.isPending}
+                onPress={() => {
+                  toggleFav.mutate(
+                    {
+                      content_type: "pms.milestone",
+                      target_id: milestoneId,
+                      name: milestoneName,
+                    },
+                    {
+                      onSuccess: (res) => setStarredOverride(res.is_favorite),
+                    },
+                  );
+                }}
+              >
+                <Icon
+                  as={Star}
+                  size={18}
+                  className={starred ? "text-amber-300" : "text-white"}
+                  fill={starred ? "#fcd34d" : "none"}
+                />
+              </Button>
+            ) : null}
             <Button
               variant="navyGhost"
               size="icon"
               className="size-10"
-              accessibilityLabel={
-                starred ? "Unstar milestone" : "Star milestone"
-              }
-              disabled={toggleFav.isPending}
-              onPress={() => {
-                toggleFav.mutate(
-                  {
-                    content_type: "pms.milestone",
-                    target_id: milestoneId,
-                    name: params.title ?? "Milestone",
-                  },
-                  {
-                    onSuccess: (res) => setStarredOverride(res.is_favorite),
-                  },
-                );
-              }}
+              accessibilityLabel="Milestone and sprint actions"
+              onPress={() => setActionsMenuOpen(true)}
             >
-              <Icon
-                as={Star}
-                size={18}
-                className={starred ? "text-amber-300" : "text-white"}
-                fill={starred ? "#fcd34d" : "none"}
-              />
+              <Icon as={MoreVertical} size={18} className="text-white" />
             </Button>
-          ) : null}
-          {canAddSprint ? (
-            <Button
-              variant="navyGhost"
-              size="sm"
-              className="h-9 gap-1 rounded-full px-3 py-0"
-              accessibilityLabel="Add sprint"
-              onPress={() => {
-                setEditingSprint(null);
-                setSprintSheetOpen(true);
-              }}
-            >
-              <Icon as={Plus} size={15} className="text-white" />
-              <Text className="text-xs font-semibold text-white">Sprint</Text>
-            </Button>
-          ) : null}
+          </View>
         </SafeAreaView>
 
         <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-3xl bg-background">
           <ScrollView
             className="flex-1"
-            contentContainerClassName="gap-4 px-4 pb-10 pt-4"
+            contentContainerClassName="gap-3.5 px-4 pb-10 pt-4"
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             refreshControl={
@@ -403,6 +482,51 @@ export default function MilestoneSprintsScreen() {
               />
             }
           >
+            {/* 1. Milestone Summary Banner */}
+            {(milestoneDetail || sprints.length > 0) ? (
+              <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-warning/25 bg-pastel-warning/75 px-3.5 py-2.5">
+                <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+                  <View
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5",
+                      milestoneStatusInfo.tone === "neutral"
+                        ? "bg-pastel-info"
+                        : milestoneTone.pillBg,
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold",
+                        milestoneStatusInfo.tone === "neutral"
+                          ? "text-primary"
+                          : milestoneTone.pillText,
+                      )}
+                    >
+                      {milestoneStatusInfo.label}
+                    </Text>
+                  </View>
+                  {milestoneDueText ? (
+                    <View className="min-w-0 flex-1 flex-row items-center gap-1">
+                      <Icon
+                        as={Calendar}
+                        size={13}
+                        className="text-muted-foreground"
+                      />
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs font-semibold text-muted-foreground"
+                      >
+                        {milestoneDueText}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text className="text-xs font-extrabold text-primary">
+                  {milestonePct}%
+                </Text>
+              </View>
+            ) : null}
+
             <ApiFeedback
               error={
                 tasksQuery.error ?? statusesQuery.error ?? permissions.error
@@ -410,6 +534,7 @@ export default function MilestoneSprintsScreen() {
               loading={sprintsQuery.isLoading && sprints.length === 0}
               skeletonVariant="cards"
             />
+
             {sprintsQuery.isError ? (
               <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
                 <CardContent className="gap-2 p-4">
@@ -430,213 +555,166 @@ export default function MilestoneSprintsScreen() {
               </Card>
             ) : null}
 
-            {/* Sprints Carousel */}
-            {sprints.length > 0 ? (
-              <ScrollView
-                ref={sprintListRef}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2.5 pr-2"
-              >
-                {sprints.map((sprint) => {
-                  const selected = sprint.id === activeSprint?.id;
-                  const pct = Math.min(
-                    100,
-                    Math.max(0, Math.round(sprint.progress_percent)),
-                  );
-                  return (
-                    <Pressable
-                      key={sprint.id}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setSelectedSprintId(sprint.id);
-                        setStatusFilter("all");
-                      }}
-                      className={cn(
-                        "w-48 gap-2 rounded-2xl border p-3.5",
-                        selected
-                          ? "border-brand-navy bg-brand-navy/6"
-                          : "border-border/75 bg-card",
-                      )}
-                    >
-                      <View className="flex-row items-center justify-between gap-2">
-                        <View
-                          className={cn(
-                            "size-7 items-center justify-center rounded-lg",
-                            selected ? "bg-brand-navy" : "bg-pastel-info",
-                          )}
-                        >
-                          <Icon
-                            as={Zap}
-                            size={14}
-                            className={
-                              selected ? "text-white" : "text-primary"
-                            }
-                          />
-                        </View>
-                        <Badge
-                          variant="secondary"
-                          className="border-0 bg-pastel-info px-2 py-0.5"
-                        >
-                          <Text className="text-micro font-bold text-primary">
-                            {pct}%
-                          </Text>
-                        </Badge>
-                      </View>
-                      <Text
-                        className="text-sm font-bold text-foreground"
-                        numberOfLines={1}
-                      >
-                        {sprint.name}
-                      </Text>
-                      <Progress value={pct} />
-                      <View className="flex-row items-center justify-between gap-2">
-                        <Text className="text-caption font-medium text-muted-foreground">
-                          {sprint.complete_task_count}/{sprint.total_task_count}{" "}
-                          tasks
-                        </Text>
-                        {sprint.end_date ? (
-                          <Text className="text-micro text-muted-foreground">
-                            Due {sprint.end_date}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            ) : !sprintsQuery.isLoading ? (
-              <EmptyState
-                icon={Zap}
-                title="No sprints yet"
-                description="Create your first sprint to start organizing and tracking tasks."
-              />
-            ) : null}
-
-            {/* Tasks Header + Sprint Actions + Add Task */}
+            {/* 2. Sprint Switcher Stepper + Dropdown */}
             {activeSprint ? (
-              <View className="gap-3">
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="min-w-0 flex-1">
-                    <Text
-                      numberOfLines={1}
-                      className="text-sm font-bold text-foreground"
-                    >
-                      {activeSprint.name}
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">
-                      {filteredTasks.length} of {tasks.length} tasks
-                    </Text>
-                  </View>
-                  <View className="flex-row items-center gap-1.5">
-                    {canEditSprint ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit sprint ${activeSprint.name}`}
-                        onPress={() => {
-                          setEditingSprint({
-                            id: activeSprint.id,
-                            name: activeSprint.name,
-                            start_date: activeSprint.start_date,
-                            end_date: activeSprint.end_date,
-                            estimated_hours: activeSprint.estimated_hours,
-                            is_active: activeSprint.is_active,
-                            order: activeSprint.order,
-                          });
-                          setSprintSheetOpen(true);
-                        }}
-                        className="size-9 items-center justify-center rounded-xl border border-border/80 bg-card active:bg-secondary"
+              <View className="gap-2.5">
+                <View className="flex-row items-center gap-2.5">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous sprint"
+                    disabled={activeSprintIndex <= 0}
+                    onPress={() => {
+                      if (activeSprintIndex > 0) {
+                        selectSprintById(sprints[activeSprintIndex - 1].id);
+                      }
+                    }}
+                    className={cn(
+                      "size-10 items-center justify-center rounded-full bg-secondary active:bg-secondary/70",
+                      activeSprintIndex <= 0 && "opacity-40",
+                    )}
+                  >
+                    <Icon
+                      as={ChevronLeft}
+                      size={18}
+                      className="text-foreground"
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose sprint"
+                    onPress={() => setChooseSprintOpen(true)}
+                    className="flex-1 flex-row items-center justify-between gap-2 rounded-2xl border border-brand-navy/80 bg-secondary/45 px-3.5 py-2.5 active:bg-secondary/80"
+                  >
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text
+                        numberOfLines={1}
+                        className="text-sm font-bold text-foreground"
                       >
-                        <Icon
-                          as={Pencil}
-                          size={14}
-                          className="text-muted-foreground"
-                        />
-                      </Pressable>
-                    ) : null}
-                    {canDeleteSprint ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Delete sprint ${activeSprint.name}`}
-                        onPress={() =>
-                          setDeletingSprint({
-                            id: activeSprint.id,
-                            name: activeSprint.name,
-                          })
-                        }
-                        className="size-9 items-center justify-center rounded-xl border border-destructive/25 bg-destructive/10 active:bg-destructive/20"
+                        {activeSprint.name}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs text-muted-foreground"
                       >
-                        <Icon
-                          as={Trash2}
-                          size={14}
-                          className="text-destructive"
-                        />
-                      </Pressable>
-                    ) : null}
-                    {permissions.canAdd ? (
-                      <Button
-                        variant="navy"
-                        size="sm"
-                        className="h-9 gap-1 rounded-xl px-3 py-0 shadow-none"
-                        accessibilityLabel="Add task"
-                        onPress={() => {
-                          setCreateError(null);
-                          setNewStatusId(defaultStatus);
-                          setCreateOpen(true);
-                        }}
-                      >
-                        <Icon as={Plus} size={14} className="text-white" />
-                        <Text className="text-xs font-semibold text-white">
-                          New Task
-                        </Text>
-                      </Button>
-                    ) : null}
-                  </View>
+                        {activeSprintCatLabel} · {activeSprintPct}% ·{" "}
+                        {activeSprint.complete_task_count} of{" "}
+                        {activeSprint.total_task_count} done
+                      </Text>
+                    </View>
+                    <Icon
+                      as={ChevronDown}
+                      size={18}
+                      className="text-foreground"
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Next sprint"
+                    disabled={
+                      activeSprintIndex === -1 ||
+                      activeSprintIndex >= sprints.length - 1
+                    }
+                    onPress={() => {
+                      if (
+                        activeSprintIndex >= 0 &&
+                        activeSprintIndex < sprints.length - 1
+                      ) {
+                        selectSprintById(sprints[activeSprintIndex + 1].id);
+                      }
+                    }}
+                    className={cn(
+                      "size-10 items-center justify-center rounded-full bg-secondary active:bg-secondary/70",
+                      (activeSprintIndex === -1 ||
+                        activeSprintIndex >= sprints.length - 1) &&
+                        "opacity-40",
+                    )}
+                  >
+                    <Icon
+                      as={ChevronRight}
+                      size={18}
+                      className="text-foreground"
+                    />
+                  </Pressable>
                 </View>
 
-                {/* Task Search */}
-                {tasks.length > 3 ? (
-                  <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
+                {/* 3. Jump to current sprint pill (when viewing non-current sprint) */}
+                {isViewingNonCurrent && currentSprint ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => selectSprintById(currentSprint.id)}
+                    className="flex-row items-center gap-1.5 self-start rounded-full bg-pastel-info px-3.5 py-1.5 active:opacity-80"
+                  >
+                    <Icon as={History} size={13} className="text-primary" />
+                    <Text className="text-xs font-bold text-primary">
+                      Jump to current: {currentSprint.name}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : !sprintsQuery.isLoading ? (
+              <View className="gap-3">
+                <EmptyState
+                  icon={Zap}
+                  title="No sprints yet"
+                  description="Create your first sprint to start organizing and tracking tasks."
+                />
+                {canAddSprint ? (
+                  <Button
+                    variant="navy"
+                    className="self-center rounded-full px-5"
+                    onPress={() => {
+                      setEditingSprint(null);
+                      setSprintSheetOpen(true);
+                    }}
+                  >
+                    <Icon as={Plus} size={15} className="text-white" />
+                    <Text className="text-xs font-semibold text-white">
+                      New Sprint
+                    </Text>
+                  </Button>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* 4. Search Toggle + Status Filter Chips + Task Cards */}
+            {activeSprint ? (
+              <View className="gap-3">
+                <View className="flex-row items-center gap-2">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Toggle task search"
+                    onPress={() => setSearchOpen((prev) => !prev)}
+                    className={cn(
+                      "size-9 items-center justify-center rounded-full",
+                      searchOpen || taskSearch.length > 0
+                        ? "bg-brand-navy"
+                        : "bg-secondary",
+                    )}
+                  >
                     <Icon
                       as={Search}
-                      size={15}
-                      className="text-muted-foreground"
+                      size={16}
+                      className={
+                        searchOpen || taskSearch.length > 0
+                          ? "text-white"
+                          : "text-foreground"
+                      }
                     />
-                    <Input
-                      accessibilityLabel="Search sprint tasks"
-                      placeholder="Filter tasks..."
-                      value={taskSearch}
-                      onChangeText={setTaskSearch}
-                      className="h-10 flex-1 border-0 bg-transparent px-2 text-sm shadow-none"
-                    />
-                    {taskSearch.length > 0 ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => setTaskSearch("")}
-                        className="size-6 items-center justify-center rounded-full bg-secondary"
-                      >
-                        <Icon
-                          as={X}
-                          size={12}
-                          className="text-muted-foreground"
-                        />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ) : null}
+                  </Pressable>
 
-                {/* Status Filter Chips */}
-                {statusCounts.length > 1 ? (
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerClassName="gap-1.5"
+                    contentContainerClassName="flex-row items-center gap-1.5 pr-2"
                   >
                     <Pressable
                       accessibilityRole="button"
+                      accessibilityState={{ selected: statusFilter === "all" }}
                       onPress={() => setStatusFilter("all")}
                       className={cn(
-                        "flex-row items-center gap-1.5 rounded-full border px-3 py-1",
+                        "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
                         statusFilter === "all"
                           ? "border-brand-navy bg-brand-navy"
                           : "border-border/80 bg-card",
@@ -650,18 +728,30 @@ export default function MilestoneSprintsScreen() {
                             : "text-foreground",
                         )}
                       >
-                        All ({tasks.length})
+                        All
+                      </Text>
+                      <Text
+                        className={cn(
+                          "text-micro font-semibold",
+                          statusFilter === "all"
+                            ? "text-white/75"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {tasks.length}
                       </Text>
                     </Pressable>
+
                     {statusCounts.map(([name, count]) => {
                       const active = statusFilter === name;
                       return (
                         <Pressable
                           key={name}
                           accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
                           onPress={() => setStatusFilter(name)}
                           className={cn(
-                            "flex-row items-center gap-1.5 rounded-full border px-3 py-1",
+                            "flex-row items-center gap-1 rounded-full border px-3 py-1.5",
                             active
                               ? "border-brand-navy bg-brand-navy"
                               : "border-border/80 bg-card",
@@ -673,23 +763,78 @@ export default function MilestoneSprintsScreen() {
                               active ? "text-white" : "text-foreground",
                             )}
                           >
-                            {name} ({count})
+                            {name}
+                          </Text>
+                          <Text
+                            className={cn(
+                              "text-micro font-semibold",
+                              active
+                                ? "text-white/75"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {count}
                           </Text>
                         </Pressable>
                       );
                     })}
                   </ScrollView>
+                </View>
+
+                {searchOpen || taskSearch.length > 0 ? (
+                  <View className="h-11 flex-row items-center gap-2 rounded-2xl bg-secondary px-3.5">
+                    <Icon
+                      as={Search}
+                      size={15}
+                      className="text-muted-foreground"
+                    />
+                    <Input
+                      accessibilityLabel="Search sprint tasks"
+                      placeholder="Filter tasks by title..."
+                      value={taskSearch}
+                      onChangeText={setTaskSearch}
+                      autoFocus={searchOpen && taskSearch.length === 0}
+                      className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+                    />
+                    {taskSearch.length > 0 ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Clear task search"
+                        onPress={() => setTaskSearch("")}
+                        className="size-6 items-center justify-center rounded-full bg-background/80"
+                      >
+                        <Icon
+                          as={X}
+                          size={12}
+                          className="text-muted-foreground"
+                        />
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ) : null}
 
-                <ApiFeedback loading={tasksLoading} skeletonVariant="compact" />
+                <ApiFeedback
+                  loading={tasksLoading}
+                  skeletonVariant="compact"
+                />
 
-                {/* Task List */}
+                {/* 5. Task Cards List */}
                 <View className="gap-2.5">
                   {filteredTasks.map((task) => {
-                    const p =
-                      PRIORITY_STYLE[
-                        (task.priority as TaskPriority) ?? "normal"
-                      ] ?? PRIORITY_STYLE.normal;
+                    const isUrgent = task.priority === "urgent";
+                    const isHigh = task.priority === "high";
+                    const statusTone = getToneClasses(
+                      getTaskStatusTone(task.status_name),
+                    );
+                    const assignees = getTaskAssigneesDisplay(task);
+                    const dueShort = formatShortDate(task.due_date);
+                    const subtaskCount =
+                      task.subtask_count ?? task.subtasks?.length ?? 0;
+                    const subtaskDone =
+                      task.subtasks?.filter((st) =>
+                        (st.status_name ?? "").toLowerCase().includes("done"),
+                      ).length ?? 0;
+
                     return (
                       <Pressable
                         key={task.id}
@@ -706,58 +851,178 @@ export default function MilestoneSprintsScreen() {
                             },
                           })
                         }
-                        className="flex-row overflow-hidden rounded-2xl border border-border/75 bg-card active:bg-secondary/45"
+                        className="flex-row overflow-hidden rounded-2xl border border-border/80 bg-card active:bg-secondary/35"
                       >
-                        <View className={cn("w-1", p.bar)} />
-                        <View className="flex-1 flex-row items-center gap-3 p-3.5">
-                          <View className="min-w-0 flex-1 gap-1.5">
+                        {isUrgent || isHigh ? (
+                          <View
+                            className={cn(
+                              "w-1",
+                              isUrgent ? "bg-destructive" : "bg-warning",
+                            )}
+                          />
+                        ) : null}
+
+                        <View className="flex-1 gap-2.5 px-3.5 py-3">
+                          {/* Row 1: Title + Priority Pill + Interactive Status Dropdown Pill */}
+                          <View className="flex-row items-start justify-between gap-2">
                             <Text
-                              className="text-sm font-semibold text-foreground"
+                              className="flex-1 text-sm font-semibold text-foreground"
                               numberOfLines={2}
                             >
                               {task.title}
                             </Text>
-                            <View className="flex-row flex-wrap items-center gap-1.5">
-                              <StatusPill label={task.status_name} />
-                              <PriorityPill priority={task.priority} />
-                              {task.due_date ? (
+
+                            <View className="shrink-0 flex-row items-center gap-1.5">
+                              {isHigh || isUrgent ? (
+                                <View
+                                  className={cn(
+                                    "rounded-full px-2 py-0.5",
+                                    isUrgent
+                                      ? "bg-destructive/12"
+                                      : "bg-pastel-warning",
+                                  )}
+                                >
+                                  <Text
+                                    className={cn(
+                                      "text-micro font-bold",
+                                      isUrgent
+                                        ? "text-destructive"
+                                        : "text-warning",
+                                    )}
+                                  >
+                                    {isUrgent ? "Urgent" : "High"}
+                                  </Text>
+                                </View>
+                              ) : null}
+
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Change status for ${task.title}`}
+                                hitSlop={6}
+                                onPress={(e) => {
+                                  e.stopPropagation();
+                                  setMovingTask(task);
+                                }}
+                                className={cn(
+                                  "flex-row items-center gap-1 rounded-full px-2.5 py-0.5 active:opacity-75",
+                                  statusTone.pillBg,
+                                )}
+                              >
+                                <Text
+                                  numberOfLines={1}
+                                  className={cn(
+                                    "text-micro font-bold",
+                                    statusTone.pillText,
+                                  )}
+                                >
+                                  {task.status_name}
+                                </Text>
+                                <Icon
+                                  as={ChevronDown}
+                                  size={11}
+                                  className={statusTone.pillText}
+                                />
+                              </Pressable>
+                            </View>
+                          </View>
+
+                          {/* Row 2: Assignees + Due Date + Subtasks */}
+                          {assignees.length > 0 || dueShort || subtaskCount > 0 ? (
+                            <View className="flex-row items-center gap-3">
+                              {assignees.length > 0 ? (
+                                <View className="flex-row items-center">
+                                  {assignees.slice(0, 3).map((person, idx) => (
+                                    <Avatar
+                                      key={`${person.name}-${idx}`}
+                                      alt={person.name}
+                                      className={cn(
+                                        "size-6 border border-card",
+                                        idx > 0 && "-ml-1.5",
+                                      )}
+                                    >
+                                      {person.image ? (
+                                        <AvatarImage
+                                          source={{ uri: person.image }}
+                                        />
+                                      ) : null}
+                                      <AvatarFallback className="bg-pastel-info">
+                                        <Text className="text-micro font-bold text-primary">
+                                          {person.initials}
+                                        </Text>
+                                      </AvatarFallback>
+                                    </Avatar>
+                                  ))}
+                                </View>
+                              ) : null}
+
+                              {dueShort ? (
                                 <View className="flex-row items-center gap-1">
                                   <Icon
                                     as={Calendar}
-                                    size={11}
+                                    size={12}
                                     className="text-muted-foreground"
                                   />
-                                  <Text className="text-micro text-muted-foreground">
-                                    {task.due_date}
+                                  <Text className="text-xs text-muted-foreground">
+                                    {dueShort}
+                                  </Text>
+                                </View>
+                              ) : null}
+
+                              {subtaskCount > 0 ? (
+                                <View className="flex-row items-center gap-1">
+                                  <Icon
+                                    as={CheckSquare}
+                                    size={12}
+                                    className="text-muted-foreground"
+                                  />
+                                  <Text className="text-xs text-muted-foreground">
+                                    {task.subtasks && task.subtasks.length > 0
+                                      ? `${subtaskDone}/${subtaskCount}`
+                                      : `${subtaskCount}`}
                                   </Text>
                                 </View>
                               ) : null}
                             </View>
-                          </View>
-                          <Icon
-                            as={ChevronRight}
-                            size={16}
-                            className="text-muted-foreground"
-                          />
+                          ) : null}
                         </View>
                       </Pressable>
                     );
                   })}
 
                   {!tasksLoading && filteredTasks.length === 0 ? (
-                    <EmptyState
-                      icon={Zap}
-                      title={
-                        taskSearch.trim() || statusFilter !== "all"
-                          ? "No matching tasks"
-                          : "No tasks in this sprint"
-                      }
-                      description={
-                        taskSearch.trim() || statusFilter !== "all"
-                          ? "Try clearing your search or status filter."
-                          : "Tap New Task above to add work to this sprint."
-                      }
-                    />
+                    <View className="gap-3">
+                      <EmptyState
+                        icon={Zap}
+                        title={
+                          taskSearch.trim() || statusFilter !== "all"
+                            ? "No matching tasks"
+                            : "No tasks in this sprint"
+                        }
+                        description={
+                          taskSearch.trim() || statusFilter !== "all"
+                            ? "Try clearing your search or status filter."
+                            : "Create a task to start tracking work in this sprint."
+                        }
+                      />
+                      {!taskSearch.trim() &&
+                      statusFilter === "all" &&
+                      permissions.canAdd ? (
+                        <Button
+                          variant="navy"
+                          className="self-center rounded-full px-5"
+                          onPress={() => {
+                            setCreateError(null);
+                            setNewStatusId(defaultStatus);
+                            setCreateOpen(true);
+                          }}
+                        >
+                          <Icon as={Plus} size={15} className="text-white" />
+                          <Text className="text-xs font-semibold text-white">
+                            New Task
+                          </Text>
+                        </Button>
+                      ) : null}
+                    </View>
                   ) : null}
                 </View>
               </View>
@@ -766,165 +1031,165 @@ export default function MilestoneSprintsScreen() {
         </KeyboardSafeView>
       </View>
 
+      {/* Choose Sprint Bottom Sheet (Images 2 & 3) */}
+      <ChooseSprintSheet
+        open={chooseSprintOpen}
+        onOpenChange={setChooseSprintOpen}
+        sprints={sprints}
+        activeSprintId={activeSprint?.id}
+        recentSprintIds={recentSprintIds}
+        onSelectSprint={(sp) => selectSprintById(sp.id)}
+      />
+
+      {/* Move Task Status Bottom Sheet (Image 8) */}
+      <MoveTaskSheet
+        open={!!movingTask}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMovingTask(null);
+            moveTaskMutation.reset();
+          }
+        }}
+        task={movingTask}
+        statuses={statuses}
+        canMoveToStatus={permissions.canMoveToStatus}
+        pending={moveTaskMutation.isPending}
+        error={moveTaskMutation.error}
+        onSelectStatus={(statusId) => {
+          if (!movingTask) return;
+          if (movingTask.status === statusId) {
+            setMovingTask(null);
+            return;
+          }
+          moveTaskMutation.mutate({ taskId: movingTask.id, statusId });
+        }}
+      />
+
+      {/* Header ⋮ Actions Bottom Sheet */}
+      <Dialog open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
+        {actionsMenuOpen ? (
+          <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <View className="gap-0.5 pr-10">
+              <Text className="text-xs font-medium text-muted-foreground">
+                {milestoneName}
+              </Text>
+              <DialogTitle className="text-lg font-bold text-foreground">
+                {activeSprint ? activeSprint.name : "Milestone actions"}
+              </DialogTitle>
+            </View>
+            <View className="divide-y divide-border/50 rounded-2xl border border-border/80 bg-card">
+              {permissions.canAdd && activeSprint ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActionsMenuOpen(false);
+                    setCreateError(null);
+                    setNewStatusId(defaultStatus);
+                    setCreateOpen(true);
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+                >
+                  <Icon as={Plus} size={17} className="text-primary" />
+                  <Text className="text-sm font-semibold text-foreground">
+                    New task in {activeSprint.name}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {canAddSprint ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActionsMenuOpen(false);
+                    setEditingSprint(null);
+                    setSprintSheetOpen(true);
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+                >
+                  <Icon as={Zap} size={17} className="text-primary" />
+                  <Text className="text-sm font-semibold text-foreground">
+                    New sprint
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {canEditSprint && activeSprint ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActionsMenuOpen(false);
+                    setEditingSprint({
+                      id: activeSprint.id,
+                      name: activeSprint.name,
+                      start_date: activeSprint.start_date,
+                      end_date: activeSprint.end_date,
+                      estimated_hours: activeSprint.estimated_hours,
+                      is_active: activeSprint.is_active,
+                      order: activeSprint.order,
+                    });
+                    setSprintSheetOpen(true);
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+                >
+                  <Icon
+                    as={Pencil}
+                    size={17}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-sm font-semibold text-foreground">
+                    Edit current sprint
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {canDeleteSprint && activeSprint ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActionsMenuOpen(false);
+                    setDeletingSprint({
+                      id: activeSprint.id,
+                      name: activeSprint.name,
+                    });
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-destructive/10"
+                >
+                  <Icon as={Trash2} size={17} className="text-destructive" />
+                  <Text className="text-sm font-semibold text-destructive">
+                    Delete current sprint
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
       {/* New Sprint Task Bottom Sheet */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
-          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-          <DialogHeader className="pr-10 text-left">
-            <DialogTitle className="text-lg font-bold">
-              New Sprint Task
-            </DialogTitle>
-            <DialogDescription>
-              {activeSprint ? `Adding to ${activeSprint.name}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3.5 pb-1"
-          >
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Title
-              </Text>
-              <Input
-                accessibilityLabel="Task title"
-                value={newTitle}
-                onChangeText={setNewTitle}
-                placeholder="What needs to be done?"
-                returnKeyType="done"
-                onSubmitEditing={() => void handleCreateTask()}
-                className="h-11 rounded-xl"
-                autoFocus
-              />
-            </View>
-
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Priority
-              </Text>
-              <PriorityPicker
-                value={newPriority}
-                onChange={setNewPriority}
-                options={["urgent", "high", "normal", "low"]}
-              />
-            </View>
-
-            {statuses.length > 0 ? (
-              <View className="gap-1.5">
-                <Text className="text-xs font-semibold text-muted-foreground">
-                  Status
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerClassName="gap-1.5"
-                >
-                  {statuses.map((st) => {
-                    const active = (newStatusId ?? defaultStatus) === st.id;
-                    const dotColor = st.color || "#0058CC";
-                    return (
-                      <Pressable
-                        key={st.id}
-                        accessibilityRole="button"
-                        onPress={() => setNewStatusId(st.id)}
-                        className={cn(
-                          "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
-                          active
-                            ? "border-brand-navy bg-brand-navy"
-                            : "border-border/80 bg-card",
-                        )}
-                      >
-                        <View
-                          className="size-2 rounded-full"
-                          style={{
-                            backgroundColor: active ? "#ffffff" : dotColor,
-                          }}
-                        />
-                        <Text
-                          className={cn(
-                            "text-xs font-semibold",
-                            active ? "text-white" : "text-foreground",
-                          )}
-                        >
-                          {st.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            <View className="flex-row gap-2.5">
-              <View className="flex-1">
-                <DateTimePickerField
-                  label="Start date"
-                  accessibilityLabel="Task start date"
-                  placeholder="Optional"
-                  value={newStartDate}
-                  onChange={setNewStartDate}
-                  rangeStart={newStartDate}
-                  rangeEnd={newDueDate}
-                  compact
-                />
-              </View>
-              <View className="flex-1">
-                <DateTimePickerField
-                  label="Due date"
-                  accessibilityLabel="Task due date"
-                  placeholder={addDaysIso(todayIsoDate(), 3)}
-                  value={newDueDate}
-                  onChange={setNewDueDate}
-                  minDate={newStartDate || undefined}
-                  rangeStart={newStartDate}
-                  rangeEnd={newDueDate}
-                  isDue
-                  compact
-                />
-              </View>
-            </View>
-
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
-                Description
-              </Text>
-              <Input
-                accessibilityLabel="Task description"
-                value={newDescription}
-                onChangeText={setNewDescription}
-                placeholder="Add context or acceptance criteria (optional)"
-                multiline
-                className="min-h-16 rounded-xl py-2.5"
-              />
-            </View>
-
-            {createError ? (
-              <Text className="text-xs font-medium text-destructive">
-                {createError}
-              </Text>
-            ) : null}
-          </ScrollView>
-
-          <View className="flex-row gap-2 pt-1">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl"
-              onPress={() => setCreateOpen(false)}
-            >
-              <Text>Cancel</Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="flex-1 rounded-xl"
-              disabled={createTaskMutation.isPending}
-              onPress={() => void handleCreateTask()}
-            >
-              <Text className="text-white">
-                {createTaskMutation.isPending ? "Creating..." : "Create Task"}
-              </Text>
-            </Button>
-          </View>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <NewSprintTaskSheetBody
+            activeSprintName={activeSprint?.name}
+            newTitle={newTitle}
+            setNewTitle={setNewTitle}
+            newPriority={newPriority}
+            setNewPriority={setNewPriority}
+            statuses={statuses}
+            newStatusId={newStatusId}
+            defaultStatus={defaultStatus}
+            setNewStatusId={setNewStatusId}
+            newStartDate={newStartDate}
+            setNewStartDate={setNewStartDate}
+            newDueDate={newDueDate}
+            setNewDueDate={setNewDueDate}
+            newDescription={newDescription}
+            setNewDescription={setNewDescription}
+            createError={createError}
+            pending={createTaskMutation.isPending}
+            onCancel={() => setCreateOpen(false)}
+            onSubmit={() => void handleCreateTask()}
+          />
         </DialogContent>
       </Dialog>
 
@@ -956,10 +1221,7 @@ export default function MilestoneSprintsScreen() {
             createSprint.mutate(input, {
               onSuccess: (created) => {
                 setSprintSheetOpen(false);
-                if (created?.id) setSelectedSprintId(created.id);
-                setTimeout(() => {
-                  sprintListRef.current?.scrollToEnd({ animated: true });
-                }, 150);
+                if (created?.id) selectSprintById(created.id);
               },
             });
           }
@@ -992,5 +1254,268 @@ export default function MilestoneSprintsScreen() {
         }}
       />
     </View>
+  );
+}
+
+function NewSprintTaskSheetBody({
+  activeSprintName,
+  newTitle,
+  setNewTitle,
+  newPriority,
+  setNewPriority,
+  statuses,
+  newStatusId,
+  defaultStatus,
+  setNewStatusId,
+  newStartDate,
+  setNewStartDate,
+  newDueDate,
+  setNewDueDate,
+  newDescription,
+  setNewDescription,
+  createError,
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  activeSprintName?: string;
+  newTitle: string;
+  setNewTitle: (v: string) => void;
+  newPriority: TaskPriority;
+  setNewPriority: (v: TaskPriority) => void;
+  statuses: SprintStatus[];
+  newStatusId?: number;
+  defaultStatus?: number;
+  setNewStatusId: (id: number) => void;
+  newStartDate: string;
+  setNewStartDate: (v: string) => void;
+  newDueDate: string;
+  setNewDueDate: (v: string) => void;
+  newDescription: string;
+  setNewDescription: (v: string) => void;
+  createError: string | null;
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="pr-10 text-left">
+        <DialogTitle className="text-lg font-bold">New Sprint Task</DialogTitle>
+        {!isKeyboardVisible && activeSprintName ? (
+          <DialogDescription>Adding to {activeSprintName}</DialogDescription>
+        ) : null}
+      </DialogHeader>
+
+      <SheetScrollView contentContainerClassName="gap-3.5 pb-3">
+        <NewSprintTaskFields
+          newTitle={newTitle}
+          setNewTitle={setNewTitle}
+          newPriority={newPriority}
+          setNewPriority={setNewPriority}
+          statuses={statuses}
+          newStatusId={newStatusId}
+          defaultStatus={defaultStatus}
+          setNewStatusId={setNewStatusId}
+          newStartDate={newStartDate}
+          setNewStartDate={setNewStartDate}
+          newDueDate={newDueDate}
+          setNewDueDate={setNewDueDate}
+          newDescription={newDescription}
+          setNewDescription={setNewDescription}
+          createError={createError}
+          onSubmit={onSubmit}
+        />
+      </SheetScrollView>
+
+      <View className="flex-row gap-2 border-t border-border/40 pt-2.5">
+        <Button
+          variant="outline"
+          className="flex-1 rounded-xl"
+          onPress={onCancel}
+        >
+          <Text>Cancel</Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="flex-1 rounded-xl"
+          disabled={pending}
+          onPress={onSubmit}
+        >
+          <Text className="text-white">
+            {pending ? "Creating..." : "Create Task"}
+          </Text>
+        </Button>
+      </View>
+    </>
+  );
+}
+
+function NewSprintTaskFields({
+  newTitle,
+  setNewTitle,
+  newPriority,
+  setNewPriority,
+  statuses,
+  newStatusId,
+  defaultStatus,
+  setNewStatusId,
+  newStartDate,
+  setNewStartDate,
+  newDueDate,
+  setNewDueDate,
+  newDescription,
+  setNewDescription,
+  createError,
+  onSubmit,
+}: {
+  newTitle: string;
+  setNewTitle: (v: string) => void;
+  newPriority: TaskPriority;
+  setNewPriority: (v: TaskPriority) => void;
+  statuses: SprintStatus[];
+  newStatusId?: number;
+  defaultStatus?: number;
+  setNewStatusId: (id: number) => void;
+  newStartDate: string;
+  setNewStartDate: (v: string) => void;
+  newDueDate: string;
+  setNewDueDate: (v: string) => void;
+  newDescription: string;
+  setNewDescription: (v: string) => void;
+  createError: string | null;
+  onSubmit: () => void;
+}) {
+  const { onInputFocus } = useSheetScroll();
+
+  return (
+    <>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Title
+        </Text>
+        <Input
+          accessibilityLabel="Task title"
+          value={newTitle}
+          onChangeText={setNewTitle}
+          placeholder="What needs to be done?"
+          returnKeyType="done"
+          onFocus={onInputFocus}
+          onSubmitEditing={onSubmit}
+          className="h-11 rounded-xl"
+          autoFocus
+        />
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Priority
+        </Text>
+        <PriorityPicker
+          value={newPriority}
+          onChange={setNewPriority}
+          options={["urgent", "high", "normal", "low"]}
+        />
+      </View>
+
+      {statuses.length > 0 ? (
+        <View className="gap-1.5">
+          <Text className="text-xs font-semibold text-muted-foreground">
+            Status
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-1.5"
+          >
+            {statuses.map((st) => {
+              const active = (newStatusId ?? defaultStatus) === st.id;
+              const dotColor = st.color || "#0058CC";
+              return (
+                <Pressable
+                  key={st.id}
+                  accessibilityRole="button"
+                  onPress={() => setNewStatusId(st.id)}
+                  className={cn(
+                    "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                    active
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-border/80 bg-card",
+                  )}
+                >
+                  <View
+                    className="size-2 rounded-full"
+                    style={{
+                      backgroundColor: active ? "#ffffff" : dotColor,
+                    }}
+                  />
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      active ? "text-white" : "text-foreground",
+                    )}
+                  >
+                    {st.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <View className="flex-row gap-2.5">
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Start date"
+            accessibilityLabel="Task start date"
+            placeholder="Optional"
+            value={newStartDate}
+            onChange={setNewStartDate}
+            rangeStart={newStartDate}
+            rangeEnd={newDueDate}
+            compact
+          />
+        </View>
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Due date"
+            accessibilityLabel="Task due date"
+            placeholder={addDaysIso(todayIsoDate(), 3)}
+            value={newDueDate}
+            onChange={setNewDueDate}
+            minDate={newStartDate || undefined}
+            rangeStart={newStartDate}
+            rangeEnd={newDueDate}
+            isDue
+            compact
+          />
+        </View>
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Description
+        </Text>
+        <Input
+          accessibilityLabel="Task description"
+          value={newDescription}
+          onChangeText={setNewDescription}
+          placeholder="Add context or acceptance criteria (optional)"
+          multiline
+          onFocus={onInputFocus}
+          className="min-h-14 rounded-xl py-2.5"
+        />
+      </View>
+
+      {createError ? (
+        <Text className="text-xs font-medium text-destructive">
+          {createError}
+        </Text>
+      ) : null}
+    </>
   );
 }

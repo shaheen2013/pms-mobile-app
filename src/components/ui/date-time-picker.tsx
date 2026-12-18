@@ -9,8 +9,7 @@ import {
   X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Keyboard, Pressable, View } from "react-native";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +17,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Separator } from "@/components/ui/separator";
@@ -286,7 +286,6 @@ export function DateTimePickerField({
   clearable?: boolean;
   className?: string;
 }) {
-  const { height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const [showMonthYearGrid, setShowMonthYearGrid] = useState(false);
 
@@ -319,6 +318,7 @@ export function DateTimePickerField({
 
   function openSheet() {
     if (disabled) return;
+    Keyboard.dismiss();
     const now = new Date();
     const initial = parseDateTimeValue(value);
     let initialDate = initial?.date ?? todayIsoDate(now);
@@ -618,9 +618,7 @@ export function DateTimePickerField({
 
           <Separator />
 
-          <ScrollView
-            style={{ maxHeight: Math.max(280, height * 0.64) }}
-            showsVerticalScrollIndicator={false}
+          <SheetScrollView
             contentContainerClassName="gap-3.5 pb-1"
           >
             <View className="flex-row flex-wrap gap-2">
@@ -1005,29 +1003,27 @@ export function DateTimePickerField({
                 </View>
               </View>
             ) : null}
-          </ScrollView>
+          </SheetScrollView>
 
-          <SafeAreaView edges={["bottom"]}>
-            <View className="flex-row gap-3 border-t border-border/60 pt-3">
-              {clearable ? (
-                <Button
-                  variant="outline"
-                  className="flex-1 rounded-xl"
-                  onPress={clearValue}
-                >
-                  <Text>Clear</Text>
-                </Button>
-              ) : null}
+          <View className="flex-row gap-3 border-t border-border/60 pt-3">
+            {clearable ? (
               <Button
-                variant="navy"
-                accessibilityLabel="Confirm date"
+                variant="outline"
                 className="flex-1 rounded-xl"
-                onPress={confirmSelection}
+                onPress={clearValue}
               >
-                <Text>{mode === "datetime" ? "Set date & time" : "Set date"}</Text>
+                <Text>Clear</Text>
               </Button>
-            </View>
-          </SafeAreaView>
+            ) : null}
+            <Button
+              variant="navy"
+              accessibilityLabel="Confirm date"
+              className="flex-1 rounded-xl"
+              onPress={confirmSelection}
+            >
+              <Text>{mode === "datetime" ? "Set date & time" : "Set date"}</Text>
+            </Button>
+          </View>
         </DialogContent>
       </Dialog>
     </>

@@ -247,8 +247,8 @@ describe("Mobile Board matches the web workflow", () => {
 
   test("board list opens the selected workspace's board and filters searches", async () => {
     const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
-    await screen.findByText("All boards (1)");
-    await fireEvent.press(screen.getByText("All boards (1)"));
+    await screen.findByRole("tab", { name: /Boards/ });
+    await fireEvent.press(screen.getByRole("tab", { name: /Boards/ }));
     await fireEvent.press(
       await screen.findByLabelText("Open Product delivery"),
     );
@@ -273,7 +273,7 @@ describe("Mobile Board matches the web workflow", () => {
         : base(op, options),
     );
     const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
-    await fireEvent.press(await screen.findByText("All boards (1)"));
+    await fireEvent.press(await screen.findByRole("tab", { name: /Boards/ }));
     const preview = boardDescriptionPreview(description);
     expect(preview.length).toBeLessThanOrEqual(
       BOARD_DESCRIPTION_PREVIEW_LENGTH + 3,
@@ -281,7 +281,7 @@ describe("Mobile Board matches the web workflow", () => {
     expect(await screen.findByText(preview)).toBeTruthy();
     expect(screen.queryByText(description)).toBeNull();
     await fireEvent.press(screen.getByText(/^Tasks \(/));
-    await fireEvent.press(screen.getByText("All boards (1)"));
+    await fireEvent.press(screen.getByRole("tab", { name: /Boards/ }));
     await fireEvent.press(
       await screen.findByLabelText("Open Product delivery"),
     );
@@ -631,6 +631,7 @@ describe("Mobile Board matches the web workflow", () => {
 
   test("board hub filter sheet uses 1-tap chips, tracks active count, and resets cleanly", async () => {
     const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByRole("tab", { name: /Tasks/ }));
     await fireEvent.press(await screen.findByLabelText("Board filters"));
     expect(await screen.findByText("Filter boards")).toBeTruthy();
     expect(screen.getByLabelText("Filter by board")).toBeTruthy();
@@ -863,6 +864,7 @@ describe("Mobile Board matches the web workflow", () => {
     });
 
     const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByRole("tab", { name: /Tasks/ }));
     expect(await screen.findByLabelText("Open task Review release notes")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Show summary"));
@@ -905,6 +907,7 @@ describe("Mobile Board matches the web workflow", () => {
     });
 
     const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByRole("tab", { name: /Tasks/ }));
     expect(await screen.findByLabelText("Open task Review release notes")).toBeTruthy();
 
     // Redundant Open filter pill below search is removed (KPI card still says "Open tasks").

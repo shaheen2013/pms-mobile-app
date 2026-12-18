@@ -15,6 +15,7 @@ import InboxScreen from "@/app/(app)/inbox";
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
 import { ChatTimeline } from "@/features/communication/chat-timeline";
 import { NotificationList } from "@/features/notifications/notification-list";
+import { SlackChat } from "@/features/slack/slack-chat";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { resolveChannelFileUrl } from "@/lib/api/communication";
 import { notificationDestination } from "@/lib/api/notifications";
@@ -24,6 +25,7 @@ import {
   type CommunicationClient,
 } from "@/lib/ws/communication-client";
 import { applyMessageEvent } from "@/lib/ws/live-connections";
+import { useAuthStore } from "@/store/use-auth-store";
 import { useChatStore } from "@/store/use-chat-store";
 
 jest.mock("@/lib/api/authenticated-client", () => ({
@@ -246,8 +248,12 @@ describe("Inbox UX upgrades", () => {
     expect(
       screen.getByLabelText("Preview image mobile-upload.png"),
     ).toBeTruthy();
+    expect(screen.getByLabelText("Your message")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Open attachments"));
     expect(screen.getByLabelText("Attach image")).toBeTruthy();
-    expect(screen.getByText("You")).toBeTruthy();
+    expect(screen.getByLabelText("Attach document")).toBeTruthy();
+    expect(screen.getByLabelText("Attach file")).toBeTruthy();
 
     const searchInput = screen.getByLabelText("Search channel messages");
     await fireEvent.changeText(searchInput, "checklist");
@@ -585,21 +591,23 @@ describe("Inbox UX upgrades", () => {
       wrapper: Wrapper,
     });
 
+    const msgBubble = await screen.findByText("Optimistic like test");
+    await fireEvent.press(msgBubble);
+
     const likeBtn = await screen.findByLabelText("Like message 701");
     await fireEvent.press(likeBtn);
 
     // Updates immediately without waiting for server WS echo
-    expect(await screen.findByLabelText("Unlike message 701")).toBeTruthy();
-    expect(screen.getByText("1")).toBeTruthy();
+    expect(await screen.findByText("1")).toBeTruthy();
     expect(frameMock).toHaveBeenCalledWith({
       action: "like",
       channel_id: 12,
       message_id: 701,
     });
 
-    // Rapid second tap immediately unlikes
-    await fireEvent.press(screen.getByLabelText("Unlike message 701"));
-    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    // Re-open floating bar to unlike
+    await fireEvent.press(screen.getByText("Optimistic like test"));
+    await fireEvent.press(await screen.findByLabelText("Unlike message 701"));
     expect(frameMock).toHaveBeenLastCalledWith({
       action: "like_remove",
       channel_id: 12,
@@ -608,8 +616,8 @@ describe("Inbox UX upgrades", () => {
 
     // Failure rolls back optimistic like cleanly
     frameMock.mockReturnValueOnce(false);
-    await fireEvent.press(screen.getByLabelText("Like message 701"));
-    expect(await screen.findByLabelText("Like message 701")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Optimistic like test"));
+    await fireEvent.press(await screen.findByLabelText("Like message 701"));
     expect(
       await screen.findByText("Not connected. Please try again."),
     ).toBeTruthy();
@@ -791,5 +799,264 @@ describe("Inbox UX upgrades", () => {
     await waitFor(() => {
       expect(screen.queryByLabelText("Jump to latest messages")).toBeNull();
     });
+  });
+
+  test("Inbox Channels filters, unread badges, and Slack empty connect hero match redesigned UX", async () => {
+    useAuthStore.setState({
+      selectedWorkspace: { id: "1", name: "Test SBU", initials: "TS" },
+    });
+    request.mockImplementation(async (op) => {
+      if (op.path === "/business-unit/{unitId}/projects/") {
+        return [{ id: 10, title: "PG - Internal", active: true }];
+      }
+      if (op.path === "/communications/projects/{projectId}/channels/") {
+        return [
+          {
+            id: 1,
+            name: "general",
+            description: "",
+            channel_type: "public",
+            is_default: true,
+            member_count: 4,
+            unread_count: 0,
+            can_manage: true,
+            created_at: "2026-12-01T00:00:00Z",
+          },
+          {
+            id: 2,
+            name: "Test",
+            description: "",
+            channel_type: "public",
+            is_default: false,
+            member_count: 4,
+            unread_count: 1,
+            can_manage: true,
+            created_at: "2026-12-02T00:00:00Z",
+          },
+          {
+            id: 3,
+            name: "ffj",
+            description: "",
+            channel_type: "private",
+            is_default: false,
+            member_count: 3,
+            unread_count: 0,
+            can_manage: true,
+            created_at: "2026-12-03T00:00:00Z",
+          },
+        ];
+      }
+      if (op.path === "/pms/favorites/") {
+        return { results: [], next: null };
+      }
+      if (op.path.endsWith("/group-messaging/projects/")) {
+        return { projects: [] };
+      }
+      return [];
+    });
+
+    const screen = await render(<InboxScreen />, { wrapper: Wrapper });
+    await screen.findByText("general");
+    expect(screen.getByText("PG - Internal")).toBeTruthy();
+    expect(screen.getByText("Test")).toBeTruthy();
+    expect(screen.getByText("ffj")).toBeTruthy();
+
+    // Filter to Unread
+    await fireEvent.press(screen.getByText("Unread"));
+    expect(screen.getByText("Test")).toBeTruthy();
+    expect(screen.queryByText("general")).toBeNull();
+
+    // Filter to Private
+    await fireEvent.press(screen.getByText("Private"));
+    expect(screen.getByText("ffj")).toBeTruthy();
+    expect(screen.queryByText("Test")).toBeNull();
+
+    // Switch to Slack tab and verify Connect hero
+    await fireEvent.press(screen.getByText("Slack"));
+    expect(
+      await screen.findByText("Connect your Slack workspace"),
+    ).toBeTruthy();
+    expect(screen.getByText("Connect Slack workspace")).toBeTruthy();
+    expect(screen.getByText("I have an invite link")).toBeTruthy();
+  });
+
+  test("ChatTimeline shows unread divider and channel-specific placeholder", async () => {
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          next: null,
+          results: [
+            {
+              id: 801,
+              parent_id: null,
+              sender: { id: 8, full_name: "Md Solyman Hossen", image: null },
+              body: "Hi",
+              edited: false,
+              created_at: "2026-12-17T11:58:00Z",
+              files: [],
+            },
+            {
+              id: 800,
+              parent_id: null,
+              sender: { id: 7, full_name: "Ada Lovelace", image: null },
+              body: "Got it, thanks",
+              edited: false,
+              created_at: "2026-12-16T15:04:00Z",
+              files: [],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(
+      <ChatTimeline
+        channelId={1}
+        channelName="general"
+        initialUnreadCount={1}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(await screen.findByText("1 new message")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Message #general")).toBeTruthy();
+  });
+
+  test("SlackChat only shows Edit and Delete for messages authored by the signed-in user", async () => {
+    useAuthStore.setState({
+      email: "solyman@example.test",
+      user: { id: 7, email: "solyman@example.test", full_name: "Md Solyman Hossen" },
+    });
+
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("/me/")) {
+        return {
+          id: 7,
+          email: "solyman@example.test",
+          full_name: "Md Solyman Hossen",
+        };
+      }
+      if (op.path.includes("/messages/")) {
+        return {
+          count: 3,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 301,
+              conversation: 55,
+              direction: "out",
+              text: "hello in thread",
+              mentions: [],
+              sender: null,
+              sender_name: "Rashedul Islam",
+              sender_avatar_url: "",
+              author: {
+                id: 99,
+                name: "Rashedul Islam",
+                email: "rashedul@example.test",
+                avatar_url: "",
+              },
+              parent: null,
+              reply_count: 0,
+              status: "sent",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T08:58:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+            {
+              id: 302,
+              conversation: 55,
+              direction: "in",
+              text: "ei chilo amader feature",
+              mentions: [],
+              sender: {
+                id: 10,
+                external_id: "U_OTHER",
+                display_name: "Fazal - Tester Client",
+                real_name: "Fazal",
+                avatar_url: "",
+                erp_user: null,
+              },
+              sender_name: "Fazal - Tester Client",
+              sender_avatar_url: "",
+              author: null,
+              parent: null,
+              reply_count: 4,
+              status: "received",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T08:58:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+            {
+              id: 303,
+              conversation: 55,
+              direction: "out",
+              text: "My own slack message",
+              mentions: [],
+              sender: null,
+              sender_name: "Md Solyman Hossen",
+              sender_avatar_url: "",
+              author: {
+                id: 7,
+                name: "Md Solyman Hossen",
+                email: "solyman@example.test",
+                avatar_url: "",
+              },
+              parent: null,
+              reply_count: 0,
+              status: "sent",
+              error_detail: "",
+              version: 1,
+              created_at: "2026-12-17T09:00:00Z",
+              edited_at: null,
+              deleted_at: null,
+              attachments: [],
+            },
+          ],
+        };
+      }
+      return [];
+    });
+
+    const screen = await render(
+      <SlackChat
+        conversationId={55}
+        channelName="development"
+        canSend
+        slackUserId="U_ME"
+        slackUserEmail="solyman@example.test"
+        openThread={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    // Other outbound user's message: NO Edit, NO Delete, NO "You"
+    const otherMsg = await screen.findByText("hello in thread");
+    expect(screen.queryByText("You")).toBeNull();
+    await fireEvent.press(otherMsg);
+    expect(screen.queryByLabelText("Edit Slack message 301")).toBeNull();
+    expect(screen.queryByLabelText("Delete Slack message 301")).toBeNull();
+    expect(screen.getByLabelText("Reply to Slack message 301")).toBeTruthy();
+
+    // Inbound user's message: NO Edit, NO Delete
+    await fireEvent.press(screen.getByText("ei chilo amader feature"));
+    expect(screen.queryByLabelText("Edit Slack message 302")).toBeNull();
+    expect(screen.queryByLabelText("Delete Slack message 302")).toBeNull();
+
+    // Current user's own outbound message: DOES show Edit & Delete
+    await fireEvent.press(screen.getByText("My own slack message"));
+    expect(await screen.findByLabelText("Edit Slack message 303")).toBeTruthy();
+    expect(screen.getByLabelText("Delete Slack message 303")).toBeTruthy();
   });
 });

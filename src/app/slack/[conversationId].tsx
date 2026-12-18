@@ -39,8 +39,11 @@ export default function SlackConversationScreen() {
         <SlackChat
           key={`${conversationId}:${threadOf}`}
           conversationId={conversationId}
+          channelName={channel.name}
           threadOf={threadOf}
           canSend={!account.data.required || account.data.linked}
+          slackUserId={account.data.slack_user?.id}
+          slackUserEmail={account.data.slack_user?.email}
           openThread={(id) =>
             router.push({
               pathname: "/slack/[conversationId]",

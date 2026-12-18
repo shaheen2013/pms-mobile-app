@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { type ComponentRef, useRef, useState } from "react";
+import { Pressable, TextInput, View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useDialogSheetMetrics,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -155,6 +158,7 @@ function MilestoneFormSheetBody({
   error?: unknown;
   onSubmit: (input: MilestoneInput) => void;
 }) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
   const defaultToday = todayIsoDate();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -194,189 +198,254 @@ function MilestoneFormSheetBody({
   }
 
   return (
-      <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
-        <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-        <DialogHeader className="pr-10 text-left">
-          <DialogTitle className="text-lg font-bold">
-            {initial ? "Edit Milestone" : "New Milestone"}
-          </DialogTitle>
+    <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="pr-10 text-left">
+        <DialogTitle className="text-lg font-bold">
+          {initial ? "Edit Milestone" : "New Milestone"}
+        </DialogTitle>
+        {!isKeyboardVisible ? (
           <DialogDescription>
             {initial
               ? "Update timeline, target hours, and status."
               : "Group related sprints and deliverables into a milestone."}
           </DialogDescription>
-        </DialogHeader>
+        ) : null}
+      </DialogHeader>
 
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerClassName="gap-3.5 pb-2"
+      <SheetScrollView contentContainerClassName="gap-3 pb-3">
+        <MilestoneFormFields
+          error={error}
+          localError={localError}
+          name={name}
+          setName={setName}
+          description={description}
+          setDescription={setDescription}
+          status={status}
+          setStatus={setStatus}
+          startDate={startDate}
+          setStartDate={setStartDate}
+          endDate={endDate}
+          setEndDate={setEndDate}
+          hours={hours}
+          setHours={setHours}
+          onSubmit={handleSave}
+        />
+      </SheetScrollView>
+
+      <View className="flex-row gap-2 border-t border-border/40 pt-2.5">
+        <Button
+          variant="outline"
+          className="flex-1 rounded-xl"
+          onPress={() => onOpenChange(false)}
         >
-          <ApiFeedback error={error} />
-          {localError ? (
-            <Text className="text-xs font-medium text-destructive">
-              {localError}
-            </Text>
-          ) : null}
+          <Text>Cancel</Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="flex-1 rounded-xl"
+          disabled={pending}
+          onPress={handleSave}
+        >
+          <Text className="text-white">
+            {pending
+              ? "Saving..."
+              : initial
+                ? "Save changes"
+                : "Create Milestone"}
+          </Text>
+        </Button>
+      </View>
+    </DialogContent>
+  );
+}
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Milestone name
-            </Text>
-            <Input
-              accessibilityLabel="Milestone name"
-              placeholder="e.g. Phase 1 — Core Launch"
-              value={name}
-              onChangeText={setName}
-              className="h-11 rounded-xl"
-            />
-          </View>
+function MilestoneFormFields({
+  error,
+  localError,
+  name,
+  setName,
+  description,
+  setDescription,
+  status,
+  setStatus,
+  startDate,
+  setStartDate,
+  endDate,
+  setEndDate,
+  hours,
+  setHours,
+  onSubmit,
+}: {
+  error?: unknown;
+  localError: string | null;
+  name: string;
+  setName: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  status: string;
+  setStatus: (v: string) => void;
+  startDate: string;
+  setStartDate: (v: string) => void;
+  endDate: string;
+  setEndDate: (v: string) => void;
+  hours: string;
+  setHours: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  const { onInputFocus } = useSheetScroll();
+  const descriptionRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Description
-            </Text>
-            <Input
-              accessibilityLabel="Milestone description"
-              placeholder="Key goals and deliverables (optional)"
-              multiline
-              value={description}
-              onChangeText={setDescription}
-              className="min-h-20 rounded-xl py-2.5"
-            />
-          </View>
+  return (
+    <>
+      <ApiFeedback error={error} />
+      {localError ? (
+        <Text className="text-xs font-medium text-destructive">
+          {localError}
+        </Text>
+      ) : null}
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Status
-            </Text>
-            <View className="flex-row flex-wrap gap-1.5">
-              {STATUS_OPTIONS.map((opt) => {
-                const active = status === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    accessibilityRole="button"
-                    onPress={() => setStatus(opt.value)}
-                    className={cn(
-                      "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
-                      active ? opt.activeClass : opt.idleClass,
-                    )}
-                  >
-                    <View
-                      className={cn(
-                        "size-2 rounded-full",
-                        active ? "bg-white" : opt.dot,
-                      )}
-                    />
-                    <Text
-                      className={cn(
-                        "text-xs font-semibold",
-                        active ? "text-white" : opt.idleText,
-                      )}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Milestone name
+        </Text>
+        <Input
+          accessibilityLabel="Milestone name"
+          placeholder="e.g. Phase 1 — Core Launch"
+          value={name}
+          onChangeText={setName}
+          onFocus={onInputFocus}
+          returnKeyType="next"
+          onSubmitEditing={() => descriptionRef.current?.focus()}
+          className="h-11 rounded-xl"
+        />
+      </View>
 
-          <View className="flex-row gap-2.5">
-            <View className="flex-1">
-              <DateTimePickerField
-                label="Start date"
-                accessibilityLabel="Milestone start date"
-                value={startDate}
-                onChange={setStartDate}
-                rangeStart={startDate}
-                rangeEnd={endDate}
-                compact
-              />
-            </View>
-            <View className="flex-1">
-              <DateTimePickerField
-                label="Due date"
-                accessibilityLabel="Milestone due date"
-                value={endDate}
-                onChange={setEndDate}
-                minDate={startDate || undefined}
-                rangeStart={startDate}
-                rangeEnd={endDate}
-                isDue
-                compact
-              />
-            </View>
-          </View>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Description
+        </Text>
+        <Input
+          ref={descriptionRef}
+          accessibilityLabel="Milestone description"
+          placeholder="Key goals and deliverables (optional)"
+          multiline
+          value={description}
+          onChangeText={setDescription}
+          onFocus={onInputFocus}
+          className="min-h-14 rounded-xl py-2.5"
+        />
+      </View>
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Estimated hours
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <Input
-                accessibilityLabel="Estimated hours"
-                placeholder="40"
-                keyboardType="numeric"
-                value={hours}
-                onChangeText={setHours}
-                className="h-10 w-24 rounded-xl"
-              />
-              <View className="flex-1 flex-row flex-wrap gap-1.5">
-                {HOUR_PRESETS.map((preset) => (
-                  <Pressable
-                    key={preset}
-                    accessibilityRole="button"
-                    onPress={() => setHours(String(preset))}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1",
-                      hours === String(preset)
-                        ? "border-primary bg-pastel-info"
-                        : "border-border/70 bg-secondary/40",
-                    )}
-                  >
-                    <Text
-                      className={cn(
-                        "text-xs font-semibold",
-                        hours === String(preset)
-                          ? "text-primary"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {preset}h
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
-        </ScrollView>
-
-        <View className="flex-row gap-2 pt-1">
-          <Button
-            variant="outline"
-            className="flex-1 rounded-xl"
-            onPress={() => onOpenChange(false)}
-          >
-            <Text>Cancel</Text>
-          </Button>
-          <Button
-            variant="navy"
-            className="flex-1 rounded-xl"
-            disabled={pending}
-            onPress={handleSave}
-          >
-            <Text className="text-white">
-              {pending
-                ? "Saving..."
-                : initial
-                  ? "Save changes"
-                  : "Create Milestone"}
-            </Text>
-          </Button>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Status
+        </Text>
+        <View className="flex-row flex-wrap gap-1.5">
+          {STATUS_OPTIONS.map((opt) => {
+            const active = status === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                accessibilityRole="button"
+                onPress={() => setStatus(opt.value)}
+                className={cn(
+                  "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                  active ? opt.activeClass : opt.idleClass,
+                )}
+              >
+                <View
+                  className={cn(
+                    "size-2 rounded-full",
+                    active ? "bg-white" : opt.dot,
+                  )}
+                />
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    active ? "text-white" : opt.idleText,
+                  )}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-      </DialogContent>
+      </View>
+
+      <View className="flex-row gap-2.5">
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Start date"
+            accessibilityLabel="Milestone start date"
+            value={startDate}
+            onChange={setStartDate}
+            rangeStart={startDate}
+            rangeEnd={endDate}
+            compact
+          />
+        </View>
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Due date"
+            accessibilityLabel="Milestone due date"
+            value={endDate}
+            onChange={setEndDate}
+            minDate={startDate || undefined}
+            rangeStart={startDate}
+            rangeEnd={endDate}
+            isDue
+            compact
+          />
+        </View>
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Estimated hours
+        </Text>
+        <View className="flex-row items-center gap-2">
+          <Input
+            accessibilityLabel="Estimated hours"
+            placeholder="40"
+            keyboardType="numeric"
+            returnKeyType="done"
+            value={hours}
+            onChangeText={setHours}
+            onFocus={onInputFocus}
+            onSubmitEditing={onSubmit}
+            className="h-10 w-24 rounded-xl"
+          />
+          <View className="flex-1 flex-row flex-wrap gap-1.5">
+            {HOUR_PRESETS.map((preset) => (
+              <Pressable
+                key={preset}
+                accessibilityRole="button"
+                onPress={() => setHours(String(preset))}
+                className={cn(
+                  "rounded-full border px-2.5 py-1",
+                  hours === String(preset)
+                    ? "border-primary bg-pastel-info"
+                    : "border-border/70 bg-secondary/40",
+                )}
+              >
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    hours === String(preset)
+                      ? "text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {preset}h
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+    </>
   );
 }
 
@@ -435,6 +504,7 @@ function SprintFormSheetBody({
   error?: unknown;
   onSubmit: (input: SprintInput) => void;
 }) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
   const defaultToday = todayIsoDate();
   const [name, setName] = useState(initial?.name ?? "");
   const [startDate, setStartDate] = useState(
@@ -482,214 +552,275 @@ function SprintFormSheetBody({
   }
 
   return (
-      <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
-        <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-        <DialogHeader className="pr-10 text-left">
-          <DialogTitle className="text-lg font-bold">
-            {initial ? "Edit Sprint" : "New Sprint"}
-          </DialogTitle>
+    <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="pr-10 text-left">
+        <DialogTitle className="text-lg font-bold">
+          {initial ? "Edit Sprint" : "New Sprint"}
+        </DialogTitle>
+        {!isKeyboardVisible ? (
           <DialogDescription>
             {initial
               ? "Update sprint dates, priority, or status."
               : "Add a focused sprint or feature track under this milestone."}
           </DialogDescription>
-        </DialogHeader>
+        ) : null}
+      </DialogHeader>
 
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerClassName="gap-3.5 pb-2"
+      <SheetScrollView contentContainerClassName="gap-3 pb-3">
+        <SprintFormFields
+          error={error}
+          localError={localError}
+          name={name}
+          setName={setName}
+          priority={priority}
+          setPriority={setPriority}
+          status={status}
+          setStatus={setStatus}
+          startDate={startDate}
+          setStartDate={setStartDate}
+          endDate={endDate}
+          setEndDate={setEndDate}
+          hours={hours}
+          setHours={setHours}
+          onSubmit={handleSave}
+        />
+      </SheetScrollView>
+
+      <View className="flex-row gap-2 border-t border-border/40 pt-2.5">
+        <Button
+          variant="outline"
+          className="flex-1 rounded-xl"
+          onPress={() => onOpenChange(false)}
         >
-          <ApiFeedback error={error} />
-          {localError ? (
-            <Text className="text-xs font-medium text-destructive">
-              {localError}
-            </Text>
-          ) : null}
+          <Text>Cancel</Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="flex-1 rounded-xl"
+          disabled={pending}
+          onPress={handleSave}
+        >
+          <Text className="text-white">
+            {pending
+              ? "Saving..."
+              : initial
+                ? "Save changes"
+                : "Create Sprint"}
+          </Text>
+        </Button>
+      </View>
+    </DialogContent>
+  );
+}
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Sprint / Feature name
-            </Text>
-            <Input
-              accessibilityLabel="Sprint name"
-              placeholder="e.g. Sprint 1 — Authentication"
-              value={name}
-              onChangeText={setName}
-              className="h-11 rounded-xl"
-            />
-          </View>
+function SprintFormFields({
+  error,
+  localError,
+  name,
+  setName,
+  priority,
+  setPriority,
+  status,
+  setStatus,
+  startDate,
+  setStartDate,
+  endDate,
+  setEndDate,
+  hours,
+  setHours,
+  onSubmit,
+}: {
+  error?: unknown;
+  localError: string | null;
+  name: string;
+  setName: (v: string) => void;
+  priority: "urgent" | "high" | "normal" | "low";
+  setPriority: (v: "urgent" | "high" | "normal" | "low") => void;
+  status: string;
+  setStatus: (v: string) => void;
+  startDate: string;
+  setStartDate: (v: string) => void;
+  endDate: string;
+  setEndDate: (v: string) => void;
+  hours: string;
+  setHours: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  const { onInputFocus } = useSheetScroll();
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Priority
-            </Text>
-            <View className="flex-row gap-1.5">
-              {PRIORITY_OPTIONS.map((opt) => {
-                const active = priority === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    accessibilityRole="button"
-                    onPress={() => setPriority(opt.value)}
-                    className={cn(
-                      "flex-1 flex-row items-center justify-center gap-1 rounded-xl border py-2",
-                      active ? opt.activeClass : opt.idleClass,
-                    )}
-                  >
-                    <View
-                      className={cn(
-                        "size-2 rounded-full",
-                        active ? "bg-white" : opt.dot,
-                      )}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      className={cn(
-                        "text-xs font-semibold",
-                        active ? "text-white" : opt.idleText,
-                      )}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+  return (
+    <>
+      <ApiFeedback error={error} />
+      {localError ? (
+        <Text className="text-xs font-medium text-destructive">
+          {localError}
+        </Text>
+      ) : null}
 
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Status
-            </Text>
-            <View className="flex-row flex-wrap gap-1.5">
-              {STATUS_OPTIONS.map((opt) => {
-                const active = status === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    accessibilityRole="button"
-                    onPress={() => setStatus(opt.value)}
-                    className={cn(
-                      "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
-                      active ? opt.activeClass : opt.idleClass,
-                    )}
-                  >
-                    <View
-                      className={cn(
-                        "size-2 rounded-full",
-                        active ? "bg-white" : opt.dot,
-                      )}
-                    />
-                    <Text
-                      className={cn(
-                        "text-xs font-semibold",
-                        active ? "text-white" : opt.idleText,
-                      )}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Sprint / Feature name
+        </Text>
+        <Input
+          accessibilityLabel="Sprint name"
+          placeholder="e.g. Sprint 1 — Authentication"
+          value={name}
+          onChangeText={setName}
+          onFocus={onInputFocus}
+          returnKeyType="next"
+          className="h-11 rounded-xl"
+        />
+      </View>
 
-          <View className="flex-row gap-2.5">
-            <View className="flex-1">
-              <DateTimePickerField
-                label="Start date"
-                accessibilityLabel="Sprint start date"
-                value={startDate}
-                onChange={setStartDate}
-                rangeStart={startDate}
-                rangeEnd={endDate}
-                clearable={false}
-                compact
-              />
-            </View>
-            <View className="flex-1">
-              <DateTimePickerField
-                label="End date"
-                accessibilityLabel="Sprint end date"
-                value={endDate}
-                onChange={setEndDate}
-                minDate={startDate || undefined}
-                rangeStart={startDate}
-                rangeEnd={endDate}
-                isDue
-                clearable={false}
-                compact
-              />
-            </View>
-          </View>
-
-          <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
-              Estimated hours
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <Input
-                accessibilityLabel="Sprint estimated hours"
-                placeholder="16"
-                keyboardType="numeric"
-                value={hours}
-                onChangeText={setHours}
-                className="h-10 w-24 rounded-xl"
-              />
-              <View className="flex-1 flex-row flex-wrap gap-1.5">
-                {HOUR_PRESETS.map((preset) => (
-                  <Pressable
-                    key={preset}
-                    accessibilityRole="button"
-                    onPress={() => setHours(String(preset))}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1",
-                      hours === String(preset)
-                        ? "border-primary bg-pastel-info"
-                        : "border-border/70 bg-secondary/40",
-                    )}
-                  >
-                    <Text
-                      className={cn(
-                        "text-xs font-semibold",
-                        hours === String(preset)
-                          ? "text-primary"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {preset}h
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
-        </ScrollView>
-
-        <View className="flex-row gap-2 pt-1">
-          <Button
-            variant="outline"
-            className="flex-1 rounded-xl"
-            onPress={() => onOpenChange(false)}
-          >
-            <Text>Cancel</Text>
-          </Button>
-          <Button
-            variant="navy"
-            className="flex-1 rounded-xl"
-            disabled={pending}
-            onPress={handleSave}
-          >
-            <Text className="text-white">
-              {pending
-                ? "Saving..."
-                : initial
-                  ? "Save changes"
-                  : "Create Sprint"}
-            </Text>
-          </Button>
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Priority
+        </Text>
+        <View className="flex-row gap-1.5">
+          {PRIORITY_OPTIONS.map((opt) => {
+            const active = priority === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                accessibilityRole="button"
+                onPress={() => setPriority(opt.value)}
+                className={cn(
+                  "flex-1 flex-row items-center justify-center gap-1 rounded-xl border py-2",
+                  active ? opt.activeClass : opt.idleClass,
+                )}
+              >
+                <View
+                  className={cn(
+                    "size-2 rounded-full",
+                    active ? "bg-white" : opt.dot,
+                  )}
+                />
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "text-xs font-semibold",
+                    active ? "text-white" : opt.idleText,
+                  )}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-      </DialogContent>
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Status
+        </Text>
+        <View className="flex-row flex-wrap gap-1.5">
+          {STATUS_OPTIONS.map((opt) => {
+            const active = status === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                accessibilityRole="button"
+                onPress={() => setStatus(opt.value)}
+                className={cn(
+                  "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                  active ? opt.activeClass : opt.idleClass,
+                )}
+              >
+                <View
+                  className={cn(
+                    "size-2 rounded-full",
+                    active ? "bg-white" : opt.dot,
+                  )}
+                />
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    active ? "text-white" : opt.idleText,
+                  )}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View className="flex-row gap-2.5">
+        <View className="flex-1">
+          <DateTimePickerField
+            label="Start date"
+            accessibilityLabel="Sprint start date"
+            value={startDate}
+            onChange={setStartDate}
+            rangeStart={startDate}
+            rangeEnd={endDate}
+            clearable={false}
+            compact
+          />
+        </View>
+        <View className="flex-1">
+          <DateTimePickerField
+            label="End date"
+            accessibilityLabel="Sprint end date"
+            value={endDate}
+            onChange={setEndDate}
+            minDate={startDate || undefined}
+            rangeStart={startDate}
+            rangeEnd={endDate}
+            isDue
+            clearable={false}
+            compact
+          />
+        </View>
+      </View>
+
+      <View className="gap-1.5">
+        <Text className="text-xs font-semibold text-muted-foreground">
+          Estimated hours
+        </Text>
+        <View className="flex-row items-center gap-2">
+          <Input
+            accessibilityLabel="Sprint estimated hours"
+            placeholder="16"
+            keyboardType="numeric"
+            returnKeyType="done"
+            value={hours}
+            onChangeText={setHours}
+            onFocus={onInputFocus}
+            onSubmitEditing={onSubmit}
+            className="h-10 w-24 rounded-xl"
+          />
+          <View className="flex-1 flex-row flex-wrap gap-1.5">
+            {HOUR_PRESETS.map((preset) => (
+              <Pressable
+                key={preset}
+                accessibilityRole="button"
+                onPress={() => setHours(String(preset))}
+                className={cn(
+                  "rounded-full border px-2.5 py-1",
+                  hours === String(preset)
+                    ? "border-primary bg-pastel-info"
+                    : "border-border/70 bg-secondary/40",
+                )}
+              >
+                <Text
+                  className={cn(
+                    "text-xs font-semibold",
+                    hours === String(preset)
+                      ? "text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {preset}h
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+    </>
   );
 }

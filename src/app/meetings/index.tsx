@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
 import { useProjectMeetings } from "@/lib/api/hooks/use-workspace-tools";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function MeetingsScreen() {
@@ -21,8 +22,9 @@ export default function MeetingsScreen() {
   }>();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const projects = useBusinessUnitProjects(unitId);
+  const [selectedProject, setSelectedProject] = useState<string>();
   const resolvedProjectId = Number(
-    initialProjectId ?? projects.data?.[0]?.id ?? 0,
+    selectedProject ?? initialProjectId ?? projects.data?.[0]?.id ?? 0,
   );
   const [search, setSearch] = useState("");
   const meetings = useProjectMeetings(
@@ -40,7 +42,7 @@ export default function MeetingsScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -51,16 +53,18 @@ export default function MeetingsScreen() {
         }
       >
 
-      <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
+      <View className="flex-row items-center rounded-2xl border border-border/80 bg-card px-3">
         <Icon as={Search} size={16} className="text-muted-foreground" />
         <Input
           accessibilityLabel="Search meetings"
           placeholder="Search meetings..."
           value={search}
           onChangeText={setSearch}
-          className="h-11 flex-1 border-0 bg-transparent px-2 shadow-none"
+          className="h-12 flex-1 border-0 bg-transparent px-2 shadow-none"
         />
       </View>
+
+      <Select value={projects.data?.find(p => p.id === resolvedProjectId) ? { value: String(resolvedProjectId), label: projects.data.find(p => p.id === resolvedProjectId)!.title } : undefined} onValueChange={option => setSelectedProject(option?.value)}><SelectTrigger accessibilityLabel="Filter meetings by project" className="self-start rounded-full"><SelectValue placeholder="Choose project" /></SelectTrigger><SelectContent>{projects.data?.map(project => <SelectItem key={project.id} value={String(project.id)} label={project.title} />)}</SelectContent></Select>
 
       <ApiFeedback
         error={meetings.error ?? projects.error}
@@ -120,7 +124,7 @@ export default function MeetingsScreen() {
             ) : null}
             <Button
               variant="outline"
-              className="h-10 justify-between rounded-xl px-3"
+              className="h-10 self-end rounded-full border-0 px-3"
               onPress={() =>
                 router.push({
                   pathname: "/meetings/[meetingId]",
@@ -132,7 +136,7 @@ export default function MeetingsScreen() {
               }
             >
               <Text className="text-xs font-semibold">
-                View summary & key points ({meeting.key_points.length})
+                View · {meeting.key_points.length} key points
               </Text>
               <Icon
                 as={ChevronRight}

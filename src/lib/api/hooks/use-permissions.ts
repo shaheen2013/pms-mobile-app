@@ -3,7 +3,7 @@ import { apiClient } from "../authenticated-client";
 import { qk } from "../query-keys";
 import { requestAll } from "../pages";
 
-type Role = { permissions: { condition: string }[] };
+type Role = { name?: string; permissions: { condition: string }[] };
 type UnitMembership = {
   is_active: boolean;
   is_superuser?: boolean;
@@ -57,6 +57,8 @@ export function useUnitPermissions(unitId: number) {
     grantedPermission(unit.data, undefined, condition, false);
   return {
     can,
+    roleName: unit.data?.role?.name ?? null,
+    isSuperuser: Boolean(unit.data?.is_superuser),
     isReady: unit.isSuccess,
     isLoading: unit.isLoading,
     error: unit.error,

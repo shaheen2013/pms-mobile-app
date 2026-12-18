@@ -20,6 +20,7 @@ import {
   notifyManager,
 } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
+import { useState } from "react";
 import { router } from "expo-router";
 import { PortalHost } from "@rn-primitives/portal";
 import BoardTaskDetailScreen from "@/app/boards/[boardId]/tasks/[taskId]";
@@ -215,6 +216,45 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
         due_date: null,
       }),
     );
+  });
+  test("task fields can be embedded and expose validation to a parent submit action", async () => {
+    request.mockResolvedValue([]);
+    const onSubmitReady = jest.fn<(submit: () => void) => void>();
+    const screen = await render(
+      <TaskFields
+        unitId={1}
+        projectId={2}
+        pending={false}
+        embedded
+        onSubmitReady={onSubmitReady}
+        onSave={jest.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByLabelText("Task title")).toBeTruthy();
+    expect(screen.queryByText("Create task")).toBeNull();
+    await waitFor(() => expect(onSubmitReady).toHaveBeenCalled());
+    await act(() => onSubmitReady.mock.calls[0][0]());
+    expect(screen.getByText("Enter a task title.")).toBeTruthy();
+  });
+  test("embedded task fields do not loop when the parent stores the submit handler", async () => {
+    request.mockResolvedValue([]);
+    function Parent() {
+      const [, setSubmit] = useState<(() => void) | null>(null);
+      return (
+        <TaskFields
+          unitId={1}
+          projectId={2}
+          pending={false}
+          embedded
+          onSubmitReady={(submit) => setSubmit(() => submit)}
+          onSave={jest.fn()}
+        />
+      );
+    }
+
+    const screen = await render(<Parent />, { wrapper: Wrapper });
+    expect(screen.getByLabelText("Task title")).toBeTruthy();
   });
   test("task comment hook loads another cursor page without losing the first page", async () => {
     request.mockImplementation(async (_op, options) =>

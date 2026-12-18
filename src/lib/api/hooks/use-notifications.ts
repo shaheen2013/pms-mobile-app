@@ -29,6 +29,7 @@ export function useNotifications(unreadOnly = false, enabled = true) {
       fetchNotificationsPage(pageParam, unreadOnly, signal),
     getNextPageParam: (page) => page.next ?? undefined,
     enabled,
+    staleTime: 0,
   });
 }
 

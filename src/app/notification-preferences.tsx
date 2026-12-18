@@ -11,9 +11,8 @@ import { FeatureScreen } from "@/components/layout/feature-screen";
 import { Page } from "@/components/layout/page";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -57,7 +56,7 @@ export default function NotificationPreferencesScreen() {
   return (
     <FeatureScreen
       title="Notification preferences"
-      subtitle="Control which workspace updates you receive"
+      subtitle="Choose which updates you receive"
     >
       <Page>
         <View className="flex-row items-center rounded-xl border border-border/80 bg-card px-3">
@@ -96,34 +95,14 @@ export default function NotificationPreferencesScreen() {
               </View>
               <View className="flex-1 gap-0.5">
                 <Text className="text-sm font-bold text-foreground">
-                  All notifications
+                  Notifications
                 </Text>
                 <Text className="text-xs text-muted-foreground">
                   {totalEnabled} of {rows.length} events enabled
                 </Text>
               </View>
             </View>
-            <Button
-              variant={allRowsEnabled ? "outline" : "navy"}
-              size="sm"
-              className="h-9 rounded-xl px-3"
-              disabled={busy}
-              onPress={() =>
-                update.mutate({
-                  ids: rows.map((row) => row.id),
-                  enabled: !allRowsEnabled,
-                })
-              }
-            >
-              <Text
-                className={cn(
-                  "text-xs font-semibold",
-                  allRowsEnabled ? "text-foreground" : "text-white",
-                )}
-              >
-                {allRowsEnabled ? "Mute all" : "Enable all"}
-              </Text>
-            </Button>
+            <Switch checked={allRowsEnabled} disabled={busy} accessibilityLabel="All notifications" onCheckedChange={enabled => update.mutate({ ids: rows.map(row => row.id), enabled })} />
           </Card>
         ) : null}
 
@@ -182,22 +161,7 @@ export default function NotificationPreferencesScreen() {
                   </Badge>
                 </Pressable>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 rounded-lg border-border/80 bg-background px-2.5"
-                  disabled={busy}
-                  onPress={() =>
-                    update.mutate({
-                      ids: members.map((row) => row.id),
-                      enabled: !allEnabled,
-                    })
-                  }
-                >
-                  <Text className="text-xs font-semibold">
-                    {allEnabled ? "Disable all" : "Enable all"}
-                  </Text>
-                </Button>
+                <Switch checked={allEnabled} disabled={busy} accessibilityLabel={`${members[0].group_label} notifications`} onCheckedChange={enabled => update.mutate({ ids: members.map(row => row.id), enabled })} />
               </View>
 
               {isOpen ? (
@@ -222,7 +186,7 @@ export default function NotificationPreferencesScreen() {
                         {row.event_label}
                       </Text>
 
-                      <Checkbox
+                      <Switch
                         checked={row.is_enabled}
                         disabled={busy}
                         accessibilityLabel={row.event_label}

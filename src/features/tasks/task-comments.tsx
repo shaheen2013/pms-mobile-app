@@ -1,5 +1,10 @@
 import * as WebBrowser from "expo-web-browser";
-import { CornerDownRight, MessageSquare, PencilLine } from "lucide-react-native";
+import {
+  CornerDownRight,
+  MessageSquare,
+  MoreVertical,
+  PencilLine,
+} from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
@@ -64,6 +69,7 @@ export function TaskComments({
   const [replyError, setReplyError] = useState<unknown>();
 
   const [editing, setEditing] = useState<number>();
+  const [actionsFor, setActionsFor] = useState<number>();
   const [editBody, setEditBody] = useState("");
   const [editFiles, setEditFiles] = useState<UploadFile[]>([]);
   const [editPreservedMedia, setEditPreservedMedia] = useState<
@@ -226,44 +232,70 @@ export function TaskComments({
               image={row.author_detail?.image}
               createdAt={row.created_at}
               own={own}
-              compact={nested}
+              compact
             />
           </View>
           {canEditRow || canDeleteRow ? (
-            <View className="flex-row items-center gap-0.5">
-              {canEditRow ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 rounded-full"
-                  accessibilityLabel={`Edit comment ${row.id}`}
-                  onPress={() => {
-                    closeReply();
-                    setEditing(row.id);
-                    setEditBody(formatCommentBody(row.body));
-                    setEditFiles([]);
-                    setEditPreservedMedia(extractRichTextMedia(row.body));
-                    setEditError(undefined);
-                  }}
-                >
-                  <Icon
-                    as={PencilLine}
-                    size={14}
-                    className="text-muted-foreground"
-                  />
-                </Button>
-              ) : null}
-              {canDeleteRow ? (
-                <ConfirmAction
-                  title="Delete comment?"
-                  triggerVariant="ghost"
-                  triggerSize="sm"
-                  triggerClassName="h-7 rounded-full px-2.5"
-                  triggerTextClassName="text-xs font-medium text-destructive"
-                  onConfirm={() => remove.mutateAsync(row.id)}
-                >
-                  Delete
-                </ConfirmAction>
+            <View className="relative">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-full"
+                accessibilityLabel={`Comment actions ${row.id}`}
+                accessibilityState={{ expanded: actionsFor === row.id }}
+                onPress={() =>
+                  setActionsFor((current) =>
+                    current === row.id ? undefined : row.id,
+                  )
+                }
+              >
+                <Icon
+                  as={MoreVertical}
+                  size={16}
+                  className="text-muted-foreground"
+                />
+              </Button>
+              {actionsFor === row.id ? (
+                <View className="absolute right-8 top-0 z-20 min-w-28 gap-1 rounded-xl border border-border/80 bg-card p-1 shadow-lg shadow-black/10">
+                  {canEditRow ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 justify-start gap-2 rounded-lg px-2"
+                      onPress={() => {
+                        setActionsFor(undefined);
+                        closeReply();
+                        setEditing(row.id);
+                        setEditBody(formatCommentBody(row.body));
+                        setEditFiles([]);
+                        setEditPreservedMedia(extractRichTextMedia(row.body));
+                        setEditError(undefined);
+                      }}
+                    >
+                      <Icon
+                        as={PencilLine}
+                        size={13}
+                        className="text-muted-foreground"
+                      />
+                      <Text className="text-xs">Edit</Text>
+                    </Button>
+                  ) : null}
+                  {canDeleteRow ? (
+                    <ConfirmAction
+                      title="Delete comment?"
+                      triggerVariant="ghost"
+                      triggerSize="sm"
+                      triggerClassName="h-8 justify-start rounded-lg px-2"
+                      triggerTextClassName="text-xs text-destructive"
+                      onConfirm={async () => {
+                        setActionsFor(undefined);
+                        await remove.mutateAsync(row.id);
+                      }}
+                    >
+                      Delete
+                    </ConfirmAction>
+                  ) : null}
+                </View>
               ) : null}
             </View>
           ) : null}
@@ -394,7 +426,7 @@ export function TaskComments({
     return (
       <Card
         key={row.id}
-        className="rounded-2xl border-border/80 p-4 shadow-sm shadow-black/5"
+        className="rounded-2xl border-border/70 bg-card p-3.5 shadow-none"
       >
         {content}
       </Card>
@@ -402,13 +434,30 @@ export function TaskComments({
   }
 
   return (
-    <View className="gap-3">
-      <ApiFeedback
-        error={query.error ?? error ?? remove.error}
-        loading={query.isLoading}
-        skeletonVariant="comments"
-        onRetry={() => void query.refetch()}
-      />
+    <View className="flex-1 justify-between gap-3">
+      <View className="gap-3">
+        <ApiFeedback
+          error={query.error ?? error ?? remove.error}
+          loading={query.isLoading}
+          skeletonVariant="comments"
+          onRetry={() => void query.refetch()}
+        />
+        {rows.map((row) => renderComment(row))}
+        {!query.isLoading && !query.isError && rows.length === 0 ? (
+          <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
+            <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+              <Icon as={MessageSquare} size={18} className="text-primary" />
+            </View>
+            <Text className="text-sm font-semibold text-foreground">
+              No comments yet
+            </Text>
+            <Text className="text-center text-xs text-muted-foreground">
+              Start the conversation below.
+            </Text>
+          </Card>
+        ) : null}
+        <LoadMore {...query} />
+      </View>
       {canAdd ? (
         <CommentComposerCard
           inputLabel="Comment"
@@ -433,6 +482,7 @@ export function TaskComments({
           busy={busy}
           editing={false}
           replying={false}
+          compact
           onCancelContext={() => {
             setBody("");
             setFiles([]);
@@ -440,21 +490,6 @@ export function TaskComments({
           onSubmit={() => void submitTopLevel()}
         />
       ) : null}
-      {rows.map((row) => renderComment(row))}
-      {!query.isLoading && !query.isError && rows.length === 0 ? (
-        <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
-          <View className="size-10 items-center justify-center rounded-full bg-primary/10">
-            <Icon as={MessageSquare} size={18} className="text-primary" />
-          </View>
-          <Text className="text-sm font-semibold text-foreground">
-            No comments yet
-          </Text>
-          <Text className="text-center text-xs text-muted-foreground">
-            Start the conversation above.
-          </Text>
-        </Card>
-      ) : null}
-      <LoadMore {...query} />
     </View>
   );
 }

@@ -1,19 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDown,
+  CheckCheck,
+  CornerUpLeft,
   Download,
   ImagePlus,
+  Maximize2,
   MessageCircle,
   Paperclip,
   PencilLine,
+  Plus,
   RotateCcw,
   SendHorizontal,
   Smile,
   Trash2,
   X,
-  ZoomIn,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -25,7 +28,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import {
@@ -33,6 +35,8 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Icon } from "@/components/ui/icon";
@@ -41,6 +45,7 @@ import { Text } from "@/components/ui/text";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { resolveMediaUrl } from "@/lib/api/config";
+import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import {
   useSlackAction,
   useSlackMessages,
@@ -58,6 +63,7 @@ import {
 import { shareDownloadedFile } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { watchSlackConversation } from "@/lib/ws/slack-live";
+import { useAuthStore } from "@/store/use-auth-store";
 import { newDraftId } from "@/store/use-chat-store";
 
 function initialsOf(name: string): string {
@@ -67,6 +73,62 @@ function initialsOf(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+function dayDividerLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfItem = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+  const diffDays = Math.round((startOfToday - startOfItem) / 86_400_000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return date.toLocaleDateString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function isOwnSlackMessage(
+  item: SlackMessage,
+  identity: {
+    userIds: Set<number>;
+    emails: Set<string>;
+    slackUserId?: string;
+  },
+): boolean {
+  const authorId = item.author?.id ?? item.sender?.erp_user?.id;
+  if (typeof authorId === "number" && identity.userIds.has(authorId)) {
+    return true;
+  }
+  const authorEmail = (
+    item.author?.email ??
+    item.sender?.erp_user?.email ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  if (authorEmail && identity.emails.has(authorEmail)) {
+    return true;
+  }
+  if (
+    identity.slackUserId &&
+    item.sender?.external_id &&
+    item.sender.external_id === identity.slackUserId
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -112,9 +174,9 @@ function SlackAttachmentRow({
   if (isImage) {
     return (
       <View className="gap-1.5">
-        <View className="overflow-hidden rounded-2xl border border-border/80 bg-muted/30">
+        <View className="overflow-hidden rounded-xl bg-muted/30">
           {previewQuery.isLoading ? (
-            <View className="h-44 items-center justify-center bg-muted/30">
+            <View className="h-44 min-w-52 items-center justify-center bg-muted/30">
               <ActivityIndicator size="small" />
             </View>
           ) : previewQuery.data ? (
@@ -122,43 +184,19 @@ function SlackAttachmentRow({
               accessibilityRole="button"
               accessibilityLabel={`Preview image ${attachment.filename}`}
               onPress={() => setPreviewOpen(true)}
-              className="bg-muted/25 active:opacity-90"
+              className="relative bg-muted/25 active:opacity-90"
             >
               <Image
                 source={{ uri: previewQuery.data }}
                 accessibilityLabel={attachment.filename}
-                className="h-48 w-full"
-                resizeMode="contain"
+                className="h-44 w-full min-w-52"
+                resizeMode="cover"
               />
+              <View className="pointer-events-none absolute bottom-2 right-2 size-7 items-center justify-center rounded-full bg-black/55">
+                <Icon as={Maximize2} size={13} className="text-white" />
+              </View>
             </Pressable>
           ) : null}
-
-          <View className="flex-row items-center justify-between gap-2 border-t border-border/60 bg-card px-3 py-2">
-            <Pressable
-              accessibilityRole="button"
-              disabled={!previewQuery.data}
-              onPress={() => setPreviewOpen(true)}
-              className="flex-1 flex-row items-center gap-2"
-            >
-              <Icon as={ZoomIn} size={14} className="text-primary" />
-              <Text
-                numberOfLines={1}
-                className="flex-1 text-xs font-medium text-foreground"
-              >
-                {attachment.filename}
-              </Text>
-            </Pressable>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 rounded-lg"
-              accessibilityLabel={`Download ${attachment.filename}`}
-              disabled={busy}
-              onPress={onShare}
-            >
-              <Icon as={Download} size={13} className="text-muted-foreground" />
-            </Button>
-          </View>
         </View>
 
         {previewQuery.data ? (
@@ -230,17 +268,26 @@ function SlackAttachmentRow({
 
 export function SlackChat({
   conversationId,
+  channelName,
   threadOf,
   canSend,
+  slackUserId,
+  slackUserEmail,
   openThread,
 }: {
   conversationId: number;
+  channelName?: string;
   threadOf?: number;
   canSend: boolean;
+  slackUserId?: string;
+  slackUserEmail?: string;
   openThread: (id: number) => void;
 }) {
   const query = useSlackMessages(conversationId, threadOf);
   const historyInfinite = useInfiniteScroll(query, { direction: "bottom" });
+  const me = useCurrentEmployee();
+  const authUser = useAuthStore((s) => s.user);
+  const authEmail = useAuthStore((s) => s.email);
   const send = useSlackSend();
   const action = useSlackAction();
   const [body, setBody] = useState("");
@@ -252,6 +299,10 @@ export function SlackChat({
   const [edit, setEdit] = useState<SlackMessage>();
   const [editText, setEditText] = useState("");
   const [remove, setRemove] = useState<SlackMessage>();
+  const [selectedMessageId, setSelectedMessageId] = useState<number | null>(
+    null,
+  );
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const list = useRef<FlatList<SlackMessage>>(null);
@@ -271,6 +322,35 @@ export function SlackChat({
       slackApi.mentions(conversationId, search ?? "", signal),
     enabled: search !== undefined && !send.isPending,
   });
+
+  const identity = useMemo(() => {
+    const userIds = new Set<number>();
+    const addId = (val: unknown) => {
+      if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+        userIds.add(val);
+      }
+    };
+    addId(me.data?.id);
+    addId((me.data?.user as { id?: unknown } | null)?.id);
+    addId(authUser?.id);
+    addId((authUser?.user as { id?: unknown } | null)?.id);
+
+    const emails = new Set<string>();
+    const addEmail = (val: unknown) => {
+      if (typeof val === "string" && val.trim()) {
+        emails.add(val.trim().toLowerCase());
+      }
+    };
+    addEmail(me.data?.email);
+    addEmail((me.data?.user as { email?: unknown } | null)?.email);
+    addEmail(authUser?.email);
+    addEmail((authUser?.user as { email?: unknown } | null)?.email);
+    addEmail(authEmail);
+    addEmail(slackUserEmail);
+
+    return { userIds, emails, slackUserId };
+  }, [authEmail, authUser, me.data, slackUserEmail, slackUserId]);
+
   // Newest-first order so inverted FlatList opens anchored at the very bottom
   // and tall images/messages stay 100% visible above the composer.
   const rows = [
@@ -306,6 +386,7 @@ export function SlackChat({
     const clientKey = id.current;
     setError(undefined);
     setFailedRetry(false);
+    setSelectedMessageId(null);
     // Clear composer synchronously and keep TextInput editable so keyboard stays open.
     setBody("");
     setFiles([]);
@@ -344,7 +425,7 @@ export function SlackChat({
         {rows.length === 0 ? (
           <View className="flex-1 justify-center px-4">
             <ApiFeedback
-              error={query.error ?? action.error}
+              error={query.error}
               loading={query.isLoading}
               skeletonVariant="compact"
               empty={
@@ -363,7 +444,7 @@ export function SlackChat({
             keyExtractor={(m) => String(m.id)}
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-2.5 px-4 py-3"
+            contentContainerClassName="gap-1.5 px-4 py-3"
             maintainVisibleContentPosition={
               isScrolledUp
                 ? { minIndexForVisible: 0, autoscrollToTopThreshold: 300 }
@@ -386,191 +467,330 @@ export function SlackChat({
               setShowJumpToLatest(offsetY > 240);
             }}
             ListHeaderComponent={
-              query.error || action.error ? (
+              query.error ? (
                 <ApiFeedback
-                  error={query.error ?? action.error}
+                  error={query.error}
                   onRetry={() => void query.refetch()}
                 />
               ) : undefined
             }
             ListFooterComponent={<LoadMore {...query} />}
-        renderItem={({ item }) => {
-          const authorName =
-            item.author?.name ||
-            item.sender?.display_name ||
-            item.sender_name ||
-            "Member";
-          const avatarUri = resolveMediaUrl(
-            item.author?.avatar_url ||
-              item.sender?.avatar_url ||
-              item.sender_avatar_url,
-          );
-          const isOutgoing = item.direction === "out";
-          const timeLabel = new Date(item.created_at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-          const showStatus =
-            item.status === "failed" ||
-            item.status === "dead" ||
-            item.status === "queued" ||
-            item.status === "sending";
+            renderItem={({ item, index }) => {
+              const older = index < rows.length - 1 ? rows[index + 1] : null;
+              const currentDay = dayDividerLabel(item.created_at);
+              const olderDay = older ? dayDividerLabel(older.created_at) : "";
+              const showDayDivider = Boolean(
+                currentDay && currentDay !== olderDay,
+              );
 
-          return (
-            <View className="flex-row items-start gap-2.5">
-              <Avatar
-                alt={authorName}
-                className={cn(
-                  "mt-0.5 size-9",
-                  isOutgoing && "border border-primary/35",
-                )}
-              >
-                {avatarUri ? <AvatarImage source={{ uri: avatarUri }} /> : null}
-                <AvatarFallback className="bg-pastel-info">
-                  <Text className="text-xs font-bold text-primary">
-                    {initialsOf(authorName)}
-                  </Text>
-                </AvatarFallback>
-              </Avatar>
+              const authorName =
+                item.author?.name ||
+                item.sender?.display_name ||
+                item.sender_name ||
+                "Member";
+              const olderAuthorName = older
+                ? older.author?.name ||
+                  older.sender?.display_name ||
+                  older.sender_name ||
+                  "Member"
+                : "";
+              const sameAuthor =
+                !showDayDivider &&
+                older !== null &&
+                olderAuthorName === authorName &&
+                Math.abs(
+                  Date.parse(item.created_at) - Date.parse(older.created_at),
+                ) < 300_000;
 
-              <View
-                className={cn(
-                  "min-w-0 flex-1 gap-2 rounded-2xl border px-3.5 py-2.5",
-                  isOutgoing
-                    ? "border-pastel-info-border bg-pastel-info/25"
-                    : "border-border/70 bg-card",
-                )}
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-1 flex-row items-center gap-1.5">
-                    <Text
-                      numberOfLines={1}
-                      className="shrink text-xs font-bold text-foreground"
-                    >
-                      {authorName}
-                    </Text>
-                    {isOutgoing ? (
-                      <Badge
-                        variant="secondary"
-                        className="rounded-full bg-primary/10 px-1.5 py-0"
-                      >
-                        <Text className="text-micro font-semibold text-primary">
-                          You
+              const avatarUri = resolveMediaUrl(
+                item.author?.avatar_url ||
+                  item.sender?.avatar_url ||
+                  item.sender_avatar_url,
+              );
+              const isOwn = isOwnSlackMessage(item, identity);
+              const canModify =
+                isOwn &&
+                item.direction === "out" &&
+                !item.deleted_at &&
+                item.status !== "failed" &&
+                item.status !== "dead";
+              const isSelected = selectedMessageId === item.id;
+              const timeLabel = new Date(item.created_at).toLocaleTimeString(
+                [],
+                {
+                  hour: "numeric",
+                  minute: "2-digit",
+                },
+              );
+              const showStatus =
+                item.status === "failed" ||
+                item.status === "dead" ||
+                item.status === "queued" ||
+                item.status === "sending";
+
+              return (
+                <View className="gap-1.5">
+                  {showDayDivider ? (
+                    <View className="my-2 flex-row items-center gap-2.5">
+                      <View className="h-px flex-1 bg-border/60" />
+                      <View className="rounded-full bg-secondary px-3 py-0.5">
+                        <Text className="text-micro font-semibold text-muted-foreground">
+                          {currentDay}
                         </Text>
-                      </Badge>
-                    ) : null}
-                  </View>
-                  <Text className="text-micro text-muted-foreground">
-                    {timeLabel}
-                    {item.edited_at ? " · edited" : ""}
-                  </Text>
-                </View>
+                      </View>
+                      <View className="h-px flex-1 bg-border/60" />
+                    </View>
+                  ) : null}
 
-                {item.text ? (
-                  <Text className="text-sm leading-5 text-foreground">
-                    {item.text}
-                  </Text>
-                ) : null}
-
-                {showStatus ? (
-                  <Text
-                    className={cn(
-                      "text-micro font-medium",
-                      item.status === "failed" || item.status === "dead"
-                        ? "text-destructive"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {item.status}
-                    {item.error_detail ? ` · ${item.error_detail}` : ""}
-                  </Text>
-                ) : null}
-
-                {item.attachments.length > 0 ? (
-                  <View className="gap-2">
-                    {item.attachments.map((attachment) => (
-                      <SlackAttachmentRow
-                        key={attachment.id}
-                        messageId={item.id}
-                        attachment={attachment}
-                        busy={action.isPending}
-                        onShare={() =>
-                          action.mutate(() =>
-                            slackApi
-                              .attachment(item.id, attachment.id)
-                              .then((blob) =>
-                                shareDownloadedFile(blob, attachment.filename),
-                              ),
+                  {isOwn ? (
+                    <View
+                      accessibilityLabel="Your Slack message"
+                      className={cn(
+                        "items-end",
+                        sameAuthor ? "mt-0.5" : "mt-2",
+                      )}
+                    >
+                      <Pressable
+                        onPress={() =>
+                          setSelectedMessageId((prev) =>
+                            prev === item.id ? null : item.id,
                           )
                         }
-                      />
-                    ))}
-                  </View>
-                ) : null}
+                        onLongPress={() => setSelectedMessageId(item.id)}
+                        className="max-w-[82%] gap-2 rounded-2xl bg-brand-navy px-3.5 py-2.5 active:opacity-90"
+                      >
+                        {item.text ? (
+                          <Text className="text-sm leading-5 text-white">
+                            {item.text}
+                          </Text>
+                        ) : null}
 
-                <View className="flex-row flex-wrap items-center gap-1.5">
-                  {!threadOf ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => openThread(item.id)}
-                      className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
-                    >
-                      <Icon
-                        as={MessageCircle}
-                        size={12}
-                        className="text-muted-foreground"
-                      />
-                      <Text className="text-micro font-semibold text-muted-foreground">
-                        {item.reply_count
-                          ? `${item.reply_count} replies`
-                          : "Reply"}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                  {isOutgoing &&
-                  item.status !== "failed" &&
-                  item.status !== "dead" ? (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit Slack message ${item.id}`}
-                        onPress={() => {
-                          setEdit(item);
-                          setEditText(item.text);
-                        }}
-                        className="flex-row items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1"
-                      >
-                        <Icon
-                          as={PencilLine}
-                          size={11}
-                          className="text-muted-foreground"
-                        />
-                        <Text className="text-micro font-semibold text-muted-foreground">
-                          Edit
-                        </Text>
+                        {item.attachments.length > 0 ? (
+                          <View className="gap-2">
+                            {item.attachments.map((attachment) => (
+                              <SlackAttachmentRow
+                                key={attachment.id}
+                                messageId={item.id}
+                                attachment={attachment}
+                                busy={action.isPending}
+                                onShare={() =>
+                                  action.mutate(() =>
+                                    slackApi
+                                      .attachment(item.id, attachment.id)
+                                      .then((blob) =>
+                                        shareDownloadedFile(
+                                          blob,
+                                          attachment.filename,
+                                        ),
+                                      ),
+                                  )
+                                }
+                              />
+                            ))}
+                          </View>
+                        ) : null}
                       </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Delete Slack message ${item.id}`}
-                        onPress={() => setRemove(item)}
-                        className="flex-row items-center gap-1 rounded-full border border-destructive/25 bg-destructive/5 px-2.5 py-1"
-                      >
-                        <Icon
-                          as={Trash2}
-                          size={11}
-                          className="text-destructive"
+
+                      <View className="mt-1 flex-row items-center justify-end gap-2">
+                        {!threadOf && item.reply_count > 0 ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => openThread(item.id)}
+                            className="flex-row items-center gap-1 rounded-full bg-secondary px-2 py-0.5"
+                          >
+                            <Icon
+                              as={MessageCircle}
+                              size={11}
+                              className="text-primary"
+                            />
+                            <Text className="text-micro font-semibold text-primary">
+                              {item.reply_count}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        {showStatus ? (
+                          <Text
+                            className={cn(
+                              "text-micro font-medium",
+                              item.status === "failed" || item.status === "dead"
+                                ? "text-destructive"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {item.status}
+                            {item.error_detail ? ` · ${item.error_detail}` : ""}
+                          </Text>
+                        ) : (
+                          <View className="flex-row items-center gap-1">
+                            <Icon
+                              as={CheckCheck}
+                              size={12}
+                              className="text-primary"
+                            />
+                            <Text className="text-micro font-semibold text-primary">
+                              {item.edited_at
+                                ? `Edited · ${timeLabel}`
+                                : `Sent · ${timeLabel}`}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {isSelected ? (
+                        <SlackMessageActionBar
+                          item={item}
+                          canReply={!threadOf}
+                          canModify={canModify}
+                          onReply={() => {
+                            setSelectedMessageId(null);
+                            openThread(item.id);
+                          }}
+                          onEdit={() => {
+                            setSelectedMessageId(null);
+                            action.reset();
+                            setEdit(item);
+                            setEditText(item.text);
+                          }}
+                          onDelete={() => {
+                            setSelectedMessageId(null);
+                            action.reset();
+                            setRemove(item);
+                          }}
                         />
-                        <Text className="text-micro font-semibold text-destructive">
-                          Delete
-                        </Text>
-                      </Pressable>
-                    </>
-                  ) : null}
+                      ) : null}
+                    </View>
+                  ) : (
+                    <View className={cn(sameAuthor ? "mt-0.5" : "mt-2")}>
+                      {!sameAuthor ? (
+                        <View className="mb-1 flex-row items-center gap-2 pl-10">
+                          <Text
+                            numberOfLines={1}
+                            className="text-xs font-bold text-foreground"
+                          >
+                            {authorName}
+                          </Text>
+                          <Text className="text-micro text-muted-foreground">
+                            {timeLabel}
+                            {item.edited_at ? " · edited" : ""}
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <View className="flex-row items-start gap-2">
+                        {sameAuthor ? (
+                          <View className="w-8" />
+                        ) : (
+                          <Avatar alt={authorName} className="mt-0.5 size-8">
+                            {avatarUri ? (
+                              <AvatarImage source={{ uri: avatarUri }} />
+                            ) : null}
+                            <AvatarFallback className="bg-pastel-info">
+                              <Text className="text-micro font-bold text-primary">
+                                {initialsOf(authorName)}
+                              </Text>
+                            </AvatarFallback>
+                          </Avatar>
+                        )}
+
+                        <View className="min-w-0 flex-1 items-start gap-1">
+                          <Pressable
+                            onPress={() =>
+                              setSelectedMessageId((prev) =>
+                                prev === item.id ? null : item.id,
+                              )
+                            }
+                            onLongPress={() => setSelectedMessageId(item.id)}
+                            className={cn(
+                              "max-w-[92%] gap-2 rounded-2xl bg-secondary px-3.5 py-2.5 active:opacity-90",
+                              item.attachments.length > 0 && "w-full max-w-[92%]",
+                            )}
+                          >
+                            {item.attachments.length > 0 ? (
+                              <View className="gap-2">
+                                {item.attachments.map((attachment) => (
+                                  <SlackAttachmentRow
+                                    key={attachment.id}
+                                    messageId={item.id}
+                                    attachment={attachment}
+                                    busy={action.isPending}
+                                    onShare={() =>
+                                      action.mutate(() =>
+                                        slackApi
+                                          .attachment(item.id, attachment.id)
+                                          .then((blob) =>
+                                            shareDownloadedFile(
+                                              blob,
+                                              attachment.filename,
+                                            ),
+                                          ),
+                                      )
+                                    }
+                                  />
+                                ))}
+                              </View>
+                            ) : null}
+
+                            {item.text ? (
+                              <Text className="text-sm leading-5 text-foreground">
+                                {item.text}
+                              </Text>
+                            ) : null}
+
+                            {showStatus ? (
+                              <Text
+                                className={cn(
+                                  "text-micro font-medium",
+                                  item.status === "failed" ||
+                                    item.status === "dead"
+                                    ? "text-destructive"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                {item.status}
+                                {item.error_detail
+                                  ? ` · ${item.error_detail}`
+                                  : ""}
+                              </Text>
+                            ) : null}
+                          </Pressable>
+
+                          {!threadOf && item.reply_count > 0 ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => openThread(item.id)}
+                              className="flex-row items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-0.5"
+                            >
+                              <Icon
+                                as={MessageCircle}
+                                size={11}
+                                className="text-primary"
+                              />
+                              <Text className="text-micro font-semibold text-primary">
+                                {item.reply_count}{" "}
+                                {item.reply_count === 1 ? "reply" : "replies"}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+
+                          {isSelected && !threadOf ? (
+                            <SlackMessageActionBar
+                              item={item}
+                              canReply
+                              canModify={false}
+                              onReply={() => {
+                                setSelectedMessageId(null);
+                                openThread(item.id);
+                              }}
+                            />
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                  )}
                 </View>
-              </View>
-            </View>
-          );
-        }}
+              );
+            }}
           />
         )}
 
@@ -587,13 +807,48 @@ export function SlackChat({
             className="absolute bottom-3 right-4 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1.5 shadow-sm active:opacity-80"
           >
             <Icon as={ArrowDown} size={14} className="text-primary" />
-            <Text className="text-xs font-semibold text-foreground">Latest</Text>
+            <Text className="text-xs font-semibold text-foreground">
+              Latest
+            </Text>
           </Pressable>
         ) : null}
       </View>
 
+      {attachMenuOpen && canSend ? (
+        <View className="mx-3 mb-2 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card p-2 shadow-sm">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Attach image"
+            onPress={() => {
+              setAttachMenuOpen(false);
+              void pickImages()
+                .then((selected) => setFiles((old) => [...old, ...selected]))
+                .catch(setError);
+            }}
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-pastel-info py-2.5 active:opacity-80"
+          >
+            <Icon as={ImagePlus} size={16} className="text-primary" />
+            <Text className="text-xs font-semibold text-primary">Photo</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Attach document"
+            onPress={() => {
+              setAttachMenuOpen(false);
+              void pickFiles()
+                .then((selected) => setFiles((old) => [...old, ...selected]))
+                .catch(setError);
+            }}
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-secondary py-2.5 active:opacity-80"
+          >
+            <Icon as={Paperclip} size={16} className="text-foreground" />
+            <Text className="text-xs font-semibold text-foreground">File</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <View
-        className="gap-2 border-t border-border/70 bg-card px-3 pt-2.5"
+        className="gap-2 border-t border-border/60 bg-background px-3 pt-2"
         style={{
           paddingBottom:
             keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 10) + 6,
@@ -670,7 +925,7 @@ export function SlackChat({
         ) : null}
 
         {search !== undefined && !send.isPending && (options.data?.length ?? 0) > 0 ? (
-          <View className="overflow-hidden rounded-2xl border border-border/80 bg-background">
+          <View className="overflow-hidden rounded-2xl border border-border/80 bg-card">
             {options.data?.slice(0, 5).map((person, idx) => (
               <Pressable
                 key={person.handle}
@@ -709,7 +964,31 @@ export function SlackChat({
         ) : null}
 
         <View className="flex-row items-end gap-2">
-          <View className="min-h-11 flex-1 flex-row items-end rounded-3xl border border-border/80 bg-background px-1.5 py-1">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open attachments"
+            accessibilityState={{ expanded: attachMenuOpen }}
+            disabled={!canSend}
+            onPress={() => {
+              setEmojiPickerOpen(false);
+              setAttachMenuOpen((prev) => !prev);
+            }}
+            className={cn(
+              "mb-0.5 size-10 items-center justify-center rounded-full",
+              attachMenuOpen
+                ? "bg-brand-navy"
+                : "bg-secondary active:bg-secondary/75",
+              !canSend && "opacity-50",
+            )}
+          >
+            <Icon
+              as={attachMenuOpen ? X : Plus}
+              size={18}
+              className={attachMenuOpen ? "text-white" : "text-primary"}
+            />
+          </Pressable>
+
+          <View className="min-h-11 flex-1 flex-row items-end rounded-full border border-border/80 bg-secondary/45 px-2 py-1">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -717,7 +996,10 @@ export function SlackChat({
               }
               accessibilityState={{ expanded: emojiPickerOpen }}
               disabled={!canSend}
-              onPress={() => setEmojiPickerOpen((prev) => !prev)}
+              onPress={() => {
+                setAttachMenuOpen(false);
+                setEmojiPickerOpen((prev) => !prev);
+              }}
               className={cn(
                 "mb-0.5 size-8 items-center justify-center rounded-full",
                 emojiPickerOpen ? "bg-pastel-info" : "active:bg-secondary",
@@ -725,7 +1007,7 @@ export function SlackChat({
             >
               <Icon
                 as={Smile}
-                size={19}
+                size={18}
                 className={
                   emojiPickerOpen ? "text-primary" : "text-muted-foreground"
                 }
@@ -744,103 +1026,95 @@ export function SlackChat({
                 setCursorPos(next.length);
               }}
               placeholder={
-                threadOf ? "Reply in thread..." : "Message or @mention..."
+                threadOf
+                  ? "Reply in thread..."
+                  : channelName
+                    ? `Message #${channelName}`
+                    : "Message or @mention..."
               }
               multiline
-              className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-2 py-1.5 text-sm shadow-none"
+              className="max-h-28 min-h-9 flex-1 border-0 bg-transparent px-1.5 py-1.5 text-sm shadow-none"
             />
-            <View className="mb-0.5 flex-row items-center gap-0.5">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Attach image"
-                disabled={!canSend}
-                onPress={() => {
-                  void pickImages()
-                    .then((selected) => setFiles((old) => [...old, ...selected]))
-                    .catch(setError);
-                }}
-                className="size-8 items-center justify-center rounded-full active:bg-secondary"
-              >
-                <Icon as={ImagePlus} size={18} className="text-primary" />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Attach file"
-                disabled={!canSend}
-                onPress={() => {
-                  void pickFiles()
-                    .then((selected) => setFiles((old) => [...old, ...selected]))
-                    .catch(setError);
-                }}
-                className="size-8 items-center justify-center rounded-full active:bg-secondary"
-              >
-                <Icon
-                  as={Paperclip}
-                  size={18}
-                  className="text-muted-foreground"
-                />
-              </Pressable>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Attach file"
+              disabled={!canSend}
+              onPress={() => {
+                void pickFiles()
+                  .then((selected) => setFiles((old) => [...old, ...selected]))
+                  .catch(setError);
+              }}
+              className="mb-0.5 size-8 items-center justify-center rounded-full active:bg-secondary"
+            >
+              <Icon
+                as={Paperclip}
+                size={17}
+                className="text-muted-foreground"
+              />
+            </Pressable>
           </View>
 
-          <Button
-            variant="navy"
-            size="icon"
-            accessibilityLabel={failedRetry ? "Retry send" : "Send Slack message"}
-            className="size-11 rounded-full"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              failedRetry ? "Retry send" : "Send Slack message"
+            }
             disabled={
               !canSend || send.isPending || (!body.trim() && !files.length)
             }
             onPress={() => void submit()}
+            className={cn(
+              "mb-0.5 size-10 items-center justify-center rounded-full",
+              canSend && !send.isPending && (body.trim() || files.length > 0)
+                ? "bg-brand-navy active:opacity-90"
+                : "bg-pastel-info",
+            )}
           >
             <Icon
               as={failedRetry ? RotateCcw : SendHorizontal}
-              size={17}
-              className="text-white"
+              size={16}
+              className={
+                canSend && !send.isPending && (body.trim() || files.length > 0)
+                  ? "text-white"
+                  : "text-primary/50"
+              }
             />
-          </Button>
+          </Pressable>
         </View>
       </View>
 
       <Dialog
         open={!!edit}
         onOpenChange={(open) => {
-          if (!open) setEdit(undefined);
+          if (!open) {
+            setEdit(undefined);
+            action.reset();
+          }
         }}
       >
-        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
-          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-          <DialogHeader className="pr-10 text-left">
-            <DialogTitle>Edit message</DialogTitle>
-          </DialogHeader>
-          <Input
-            accessibilityLabel="Edit Slack message"
-            value={editText}
-            onChangeText={setEditText}
-            multiline
-            className="min-h-20 rounded-xl"
-          />
-          <ApiFeedback error={action.error} />
-          <Button
-            variant="navy"
-            className="h-11 rounded-xl"
-            disabled={action.isPending || !editText.trim()}
-            onPress={() => {
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <SlackEditSheetBody
+            editText={editText}
+            setEditText={setEditText}
+            error={action.error}
+            pending={action.isPending}
+            onSave={() => {
               if (!edit) return;
               action.mutate(() => slackApi.edit(edit.id, editText.trim()), {
                 onSuccess: () => setEdit(undefined),
               });
             }}
-          >
-            <Text className="font-semibold text-white">Save changes</Text>
-          </Button>
+          />
         </DialogContent>
       </Dialog>
 
       <ConfirmAlertDialog
         open={!!remove}
         onOpenChange={(open) => {
-          if (!open) setRemove(undefined);
+          if (!open) {
+            setRemove(undefined);
+            action.reset();
+          }
         }}
         title="Delete message?"
         description="This message will be permanently removed from the conversation."
@@ -855,5 +1129,103 @@ export function SlackChat({
         }}
       />
     </View>
+  );
+}
+
+function SlackMessageActionBar({
+  item,
+  canReply,
+  canModify,
+  onReply,
+  onEdit,
+  onDelete,
+}: {
+  item: SlackMessage;
+  canReply: boolean;
+  canModify: boolean;
+  onReply: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <View className="mt-1 flex-row items-center gap-1 rounded-full border border-border/80 bg-card px-2 py-1 shadow-md shadow-black/10">
+      {canReply ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Reply to Slack message ${item.id}`}
+          onPress={onReply}
+          className="flex-row items-center gap-1 rounded-full px-2 py-1 active:bg-secondary"
+        >
+          <Icon as={CornerUpLeft} size={13} className="text-foreground" />
+          <Text className="text-xs font-semibold text-foreground">Reply</Text>
+        </Pressable>
+      ) : null}
+      {canModify && onEdit ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Edit Slack message ${item.id}`}
+          onPress={onEdit}
+          className="flex-row items-center gap-1 rounded-full px-2 py-1 active:bg-secondary"
+        >
+          <Icon as={PencilLine} size={12} className="text-foreground" />
+          <Text className="text-xs font-semibold text-foreground">Edit</Text>
+        </Pressable>
+      ) : null}
+      {canModify && onDelete ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Delete Slack message ${item.id}`}
+          onPress={onDelete}
+          className="flex-row items-center gap-1 rounded-full px-2 py-1 active:bg-destructive/10"
+        >
+          <Icon as={Trash2} size={12} className="text-destructive" />
+          <Text className="text-xs font-semibold text-destructive">Delete</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function SlackEditSheetBody({
+  editText,
+  setEditText,
+  error,
+  pending,
+  onSave,
+}: {
+  editText: string;
+  setEditText: (v: string) => void;
+  error: unknown;
+  pending: boolean;
+  onSave: () => void;
+}) {
+  const { onInputFocus } = useSheetScroll();
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="pr-10 text-left">
+        <DialogTitle>Edit message</DialogTitle>
+      </DialogHeader>
+      <SheetScrollView contentContainerClassName="gap-3 pb-2">
+        <Input
+          accessibilityLabel="Edit Slack message"
+          value={editText}
+          onChangeText={setEditText}
+          onFocus={onInputFocus}
+          multiline
+          className="min-h-20 rounded-xl"
+        />
+        <ApiFeedback error={error} />
+      </SheetScrollView>
+      <Button
+        variant="navy"
+        className="h-11 rounded-xl"
+        disabled={pending || !editText.trim()}
+        onPress={onSave}
+      >
+        <Text className="font-semibold text-white">Save changes</Text>
+      </Button>
+    </>
   );
 }
