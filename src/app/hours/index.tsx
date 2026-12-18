@@ -5,6 +5,7 @@ import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -53,6 +54,7 @@ function reviewTone(status: HoursEntry["review_status"]) {
 
 export default function HoursScreen() {
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
+  const [selected, setSelected] = useState<number[]>([]);
   const [tab, setTab] = useState<HoursTab>("all");
   const [search, setSearch] = useState("");
   const filters = useMemo(
@@ -72,6 +74,8 @@ export default function HoursScreen() {
     entriesQuery.data?.pages.flatMap((page) => page.results) ?? [];
 
   const totals = summary.data?.totals;
+  const selectedEntries = entries.filter(entry => selected.includes(entry.id) && entry.review_status === "pending");
+  const selectedIds = selectedEntries.map(entry => entry.id);
 
   return (
     <FeatureScreen
@@ -80,7 +84,7 @@ export default function HoursScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-5 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -177,8 +181,9 @@ export default function HoursScreen() {
         {entries.map((entry) => {
           const review = reviewTone(entry.review_status);
           return (
-            <Card key={entry.id} className="gap-3 rounded-2xl p-4 shadow-none">
+            <Card key={entry.id} className={cn("gap-3 rounded-2xl p-4 shadow-none", selected.includes(entry.id) && "border-primary bg-pastel-info/35")}>
               <View className="flex-row items-start justify-between gap-2">
+                {canReview && entry.review_status === "pending" ? <Checkbox accessibilityLabel={`Select time entry ${entry.id}`} checked={selected.includes(entry.id)} onCheckedChange={checked => setSelected(previous => checked ? [...previous.filter(id => id !== entry.id), entry.id] : previous.filter(id => id !== entry.id))} className="mt-1 size-5 rounded-full" /> : null}
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text
                     numberOfLines={1}
@@ -324,6 +329,11 @@ export default function HoursScreen() {
 
       <LoadMore {...entriesQuery} />
       </ScrollView>
+      {canReview && selectedIds.length > 0 ? <View className="flex-row items-center gap-3 border-t border-border bg-background px-4 py-4">
+        <View className="flex-1"><Text className="font-bold">{selectedIds.length} selected</Text><Text className="text-xs text-muted-foreground">{formatHours(selectedEntries.reduce((total, entry) => total + entry.minutes, 0))}</Text></View>
+        <ConfirmAction title="Return selected time entries?" description="Selected logs will be returned for clarification." confirmLabel="Return" triggerVariant="outline" triggerClassName="rounded-full" onConfirm={async () => { await actions.returnEntries.mutateAsync({entryIds: selectedIds, reason: "Returned for clarification from mobile"}); setSelected([]); }}>Return</ConfirmAction>
+        <Button variant="navy" className="rounded-full" disabled={actions.approve.isPending || actions.returnEntries.isPending} onPress={() => actions.approve.mutate(selectedIds, {onSuccess: () => setSelected([])})}><Text>Approve</Text></Button>
+      </View> : null}
     </FeatureScreen>
   );
 }

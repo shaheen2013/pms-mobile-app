@@ -19,7 +19,7 @@ import {
   Users,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 
@@ -61,6 +61,7 @@ import {
   useTaskChecklist,
   useTaskDependencies,
   useTaskDetail,
+  useTaskComments,
   useTaskSubtasks,
   useTaskTimeEntries,
   useToggleChecklistItem,
@@ -86,6 +87,7 @@ import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
+import type { SprintChecklistItem } from "@/lib/api/types";
 
 const TIME_PRESETS = [
   { label: "15m", value: "15" },
@@ -124,6 +126,159 @@ function priorityBadgeStyle(priority?: string) {
   };
 }
 
+function formatLoggedMinutes(value: number): string {
+  const minutes = Math.round(Number(value) || 0);
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+  }
+  return `${minutes}m`;
+}
+
+function formatTimeEntryDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function TaskChecklistCard({
+  items,
+  newTitle,
+  onChangeTitle,
+  onAdd,
+  addPending,
+  canChange,
+  togglePending,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  items: SprintChecklistItem[];
+  newTitle: string;
+  onChangeTitle: (value: string) => void;
+  onAdd: () => void;
+  addPending: boolean;
+  canChange: boolean;
+  togglePending: boolean;
+  onToggle: (itemId: number, checked: boolean) => void;
+  onEdit: (item: Pick<SprintChecklistItem, "id" | "title">) => void;
+  onDelete: (itemId: number) => Promise<unknown>;
+}) {
+  const completedCount = items.filter((item) => item.is_checked).length;
+  const progress = items.length ? (completedCount / items.length) * 100 : 0;
+
+  return (
+    <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
+      <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/40 px-4 py-3">
+        <View className="flex-row items-center gap-2">
+          <View className="size-7 items-center justify-center rounded-lg bg-pastel-success">
+            <Icon as={CheckCircle2} size={14} className="text-success" />
+          </View>
+          <Text className="text-sm font-bold text-foreground">Checklist</Text>
+        </View>
+        <Badge variant="secondary" className="border-0 bg-background">
+          <Text className="text-xs font-semibold text-muted-foreground">
+            {completedCount}/{items.length} done
+          </Text>
+        </Badge>
+      </View>
+
+      <View className="flex-row gap-2 border-b border-border/60 p-3.5">
+        <Input
+          value={newTitle}
+          onChangeText={onChangeTitle}
+          editable={canChange}
+          placeholder="Add checklist item..."
+          className="h-10 flex-1 rounded-xl border-border/80 bg-background"
+        />
+        <Button
+          variant="navy"
+          className="h-10 rounded-xl px-3.5"
+          disabled={addPending || !canChange || !newTitle.trim()}
+          onPress={onAdd}
+        >
+          <Icon as={Plus} size={15} className="text-white" />
+          <Text className="text-xs font-semibold text-white">Add</Text>
+        </Button>
+      </View>
+
+      <View className="mx-4 mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
+        <View
+          className="h-full rounded-full bg-primary"
+          style={{ width: `${progress}%` }}
+        />
+      </View>
+
+      {items.length === 0 ? (
+        <View className="p-4">
+          <Text className="text-xs text-muted-foreground">
+            No checklist items yet.
+          </Text>
+        </View>
+      ) : (
+        items.map((item, index) => (
+          <View
+            key={item.id}
+            className={cn(
+              "flex-row items-center gap-2.5 px-4 py-3",
+              index > 0 && "border-t border-border/60",
+            )}
+          >
+            <Checkbox
+              disabled={!canChange || togglePending}
+              accessibilityLabel={item.title}
+              checked={item.is_checked}
+              onCheckedChange={(checked) => onToggle(item.id, Boolean(checked))}
+            />
+            <Label
+              className={
+                item.is_checked
+                  ? "flex-1 text-sm text-muted-foreground line-through"
+                  : "flex-1 text-sm text-foreground"
+              }
+            >
+              {item.title}
+            </Label>
+            {canChange ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-lg"
+                accessibilityLabel="Edit checklist item"
+                onPress={() => onEdit({ id: item.id, title: item.title })}
+              >
+                <Icon
+                  as={Pencil}
+                  size={14}
+                  className="text-muted-foreground"
+                />
+              </Button>
+            ) : null}
+            {canChange ? (
+              <ConfirmAction
+                title="Delete checklist item?"
+                triggerVariant="ghost"
+                triggerSize="sm"
+                triggerClassName="h-8 rounded-lg px-2"
+                triggerTextClassName="text-xs text-destructive"
+                onConfirm={() => onDelete(item.id)}
+              >
+                Delete
+              </ConfirmAction>
+            ) : null}
+          </View>
+        ))
+      )}
+    </Card>
+  );
+}
+
 export default function TaskDetailScreen() {
   const params = useLocalSearchParams<{
     taskId?: string;
@@ -142,14 +297,13 @@ export default function TaskDetailScreen() {
   };
 
   const qc = useQueryClient();
-  const [tab, setTab] = useState<
-    "overview" | "checklist" | "comments" | "time"
-  >("overview");
+  const [tab, setTab] = useState<"details" | "comments" | "time">("details");
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [newCheckTitle, setNewCheckTitle] = useState("");
   const [minutesInput, setMinutesInput] = useState("30");
 
   const taskQuery = useTaskDetail(scope);
+  const commentsQuery = useTaskComments(scope);
   const statusesQuery = useSprintStatuses(scope);
   const subtasksQuery = useTaskSubtasks(scope);
   const dependenciesQuery = useTaskDependencies(scope);
@@ -222,7 +376,16 @@ export default function TaskDetailScreen() {
   const attachments = attachmentsQuery.data ?? [];
   const checklist = checklistQuery.data ?? [];
   const timeEntries = timeQuery.data ?? [];
+  const totalLoggedMinutes = timeEntries.reduce(
+    (sum, entry) => sum + (Number(entry.working_time) || 0),
+    0,
+  );
   const activities = activityQuery.data?.pages.flatMap((p) => p.results) ?? [];
+  const commentCount = new Set(
+    commentsQuery.data?.pages.flatMap((page) =>
+      page.results.map((comment) => comment.id),
+    ) ?? [],
+  ).size;
 
   async function handleAddSubtask() {
     const trimmed = newSubtaskTitle.trim();
@@ -383,17 +546,64 @@ export default function TaskDetailScreen() {
 
             {task ? (
               <Card className="rounded-2xl border-border/70 py-0 shadow-none">
-                <CardContent className="gap-3 p-4">
-                  <Text className="text-lg font-bold leading-6 tracking-tight text-foreground">
-                    {task.title}
-                  </Text>
+                <CardContent className="p-3">
                   <View className="flex-row flex-wrap items-center gap-2">
+                    {statuses.length > 0 ? (
+                      <Select
+                        disabled={!permissions.canChange}
+                        value={{
+                          value: String(task.status),
+                          label: task.status_name,
+                        }}
+                        onValueChange={(opt) => {
+                          if (opt) {
+                            const status = statuses.find(
+                              (item) => item.id === Number(opt.value),
+                            );
+                            if (
+                              status &&
+                              permissions.canMoveToStatus(status.category)
+                            ) {
+                              updateStatus.mutate(status.id);
+                            } else {
+                              setActionError(
+                                new Error(
+                                  "Your role cannot move tasks into this status.",
+                                ),
+                              );
+                            }
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-8 min-w-[128px] flex-1 rounded-full border-success/25 bg-pastel-success/75 px-3 shadow-none">
+                          <SelectValue
+                            placeholder="Status"
+                            className="text-xs font-semibold text-success"
+                          />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          {statuses
+                            .filter(
+                              (status) =>
+                                status.id === task.status ||
+                                permissions.canMoveToStatus(status.category),
+                            )
+                            .map((status) => (
+                              <SelectItem
+                                key={status.id}
+                                value={String(status.id)}
+                                label={status.name}
+                              />
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    ) : null}
                     {(() => {
                       const pStyle = priorityBadgeStyle(task.priority);
                       return (
                         <View
                           className={cn(
-                            "flex-row items-center gap-1.5 rounded-full border px-2.5 py-1",
+                            "flex-row items-center gap-1.5 rounded-full border px-2.5 py-1.5",
                             pStyle.pill,
                           )}
                         >
@@ -411,61 +621,23 @@ export default function TaskDetailScreen() {
                         </View>
                       );
                     })()}
-                    {task.due_date ? (
-                      <View className="flex-row items-center gap-1.5 rounded-full border border-border/70 bg-secondary/50 px-2.5 py-1">
-                        <Icon
-                          as={Calendar}
-                          size={12}
-                          className="text-muted-foreground"
-                        />
-                        <Text className="text-xs font-medium text-muted-foreground">
-                          Due {task.due_date}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {timeEntries.length > 0 ? (
-                      <View className="flex-row items-center gap-1.5 rounded-full border border-pastel-info-border bg-pastel-info/70 px-2.5 py-1">
-                        <Icon
-                          as={Clock3}
-                          size={12}
-                          className="text-primary"
-                        />
-                        <Text className="text-xs font-semibold text-primary">
-                          {timeEntries.reduce(
-                            (sum, e) => sum + (Number(e.working_time) || 0),
-                            0,
-                          )}
-                          m logged
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {statuses.length > 0 ? (
-                    <Select
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit task due date"
                       disabled={!permissions.canChange}
-                      value={{
-                        value: String(task.status),
-                        label: task.status_name,
-                      }}
-                      onValueChange={(opt) => {
-                        if (opt) { const status = statuses.find((s) => s.id === Number(opt.value)); if (status && permissions.canMoveToStatus(status.category)) updateStatus.mutate(status.id); else setActionError(new Error("Your role cannot move tasks into this status.")); }
-                      }}
+                      onPress={() => setEditOpen(true)}
+                      className="h-8 flex-row items-center gap-1.5 rounded-full border border-border/70 px-2.5"
                     >
-                      <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background px-3 shadow-none sm:h-11">
-                        <SelectValue placeholder="Status" className="text-sm" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {statuses.filter((s) => s.id === task.status || permissions.canMoveToStatus(s.category)).map((s) => (
-                          <SelectItem
-                            key={s.id}
-                            value={String(s.id)}
-                            label={s.name}
-                          />
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : null}
+                      <Icon
+                        as={Calendar}
+                        size={12}
+                        className="text-muted-foreground"
+                      />
+                      <Text className="text-xs font-medium text-muted-foreground">
+                        {task.due_date ?? "No due date"}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </CardContent>
               </Card>
             ) : null}
@@ -473,23 +645,18 @@ export default function TaskDetailScreen() {
             <Tabs
               value={tab}
               onValueChange={(next) =>
-                setTab(next as "overview" | "checklist" | "comments" | "time")
+                setTab(next as "details" | "comments" | "time")
               }
             >
               <TabsList className="w-full">
-                <TabsTrigger value="overview" className="flex-1 px-1">
+                <TabsTrigger value="details" className="flex-1 px-1">
                   <Text numberOfLines={1} className="text-xs">
-                    Overview
-                  </Text>
-                </TabsTrigger>
-                <TabsTrigger value="checklist" className="flex-1 px-1">
-                  <Text numberOfLines={1} className="text-xs">
-                    Checklist
+                    Details
                   </Text>
                 </TabsTrigger>
                 <TabsTrigger value="comments" className="flex-1 px-1">
                   <Text numberOfLines={1} className="text-xs">
-                    Comments
+                    Comments{commentCount > 0 ? ` ${commentCount}` : ""}
                   </Text>
                 </TabsTrigger>
                 <TabsTrigger value="time" className="flex-1 px-1">
@@ -500,7 +667,7 @@ export default function TaskDetailScreen() {
               </TabsList>
             </Tabs>
 
-            {tab === "overview" && task ? (
+            {tab === "details" && task ? (
               <View className="gap-3.5">
                 {/* Description card */}
                 <Card className="rounded-2xl border-border/70 py-0 shadow-none">
@@ -586,8 +753,48 @@ export default function TaskDetailScreen() {
                         No assignees yet.
                       </Text>
                     )}
+                    <View className="flex-row items-center justify-between border-t border-border/60 pt-3">
+                      <Text className="text-xs text-muted-foreground">
+                        Due date
+                      </Text>
+                      <Text className="text-xs font-semibold text-foreground">
+                        {task.due_date ?? "Not set"}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center justify-between border-t border-border/60 pt-3">
+                      <Text className="text-xs text-muted-foreground">
+                        Time logged
+                      </Text>
+                      <View className="flex-row items-center gap-1.5">
+                        <Icon
+                          as={Clock3}
+                          size={13}
+                          className="text-muted-foreground"
+                        />
+                        <Text className="text-xs font-semibold text-foreground">
+                          {formatLoggedMinutes(totalLoggedMinutes)}
+                        </Text>
+                      </View>
+                    </View>
                   </CardContent>
                 </Card>
+
+                <TaskChecklistCard
+                  items={checklist}
+                  newTitle={newCheckTitle}
+                  onChangeTitle={setNewCheckTitle}
+                  onAdd={() => run(handleAddChecklist())}
+                  addPending={addChecklist.isPending}
+                  canChange={permissions.canChange}
+                  togglePending={toggleChecklist.isPending}
+                  onToggle={(itemId, is_checked) =>
+                    toggleChecklist.mutate({ itemId, is_checked })
+                  }
+                  onEdit={setEditingChecklist}
+                  onDelete={(itemId) =>
+                    extra.mutateAsync({ kind: "delete-checklist", itemId })
+                  }
+                />
 
                 {/* Subtasks card */}
                 <Card className="rounded-2xl border-border/70 py-0 shadow-none">
@@ -863,127 +1070,6 @@ export default function TaskDetailScreen() {
               </View>
             ) : null}
 
-            {tab === "checklist" ? (
-              <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
-                <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/40 px-4 py-3">
-                  <View className="flex-row items-center gap-2">
-                    <View className="size-7 items-center justify-center rounded-lg bg-pastel-success">
-                      <Icon
-                        as={CheckCircle2}
-                        size={14}
-                        className="text-success"
-                      />
-                    </View>
-                    <Text className="text-sm font-bold text-foreground">
-                      Checklist
-                    </Text>
-                  </View>
-                  <Badge variant="secondary" className="border-0 bg-background">
-                    <Text className="text-xs font-semibold text-muted-foreground">
-                      {checklist.filter((c) => c.is_checked).length}/
-                      {checklist.length} done
-                    </Text>
-                  </Badge>
-                </View>
-
-                <View className="flex-row gap-2 border-b border-border/60 p-3.5">
-                  <Input
-                    value={newCheckTitle}
-                    onChangeText={setNewCheckTitle}
-                    placeholder="Add checklist item..."
-                    className="h-10 flex-1 rounded-xl border-border/80 bg-background"
-                  />
-                  <Button
-                    variant="navy"
-                    className="h-10 rounded-xl px-3.5"
-                    disabled={addChecklist.isPending || !permissions.canChange}
-                    onPress={() => run(handleAddChecklist())}
-                  >
-                    <Icon as={Plus} size={15} className="text-white" />
-                    <Text className="text-xs font-semibold text-white">Add</Text>
-                  </Button>
-                </View>
-
-                {checklist.length === 0 ? (
-                  <View className="p-4">
-                    <Text className="text-xs text-muted-foreground">
-                      No checklist items yet.
-                    </Text>
-                  </View>
-                ) : (
-                  checklist.map((item, idx) => (
-                    <View
-                      key={item.id}
-                      className={cn(
-                        "flex-row items-center gap-2.5 px-4 py-3",
-                        idx > 0 && "border-t border-border/60",
-                      )}
-                    >
-                      <Checkbox
-                        disabled={
-                          !permissions.canChange || toggleChecklist.isPending
-                        }
-                        accessibilityLabel={item.title}
-                        checked={item.is_checked}
-                        onCheckedChange={(checked) =>
-                          toggleChecklist.mutate({
-                            itemId: item.id,
-                            is_checked: Boolean(checked),
-                          })
-                        }
-                      />
-                      <Label
-                        className={
-                          item.is_checked
-                            ? "flex-1 text-sm text-muted-foreground line-through"
-                            : "flex-1 text-sm text-foreground"
-                        }
-                      >
-                        {item.title}
-                      </Label>
-                      {permissions.canChange ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 rounded-lg"
-                          accessibilityLabel="Edit checklist item"
-                          onPress={() =>
-                            setEditingChecklist({
-                              id: item.id,
-                              title: item.title,
-                            })
-                          }
-                        >
-                          <Icon
-                            as={Pencil}
-                            size={14}
-                            className="text-muted-foreground"
-                          />
-                        </Button>
-                      ) : null}
-                      {permissions.canChange ? (
-                        <ConfirmAction
-                          title="Delete checklist item?"
-                          triggerVariant="ghost"
-                          triggerSize="sm"
-                          triggerClassName="h-8 rounded-lg px-2"
-                          triggerTextClassName="text-xs text-destructive"
-                          onConfirm={() =>
-                            extra.mutateAsync({
-                              kind: "delete-checklist",
-                              itemId: item.id,
-                            })
-                          }
-                        >
-                          Delete
-                        </ConfirmAction>
-                      ) : null}
-                    </View>
-                  ))
-                )}
-              </Card>
-            ) : null}
-
             {tab === "comments" ? (
               <TaskComments
                 scope={scope}
@@ -997,30 +1083,18 @@ export default function TaskDetailScreen() {
               <View className="gap-4">
                 <Card className="gap-3 rounded-2xl border-border/70 p-4 shadow-none">
                   <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-2">
-                      <View className="size-8 items-center justify-center rounded-xl bg-pastel-info">
-                        <Icon
-                          as={Clock3}
-                          size={15}
-                          className="text-primary"
-                        />
-                      </View>
-                      <Text className="text-sm font-bold text-foreground">
-                        Time tracking
+                    <View className="gap-0.5">
+                      <Text className="text-2xl font-bold leading-7 text-foreground">
+                        {formatLoggedMinutes(totalLoggedMinutes)}
+                      </Text>
+                      <Text className="text-xs text-muted-foreground">
+                        logged · {timeEntries.length}{" "}
+                        {timeEntries.length === 1 ? "entry" : "entries"}
                       </Text>
                     </View>
-                    <Badge
-                      variant="secondary"
-                      className="border-0 bg-pastel-info px-2.5 py-1"
-                    >
-                      <Text className="text-xs font-bold text-primary">
-                        {timeEntries.reduce(
-                          (sum, e) => sum + (Number(e.working_time) || 0),
-                          0,
-                        )}
-                        m logged
-                      </Text>
-                    </Badge>
+                    <View className="size-10 items-center justify-center rounded-full bg-pastel-info">
+                      <Icon as={Clock3} size={19} className="text-primary" />
+                    </View>
                   </View>
 
                   <View className="flex-row gap-1.5 rounded-xl border border-border/70 bg-secondary/60 p-1">
@@ -1056,19 +1130,34 @@ export default function TaskDetailScreen() {
                       onChangeText={setMinutesInput}
                       keyboardType="number-pad"
                       placeholder="Minutes"
-                      className="h-11 w-24 rounded-xl border-border/80 bg-background text-center font-semibold"
+                      accessibilityLabel="Minutes to log"
+                      className="h-11 flex-1 rounded-xl border-border/80 bg-background font-semibold"
                     />
-                    <Button
-                      variant="navy"
-                      className="h-11 flex-1 rounded-xl"
-                      disabled={trackTime.isPending}
-                      onPress={() => run(handleLogTime())}
+                    <View
+                      accessible
+                      accessibilityLabel="Time entry date is today"
+                      className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-border/80 bg-background"
                     >
-                      <Text className="text-sm font-semibold text-white">
-                        {trackTime.isPending ? "Logging..." : "Log Minutes"}
+                      <Icon
+                        as={Calendar}
+                        size={14}
+                        className="text-muted-foreground"
+                      />
+                      <Text className="text-sm font-medium text-foreground">
+                        Today
                       </Text>
-                    </Button>
+                    </View>
                   </View>
+                  <Button
+                    variant="navy"
+                    className="h-11 rounded-xl"
+                    disabled={trackTime.isPending}
+                    onPress={() => run(handleLogTime())}
+                  >
+                    <Text className="text-sm font-semibold text-white">
+                      {trackTime.isPending ? "Logging..." : "Log time"}
+                    </Text>
+                  </Button>
 
                   <ApiFeedback
                     error={timeQuery.error ?? activityQuery.error}
@@ -1085,17 +1174,18 @@ export default function TaskDetailScreen() {
                             idx > 0 && "border-t border-border/60",
                           )}
                         >
-                          <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                            <Icon
-                              as={Clock3}
-                              size={14}
-                              className="text-primary"
-                            />
+                          <View className="min-w-0 flex-1 gap-0.5">
                             <Text
                               numberOfLines={1}
-                              className="text-sm font-medium text-foreground"
+                              className="text-sm font-semibold text-foreground"
                             >
                               {entry.assignee_detail?.full_name ?? "Member"}
+                            </Text>
+                            <Text
+                              numberOfLines={1}
+                              className="text-caption text-muted-foreground"
+                            >
+                              {formatTimeEntryDate(entry.end_date_time)}
                             </Text>
                           </View>
                           <Badge
@@ -1103,7 +1193,7 @@ export default function TaskDetailScreen() {
                             className="border-0 bg-pastel-info"
                           >
                             <Text className="text-xs font-semibold text-primary">
-                              {entry.working_time}m
+                              {formatLoggedMinutes(entry.working_time)}
                             </Text>
                           </Badge>
                           <ConfirmAction
@@ -1123,6 +1213,12 @@ export default function TaskDetailScreen() {
                           </ConfirmAction>
                         </View>
                       ))}
+                    </View>
+                  ) : !timeQuery.isLoading ? (
+                    <View className="rounded-xl border border-dashed border-border/70 px-4 py-6">
+                      <Text className="text-center text-xs text-muted-foreground">
+                        No time entries yet.
+                      </Text>
                     </View>
                   ) : null}
                 </Card>

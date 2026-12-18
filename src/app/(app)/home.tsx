@@ -11,12 +11,10 @@ import {
   FolderKanban,
   Kanban,
   Star,
-  Users,
-  Calendar,
   ChevronDown,
   Zap,
 } from "lucide-react-native";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask } from "@/lib/api/types";
 
@@ -30,11 +28,6 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { WorkspaceSwitcher } from "@/features/dashboard/components/workspace-switcher";
-import {
-  favoriteDisplayName,
-  favoriteVisualMeta,
-  resolveFavoriteHref,
-} from "@/features/favorites/favorite-helpers";
 import { getApiErrorMessage } from "@/lib/api/config";
 
 import {
@@ -46,8 +39,6 @@ import {
   useBusinessUnitProjects,
   useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
-import { useFavorites } from "@/lib/api/hooks/use-search-favorites";
-import { cn } from "@/lib/utils";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -68,18 +59,6 @@ function isCompletedTask(task: MyTask): boolean {
   );
 }
 
-function getPriorityBadgeStyle(priority: MyTask["priority"]) {
-  switch (priority) {
-    case "urgent":
-      return { bg: "bg-destructive/12", text: "text-destructive" };
-    case "high":
-      return { bg: "bg-warning/15", text: "text-warning" };
-    case "normal":
-      return { bg: "bg-primary/10", text: "text-primary" };
-    default:
-      return { bg: "bg-muted", text: "text-muted-foreground" };
-  }
-}
 
 
 export default function DashboardScreen() {
@@ -98,10 +77,6 @@ export default function DashboardScreen() {
   const projectsQuery = useBusinessUnitProjects(unitId);
   const boardsQuery = useBoards(unitId);
   const boardStatsQuery = useBoardsOverviewStats(unitId);
-  const favoritesQuery = useFavorites("", Boolean(unitId));
-  const pinnedFavorites =
-    favoritesQuery.data?.pages.flatMap((page) => page.results).slice(0, 6) ??
-    [];
 
   const myTasksQuery = useMyTasks();
   const { roleName, isSuperuser } = useUnitPermissions(unitId ?? 0);
@@ -124,7 +99,7 @@ export default function DashboardScreen() {
     email,
   );
   const dynamicRoleLabel =
-    roleName?.trim() || (isSuperuser ? "Superuser" : "") || roleLabel;
+    (roleLabel !== "Team member" ? roleLabel : "") || roleName?.trim() || (isSuperuser ? "Superuser" : "") || roleLabel;
 
   const recentProjects =
     dashboard?.recent_projects && dashboard.recent_projects.length > 0

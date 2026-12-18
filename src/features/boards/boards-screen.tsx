@@ -4,7 +4,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Globe2,
   Kanban,
@@ -55,7 +54,7 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 import { BoardForm } from "./board-form";
 import { boardDescriptionPreview } from "./board-description";
-import { BoardAvatars, BoardPriorityBadge, BoardTaskMeta } from "./board-ui";
+import { BoardAvatars, BoardTaskMeta } from "./board-ui";
 import { BOARD_CATEGORIES, boardProgress } from "./permissions";
 import {
   useBoardFavorite,

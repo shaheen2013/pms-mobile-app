@@ -7,7 +7,7 @@ import {
   UserRound,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, View } from "react-native";
+import { Animated, Easing, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/ui/icon";
@@ -52,8 +52,8 @@ function LiquidTabItem({
   onMeasureLabel,
   onLongPress,
 }: LiquidTabItemProps) {
-  const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  const pressOpacity = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(focused ? 1 : 0));
+  const [pressOpacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -192,7 +192,8 @@ export function AppTabBar({
   emitter,
   navigateToTab,
 }: BottomTabBarProps) {
-  const [listWidth, setListWidth] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const [listWidth, setListWidth] = useState(Math.max(0, Math.min(windowWidth, 672) - 20));
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
 
   const visibleRoutes = useMemo(
@@ -209,20 +210,20 @@ export function AppTabBar({
   const prevIndexRef = useRef(activeVisibleIndex);
   const hasInitialized = useRef(false);
 
-  const pillLeft = useRef(new Animated.Value(0)).current;
-  const pillRight = useRef(new Animated.Value(INACTIVE_ICON_BOX)).current;
+  const [pillLeft] = useState(() => new Animated.Value(0));
+  const [pillRight] = useState(() => new Animated.Value(INACTIVE_ICON_BOX));
 
   const capRadius = BAR_HEIGHT / 2;
-  const barWidth = useRef(
+  const [barWidth] = useState(() =>
     Animated.subtract(Animated.subtract(pillRight, pillLeft), BAR_HEIGHT),
-  ).current;
-  const barCenter = useRef(
+  );
+  const [barCenter] = useState(() =>
     Animated.multiply(Animated.add(pillLeft, pillRight), 0.5),
-  ).current;
-  const barTranslateX = useRef(Animated.subtract(barCenter, 0.5)).current;
-  const rightCapTranslateX = useRef(
+  );
+  const [barTranslateX] = useState(() => Animated.subtract(barCenter, 0.5));
+  const [rightCapTranslateX] = useState(() =>
     Animated.subtract(pillRight, capRadius),
-  ).current;
+  );
 
   const handleMeasureLabel = useCallback((routeName: string, width: number) => {
     setLabelWidths((prev) =>
@@ -354,9 +355,7 @@ export function AppTabBar({
             canPreventDefault: true,
           });
           if (!event.defaultPrevented) {
-            requestAnimationFrame(() => {
-              navigateToTab(routeKey);
-            });
+            navigateToTab(routeKey);
           }
         }}
       >

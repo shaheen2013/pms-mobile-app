@@ -409,6 +409,21 @@ export function TaskComments({
         skeletonVariant="comments"
         onRetry={() => void query.refetch()}
       />
+      {rows.map((row) => renderComment(row))}
+      {!query.isLoading && !query.isError && rows.length === 0 ? (
+        <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
+          <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+            <Icon as={MessageSquare} size={18} className="text-primary" />
+          </View>
+          <Text className="text-sm font-semibold text-foreground">
+            No comments yet
+          </Text>
+          <Text className="text-center text-xs text-muted-foreground">
+            Start the conversation below.
+          </Text>
+        </Card>
+      ) : null}
+      <LoadMore {...query} />
       {canAdd ? (
         <CommentComposerCard
           inputLabel="Comment"
@@ -440,21 +455,6 @@ export function TaskComments({
           onSubmit={() => void submitTopLevel()}
         />
       ) : null}
-      {rows.map((row) => renderComment(row))}
-      {!query.isLoading && !query.isError && rows.length === 0 ? (
-        <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
-          <View className="size-10 items-center justify-center rounded-full bg-primary/10">
-            <Icon as={MessageSquare} size={18} className="text-primary" />
-          </View>
-          <Text className="text-sm font-semibold text-foreground">
-            No comments yet
-          </Text>
-          <Text className="text-center text-xs text-muted-foreground">
-            Start the conversation above.
-          </Text>
-        </Card>
-      ) : null}
-      <LoadMore {...query} />
     </View>
   );
 }
