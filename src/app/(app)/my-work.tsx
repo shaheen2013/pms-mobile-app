@@ -5,7 +5,10 @@ import {
   ChevronRight,
   CircleCheck,
   Clock3,
+  Flag,
   Layers,
+  ListChecks,
+  MessageSquare,
   Search,
   SlidersHorizontal,
   X,
@@ -21,7 +24,6 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
   PRIORITY_META,
-  PriorityPill,
   StatusPill,
 } from "@/components/ui/semantic-pills";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -65,6 +67,19 @@ function loggedTimeLabel(minutes?: number | null): string {
     return remaining ? `${hours}h ${remaining}m` : `${hours}h`;
   }
   return `${total}m`;
+}
+
+function taskDueLabel(dueDate: string, today: string): string {
+  if (dueDate === today) return "Today";
+  const difference =
+    (new Date(`${today}T00:00:00`).getTime() -
+      new Date(`${dueDate}T00:00:00`).getTime()) /
+    86_400_000;
+  if (difference > 0) return `${Math.round(difference)}d overdue`;
+  const date = new Date(`${dueDate}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? dueDate
+    : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 export default function MyWorkScreen() {
@@ -140,17 +155,19 @@ export default function MyWorkScreen() {
     .sort(compareDueDate);
 
   function renderTask(task: MyTask, overdue = false) {
+    const priority = PRIORITY_META[task.priority];
+    const checklist = task.checklist_progress;
     return (
       <Card
         key={task.id}
         className={cn(
-          "rounded-2xl border-border/70 py-0 shadow-none",
-          overdue && "border-l-4 border-l-warning",
+          "rounded-xl border-border/70 py-0 shadow-none",
+          overdue && "border-l-[3px] border-l-warning",
         )}
       >
         <Button
           variant="ghost"
-          className="h-auto justify-start gap-3 rounded-2xl p-3.5"
+          className="h-auto justify-start rounded-xl p-2.5"
           onPress={() =>
             router.push({
               pathname: "/tasks/[taskId]",
@@ -164,58 +181,16 @@ export default function MyWorkScreen() {
             })
           }
         >
-          <View className="min-w-0 flex-1 gap-2">
+          <View className="min-w-0 flex-1 gap-1.5">
             <Text
               className="text-sm font-bold leading-5 text-foreground"
-              numberOfLines={2}
+              numberOfLines={1}
             >
               {task.title}
             </Text>
 
-            <View className="flex-row flex-wrap items-center gap-2">
-              <StatusPill label={task.status_name} color={task.status_color} />
-              {task.due_date ? (
-                <View
-                  className={cn(
-                    "flex-row items-center gap-1",
-                    overdue ? "text-warning" : "text-primary",
-                  )}
-                >
-                  <Icon
-                    as={Calendar}
-                    size={12}
-                    className={overdue ? "text-warning" : "text-primary"}
-                  />
-                  <Text
-                    className={cn(
-                      "text-caption font-semibold",
-                      overdue ? "text-warning" : "text-primary",
-                    )}
-                  >
-                    {overdue ? "Overdue · " : ""}
-                    {task.due_date === today ? "Today" : task.due_date}
-                  </Text>
-                </View>
-              ) : null}
-              {task.priority ? (
-                <PriorityPill priority={task.priority} />
-              ) : null}
-              {task.total_working_time ? (
-                <View className="flex-row items-center gap-1">
-                  <Icon
-                    as={Clock3}
-                    size={12}
-                    className="text-muted-foreground"
-                  />
-                  <Text className="text-caption text-muted-foreground">
-                    {loggedTimeLabel(task.total_working_time)}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
             <View className="flex-row items-center gap-1">
-              <Icon as={Layers} size={12} className="text-muted-foreground" />
+              <Icon as={Layers} size={11} className="text-muted-foreground" />
               <Text
                 className="text-caption text-muted-foreground"
                 numberOfLines={1}
@@ -223,12 +198,83 @@ export default function MyWorkScreen() {
                 {task.sprint_name}
               </Text>
             </View>
+
+            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+              <StatusPill
+                label={task.status_name}
+                color={task.status_color}
+                className="px-1.5 py-0"
+              />
+              {task.due_date ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={Calendar}
+                    size={11}
+                    className={overdue ? "text-warning" : "text-primary"}
+                  />
+                  <Text
+                    className={cn(
+                      "text-micro font-semibold",
+                      overdue ? "text-warning" : "text-primary",
+                    )}
+                  >
+                    {taskDueLabel(task.due_date, today)}
+                  </Text>
+                </View>
+              ) : null}
+              <View className="flex-row items-center gap-1">
+                <Icon
+                  as={Flag}
+                  size={11}
+                  className={priority.idleText}
+                />
+                <Text
+                  className={cn(
+                    "text-micro font-semibold capitalize",
+                    priority.idleText,
+                  )}
+                >
+                  {task.priority}
+                </Text>
+              </View>
+              {task.total_working_time ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={Clock3}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {loggedTimeLabel(task.total_working_time)}
+                  </Text>
+                </View>
+              ) : null}
+              {checklist && checklist.total > 0 ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={ListChecks}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {checklist.completed}/{checklist.total}
+                  </Text>
+                </View>
+              ) : null}
+              {task.comment_count ? (
+                <View className="flex-row items-center gap-1">
+                  <Icon
+                    as={MessageSquare}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
+                  <Text className="text-micro text-muted-foreground">
+                    {task.comment_count}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
-          <Icon
-            as={ChevronRight}
-            size={18}
-            className="text-muted-foreground"
-          />
         </Button>
       </Card>
     );

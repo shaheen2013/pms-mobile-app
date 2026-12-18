@@ -492,7 +492,10 @@ export default function TaskDetailScreen() {
           <ScrollLoadMoreProvider register={scrollContainer.register}>
           <ScrollView
             className="flex-1"
-            contentContainerClassName="gap-4 px-5 pb-12 pt-5"
+            contentContainerClassName={cn(
+              "gap-4 px-5 pb-12 pt-5",
+              tab === "comments" && "flex-grow",
+            )}
             scrollEventThrottle={32}
             onScroll={(event) => {
               scrollContainer.handleScroll(event);

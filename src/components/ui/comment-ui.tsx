@@ -1216,6 +1216,7 @@ export function CommentComposerCard({
   inputLabel,
   placeholder = "Write a comment...",
   submitLabel,
+  compact = false,
   autoFocus = false,
   body,
   onChangeBody,
@@ -1238,6 +1239,7 @@ export function CommentComposerCard({
   inputLabel: string;
   placeholder?: string;
   submitLabel?: string;
+  compact?: boolean;
   autoFocus?: boolean;
   body: string;
   onChangeBody: (next: string | ((prev: string) => string)) => void;
@@ -1258,6 +1260,7 @@ export function CommentComposerCard({
 }) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [attachmentOptionsOpen, setAttachmentOptionsOpen] = useState(false);
   const headerTitle =
     title ??
     (editing
@@ -1267,6 +1270,7 @@ export function CommentComposerCard({
         : "Add a comment");
   const actionLabel =
     submitLabel ?? (editing ? "Save comment" : replying ? "Reply" : "Comment");
+  const compactMode = compact && !editing && !replying;
   const ContextIcon = editing
     ? PencilLine
     : replying
@@ -1359,65 +1363,194 @@ export function CommentComposerCard({
     setCursor(before.length + prefix.length);
   }
 
+  const mentionAction = (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn(
+        "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
+        compactMode && "size-8 rounded-full border-0 bg-transparent",
+        showMentionTray && "border-primary bg-pastel-info",
+      )}
+      accessibilityLabel="Mention a teammate"
+      disabled={busy}
+      onPress={triggerMentionAtCursor}
+    >
+      <Icon as={AtSign} size={15} className="text-primary" />
+    </Button>
+  );
+  const imageAction = onPickImages ? (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn(
+        "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
+        compactMode && "size-8 rounded-full border-0 bg-transparent",
+      )}
+      accessibilityLabel="Attach image"
+      disabled={busy}
+      onPress={onPickImages}
+    >
+      <Icon as={ImagePlus} size={15} className="text-primary" />
+    </Button>
+  ) : null;
+  const fileAction = (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn(
+        "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
+        compactMode && "size-8 rounded-full border-0 bg-transparent",
+      )}
+      accessibilityLabel="Attach file"
+      disabled={busy}
+      onPress={onPickFiles}
+    >
+      <Icon as={Paperclip} size={15} className="text-muted-foreground" />
+    </Button>
+  );
+  const submitAction = (
+    <Button
+      variant="navy"
+      className={cn(
+        "h-9 gap-1.5 rounded-xl px-4",
+        compactMode && "size-9 rounded-full px-0",
+      )}
+      accessibilityLabel={compactMode ? "Send comment" : actionLabel}
+      disabled={busy}
+      onPress={onSubmit}
+    >
+      <Icon as={Send} size={13} className="text-white" />
+      {!compactMode ? (
+        <Text className="text-xs font-semibold text-white">
+          {busy ? (files.length > 0 ? "Uploading..." : "Saving...") : actionLabel}
+        </Text>
+      ) : null}
+    </Button>
+  );
+  const commentInput = (
+    <Input
+      accessibilityLabel={inputLabel}
+      placeholder={placeholder}
+      value={body}
+      onChangeText={(next) => {
+        setDismissedKey(null);
+        if (cursor === null || cursor === body.length) {
+          setCursor(next.length);
+        }
+        onChangeBody(next);
+      }}
+      onSelectionChange={(event) => {
+        setCursor(event.nativeEvent.selection.end);
+      }}
+      onSubmitEditing={compactMode ? onSubmit : undefined}
+      returnKeyType={compactMode ? "send" : "default"}
+      autoFocus={autoFocus}
+      multiline={!compactMode}
+      className={
+        compactMode
+          ? "h-10 min-h-10 flex-1 rounded-full border-border/70 bg-muted/30 px-3 py-1 text-sm"
+          : "min-h-20 rounded-xl border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm leading-5"
+      }
+    />
+  );
+
   return (
     <Card
       className={cn(
         "gap-3 rounded-2xl border-border/80 p-3.5 shadow-sm shadow-black/5",
+        compactMode && "gap-2 border-border/70 bg-background p-2 shadow-none",
         (replying || editing) && "border-primary/35 bg-primary/[0.03]",
       )}
     >
-      <View className="flex-row items-center justify-between gap-2">
-        <View className="flex-1 flex-row items-center gap-2">
-          <View
-            className={cn(
-              "size-7 items-center justify-center rounded-xl",
-              editing ? "bg-amber-500/15" : "bg-primary/12",
-            )}
-          >
-            <Icon
-              as={ContextIcon}
-              size={14}
-              className={editing ? "text-amber-600" : "text-primary"}
-            />
+      {!compactMode ? (
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-1 flex-row items-center gap-2">
+            <View
+              className={cn(
+                "size-7 items-center justify-center rounded-xl",
+                editing ? "bg-amber-500/15" : "bg-primary/12",
+              )}
+            >
+              <Icon
+                as={ContextIcon}
+                size={14}
+                className={editing ? "text-amber-600" : "text-primary"}
+              />
+            </View>
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-sm font-semibold text-foreground"
+            >
+              {headerTitle}
+            </Text>
           </View>
-          <Text
-            numberOfLines={1}
-            className="flex-1 text-sm font-semibold text-foreground"
-          >
-            {headerTitle}
-          </Text>
+          {editing || replying ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 rounded-full px-2.5"
+              onPress={onCancelContext}
+            >
+              <Icon as={X} size={12} className="text-muted-foreground" />
+              <Text className="text-xs text-muted-foreground">Cancel</Text>
+            </Button>
+          ) : null}
         </View>
-        {editing || replying ? (
+      ) : null}
+
+      {compactMode ? (
+        <View className="flex-row items-center gap-0.5">
+          {mentionAction}
+          {commentInput}
           <Button
             variant="ghost"
-            size="sm"
-            className="h-7 gap-1 rounded-full px-2.5"
-            onPress={onCancelContext}
+            size="icon"
+            className="size-8 rounded-full"
+            accessibilityLabel="Choose an attachment"
+            accessibilityState={{ expanded: attachmentOptionsOpen }}
+            disabled={busy}
+            onPress={() =>
+              setAttachmentOptionsOpen((open) => !open)
+            }
           >
-            <Icon as={X} size={12} className="text-muted-foreground" />
-            <Text className="text-xs text-muted-foreground">Cancel</Text>
+            <Icon as={Paperclip} size={16} className="text-muted-foreground" />
           </Button>
-        ) : null}
-      </View>
-
-      <Input
-        accessibilityLabel={inputLabel}
-        placeholder={placeholder}
-        value={body}
-        onChangeText={(next) => {
-          setDismissedKey(null);
-          if (cursor === null || cursor === body.length) {
-            setCursor(next.length);
-          }
-          onChangeBody(next);
-        }}
-        onSelectionChange={(event) => {
-          setCursor(event.nativeEvent.selection.end);
-        }}
-        autoFocus={autoFocus}
-        multiline
-        className="min-h-20 rounded-xl border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm leading-5"
-      />
+          {submitAction}
+        </View>
+      ) : (
+        commentInput
+      )}
+      {compactMode && attachmentOptionsOpen ? (
+        <View className="flex-row items-center gap-2 pl-9">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 rounded-full px-3"
+            disabled={busy}
+            onPress={() => {
+              setAttachmentOptionsOpen(false);
+              onPickImages?.();
+            }}
+          >
+            <Icon as={ImagePlus} size={13} className="text-primary" />
+            <Text className="text-xs">Image</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 rounded-full px-3"
+            disabled={busy}
+            onPress={() => {
+              setAttachmentOptionsOpen(false);
+              onPickFiles();
+            }}
+          >
+            <Icon as={Paperclip} size={13} className="text-muted-foreground" />
+            <Text className="text-xs">File</Text>
+          </Button>
+        </View>
+      ) : null}
 
       {showMentionTray ? (
         <View className="overflow-hidden rounded-2xl border border-pastel-info-border bg-card shadow-md shadow-black/5">
@@ -1669,59 +1802,16 @@ export function CommentComposerCard({
 
       <ApiFeedback error={submitError ?? mentionError} />
 
-      <View className="flex-row items-center justify-between gap-2">
-        <View className="flex-row items-center gap-1.5">
-          <Button
-            variant="outline"
-            size="icon"
-            className={cn(
-              "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
-              showMentionTray && "border-primary bg-pastel-info",
-            )}
-            accessibilityLabel="Mention a teammate"
-            disabled={busy}
-            onPress={triggerMentionAtCursor}
-          >
-            <Icon as={AtSign} size={15} className="text-primary" />
-          </Button>
-
-          {onPickImages ? (
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-9 rounded-xl border-border/80 bg-muted/40 shadow-none"
-              accessibilityLabel="Attach image"
-              disabled={busy}
-              onPress={onPickImages}
-            >
-              <Icon as={ImagePlus} size={15} className="text-primary" />
-            </Button>
-          ) : null}
-
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-9 rounded-xl border-border/80 bg-muted/40 shadow-none"
-            accessibilityLabel="Attach file"
-            disabled={busy}
-            onPress={onPickFiles}
-          >
-            <Icon as={Paperclip} size={15} className="text-muted-foreground" />
-          </Button>
+      {!compactMode ? (
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5">
+            {mentionAction}
+            {imageAction}
+            {fileAction}
+          </View>
+          {submitAction}
         </View>
-
-        <Button
-          variant="navy"
-          className="h-9 gap-1.5 rounded-xl px-4"
-          disabled={busy}
-          onPress={onSubmit}
-        >
-          <Icon as={Send} size={13} className="text-white" />
-          <Text className="text-xs font-semibold text-white">
-            {busy ? (files.length > 0 ? "Uploading..." : "Saving...") : actionLabel}
-          </Text>
-        </Button>
-      </View>
+      ) : null}
     </Card>
   );
 }

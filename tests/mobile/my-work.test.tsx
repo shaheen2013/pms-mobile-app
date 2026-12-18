@@ -105,8 +105,14 @@ describe("My Work task list", () => {
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
+    const threeDaysAgo = new Date(today);
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
     const view = await renderWithTasks([
-      makeTask(1, "Overdue task", { due_date: dateKey(yesterday) }),
+      makeTask(1, "Overdue task", {
+        due_date: dateKey(threeDaysAgo),
+        checklist_progress: { completed: 1, total: 4 },
+        comment_count: 2,
+      }),
       makeTask(2, "Today's task", { due_date: dateKey(today) }),
       makeTask(3, "Completed task", {
         status_name: "Done",
@@ -115,7 +121,10 @@ describe("My Work task list", () => {
     ]);
 
     expect(await view.findByText("Overdue · 1")).toBeTruthy();
+    expect(view.getByText("3d overdue")).toBeTruthy();
     expect(view.getByText("Today · 1")).toBeTruthy();
+    expect(view.getByText("1/4")).toBeTruthy();
+    expect(view.getByText("2")).toBeTruthy();
     expect(view.getByText("Completed")).toBeTruthy();
     expect(view.queryByText("Completed task")).toBeNull();
 

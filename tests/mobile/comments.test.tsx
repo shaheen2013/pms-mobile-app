@@ -310,7 +310,7 @@ describe("Comment media URLs and BlockNote rich text", () => {
     expect(savedBlocks[1].props?.url).toBe(SAMPLE_DATA_IMAGE);
   });
 
-  test("Sprint TaskComments shows Web images, hides duplicate (Attachment), gates ownership, and exposes Attach image", async () => {
+  test("Sprint TaskComments shows compact comments, attachment choices, and owner-only actions", async () => {
     request.mockImplementation(async (op) => {
       if (op.path.includes("/me/")) {
         return { id: 7, email: "ada@example.test", full_name: "Ada Lovelace" };
@@ -393,11 +393,19 @@ describe("Comment media URLs and BlockNote rich text", () => {
       screen.getByLabelText("Preview image sprint-web.png"),
     ).toBeTruthy();
     expect(screen.queryByText("(Attachment)")).toBeNull();
-    expect(screen.getByLabelText("Attach image")).toBeTruthy();
-
-    // Own comment (101) shows Edit & You badge; other user's comment (102) does not
-    expect(screen.getByLabelText("Edit comment 101")).toBeTruthy();
-    expect(screen.queryByLabelText("Edit comment 102")).toBeNull();
+    expect(screen.getByLabelText("Choose an attachment")).toBeTruthy();
+    expect(screen.getByLabelText("Comment actions 101")).toBeTruthy();
+    expect(screen.queryByLabelText("Comment actions 102")).toBeNull();
+    expect(screen.getByLabelText("Comment").props.multiline).toBe(false);
+    expect(screen.getByLabelText("Send comment")).toBeTruthy();
     expect(screen.getByText("You")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Choose an attachment"));
+    expect(screen.getByText("Image")).toBeTruthy();
+    expect(screen.getByText("File")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Comment actions 101"));
+    expect(screen.getByText("Edit")).toBeTruthy();
+    expect(screen.getByText("Delete")).toBeTruthy();
   });
 });

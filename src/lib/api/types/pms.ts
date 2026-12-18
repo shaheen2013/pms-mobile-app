@@ -53,6 +53,8 @@ export interface SprintTask {
   tags: ProjectTag[];
   subtasks: SprintTask[];
   subtask_count?: number;
+  comment_count?: number;
+  checklist_progress?: { completed: number; total: number };
 }
 
 export interface MyTask extends SprintTask {
