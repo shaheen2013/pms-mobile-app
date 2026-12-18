@@ -1,7 +1,6 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
-import { useState } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
@@ -38,7 +37,8 @@ export function TaskFields({
   projectId,
   pending,
   error,
-  fixedSubmit = false,
+  embedded = false,
+  onSubmitReady,
   onSave,
 }: {
   task?: SprintTask;
@@ -46,7 +46,8 @@ export function TaskFields({
   projectId: number;
   pending: boolean;
   error?: unknown;
-  fixedSubmit?: boolean;
+  embedded?: boolean;
+  onSubmitReady?: (submit: () => void) => void;
   onSave: (input: Partial<SprintTaskInput>) => void;
 }) {
   const members = useProjectMembers(unitId, projectId);
@@ -62,7 +63,7 @@ export function TaskFields({
     task?.assignees.map((p) => p.project_member_id) ?? [],
   );
   const [validation, setValidation] = useState<string>();
-  function submit() {
+  const submit = useCallback(() => {
     const problem = !title.trim()
       ? "Enter a task title."
       : validTaskDates(start, due);
@@ -79,7 +80,19 @@ export function TaskFields({
       due_date: due || null,
       assignees,
     });
-  }
+  }, [assignees, description, due, onSave, priority, start, task, title]);
+
+  const submitRef = useRef(submit);
+  const submitLatest = useCallback(() => submitRef.current(), []);
+
+  useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
+
+  useEffect(() => {
+    onSubmitReady?.(submitLatest);
+  }, [onSubmitReady, submitLatest]);
+
   const fields = (
     <>
       <Input
@@ -152,6 +165,8 @@ export function TaskFields({
       <ApiFeedback error={validation ? new Error(validation) : error} />
     </>
   );
+  if (embedded) return fields;
+
   const submitButton = (
     <Button
       variant="navy"
@@ -164,20 +179,6 @@ export function TaskFields({
       </Text>
     </Button>
   );
-
-  if (fixedSubmit) {
-    return (
-      <View className="min-h-0 flex-1 gap-2">
-        <SheetScrollView
-          className="min-h-0 flex-1"
-          contentContainerClassName="gap-3 pb-3"
-        >
-          {fields}
-        </SheetScrollView>
-        <View className="border-t border-border/50 pt-3">{submitButton}</View>
-      </View>
-    );
-  }
 
   return (
     <SheetScrollView contentContainerClassName="gap-3 pb-3">
