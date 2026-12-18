@@ -43,20 +43,17 @@ export function CreateTaskDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          size={floating ? "icon" : "default"}
+          variant={floating ? "navy" : "default"}
+          size="default"
           accessibilityLabel="Create a task"
           className={
             floating
-              ? "absolute bottom-5 right-5 size-14 rounded-full shadow-lg sm:size-14"
+              ? "absolute bottom-5 right-5 h-11 gap-2 rounded-full px-4 shadow-lg"
               : "h-11 gap-2 rounded-xl"
           }
         >
-          <Icon
-            as={Plus}
-            size={floating ? 27 : 18}
-            className="text-primary-foreground"
-          />
-          {!floating ? <Text>New task</Text> : null}
+          <Icon as={Plus} size={18} className="text-primary-foreground" />
+          <Text>New task</Text>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85%] max-w-md rounded-2xl">
