@@ -54,7 +54,7 @@ export function applyMessageEvent(
         ...row,
         body: event.message.body,
         edited: event.message.edited,
-        files: event.message.files ?? row.files,
+        files: event.message.files ?? [],
       };
     if (event.type === "message.deleted" && event.message_id === row.id)
       return { ...row, is_deleted: true, body: "", files: [] };
@@ -77,8 +77,9 @@ export function applyMessageEvent(
               ...others,
               {
                 id: event.sender.id,
-                full_name: event.sender.name ?? "Member",
-                image: null,
+                full_name:
+                  event.sender.full_name ?? event.sender.name ?? "Member",
+                image: event.sender.image ?? null,
               },
             ]
           : others,
@@ -118,7 +119,10 @@ export function useLiveConnections() {
         notifTimer = null;
         if (currentSession()) {
           void qc.invalidateQueries({
-            queryKey: qk.notifications.all,
+            queryKey: qk.notifications.unseenCount,
+          });
+          void qc.invalidateQueries({
+            queryKey: qk.notifications.list,
             refetchType: "active",
           });
         }
@@ -130,6 +134,7 @@ export function useLiveConnections() {
       getAccessToken,
       onMessage: (raw) => {
         if (!currentSession()) return;
+        let shouldRefresh = true;
         try {
           const parsed = JSON.parse(raw) as {
             notification?: Notification;
@@ -144,17 +149,25 @@ export function useLiveConnections() {
             typeof parsed?.title === "string"
               ? (parsed as unknown as Notification)
               : null);
-          if (incoming && typeof incoming.title === "string") {
-            useNotificationBannerStore.getState().show({
-              ...incoming,
-              is_unread: incoming.is_unread ?? true,
-              payload: incoming.payload ?? {},
-            });
+          if (incoming) {
+            // Respect explicit channel targeting (match web use-notifications-socket.ts).
+            if (
+              Array.isArray(incoming.channels) &&
+              !incoming.channels.includes("websocket")
+            ) {
+              shouldRefresh = false;
+            } else if (typeof incoming.title === "string") {
+              useNotificationBannerStore.getState().show({
+                ...incoming,
+                is_unread: incoming.is_unread ?? true,
+                payload: incoming.payload ?? {},
+              });
+            }
           }
         } catch {
           /* Ignore non-JSON notification frames. */
         }
-        scheduleNotifRefresh();
+        if (shouldRefresh) scheduleNotifRefresh();
       },
       onStatusChange: (status) => {
         if (status === "open") scheduleNotifRefresh();
@@ -177,11 +190,17 @@ export function useLiveConnections() {
               queryKey: ["slack"],
               refetchType: "active",
             });
+          } else if (event.type === "unread.changed") {
+            void qc.invalidateQueries({
+              queryKey: ["slack", "channels"],
+              refetchType: "active",
+            });
           } else if (event.conversation_id) {
             void qc.invalidateQueries({
               predicate: ({ queryKey }) =>
                 queryKey[0] === "slack" &&
                 (queryKey.length === 1 ||
+                  queryKey[1] === "channels" ||
                   queryKey.includes(event.conversation_id)),
               refetchType: "active",
             });
@@ -202,7 +221,7 @@ export function useLiveConnections() {
 
     const communication = createCommunicationClient({
       getAccessToken,
-      employeeId: employeeIdRef.current,
+      getEmployeeId: () => employeeIdRef.current,
     });
     bindCommunicationClient(communication);
 

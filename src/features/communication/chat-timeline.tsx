@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowDown,
   AtSign,
-  CheckCheck,
   Clock,
   CornerUpLeft,
   Heart,
@@ -360,13 +359,13 @@ export function ChatTimeline({
   }, [keyboardHeight]);
 
   useEffect(() => {
-    if (!connected || !latest) return;
+    if (!connected || !latest || parentId != null) return;
     getCommunicationClient()?.frame({
       action: "read",
       channel_id: channelId,
       last_read_message_id: latest,
     });
-  }, [connected, latest, channelId]);
+  }, [connected, latest, channelId, parentId]);
 
   useEffect(() => {
     const client = getCommunicationClient();
@@ -1020,13 +1019,8 @@ export function ChatTimeline({
                           ) : null}
 
                           <View className="flex-row items-center gap-1">
-                            <Icon
-                              as={CheckCheck}
-                              size={12}
-                              className="text-primary"
-                            />
-                            <Text className="text-micro font-semibold text-primary">
-                              Read · {timeLabel}
+                            <Text className="text-micro text-muted-foreground">
+                              {timeLabel}
                             </Text>
                           </View>
                         </View>
@@ -1041,8 +1035,8 @@ export function ChatTimeline({
                             setSelectedMessageId(null);
                           }}
                           onEmoji={() => {
+                            like.mutate(item);
                             setSelectedMessageId(null);
-                            setEmojiPickerOpen(true);
                           }}
                           onReply={
                             onThread
@@ -1209,8 +1203,8 @@ export function ChatTimeline({
                                 setSelectedMessageId(null);
                               }}
                               onEmoji={() => {
+                                like.mutate(item);
                                 setSelectedMessageId(null);
-                                setEmojiPickerOpen(true);
                               }}
                               onReply={
                                 onThread

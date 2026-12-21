@@ -171,8 +171,8 @@ describe("Phase 5 & 6 API parity", () => {
       payload: { meeting: { project_id: 5 } },
     } as unknown as Notification;
     expect(notificationDestination(meetingNotif)).toEqual({
-      pathname: "/meetings",
-      params: { projectId: "5" },
+      pathname: "/meetings/[meetingId]",
+      params: { meetingId: "12", projectId: "5" },
     });
 
     const playbookNotif = {

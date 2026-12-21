@@ -382,7 +382,7 @@ export default function FavoritesScreen() {
             <Button
               variant="navy"
               className="flex-1 rounded-xl"
-              disabled={renameFavorite.isPending || !customName.trim()}
+              disabled={renameFavorite.isPending}
               onPress={submitRename}
             >
               <Text className="text-white">

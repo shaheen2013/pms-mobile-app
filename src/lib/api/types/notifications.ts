@@ -24,6 +24,8 @@ export const NOTIFICATION_TYPES = [
   "playbook_updated",
   "guidance_published",
   "guidance_updated",
+  "credential_created",
+  "credential_updated",
   "blocker_assigned",
   "blocker_decision_requested",
   "blocker_decision_recorded",
@@ -96,7 +98,7 @@ export interface Notification {
   channels: string[];
   status: NotificationStatus;
   read_at: string | null;
-  content_type: number;
+  content_type: number | string;
   object_id: number;
   content_object_summary: NotificationObjectSummary | null;
   payload: Record<string, unknown>;
@@ -133,4 +135,57 @@ export interface NotificationPreference {
   channels?: string[];
   /** Channels offered by the server for this event. */
   available_channels?: string[];
+}
+
+/** Tri-state value computed by the server for a module or group switch. */
+export type NotificationPreferenceTriState = "on" | "off" | "mixed" | null;
+
+export interface NotificationPreferenceGroupState {
+  is_enabled: NotificationPreferenceTriState;
+  in_app: NotificationPreferenceTriState;
+  push: NotificationPreferenceTriState;
+}
+
+/** One event row inside GET /pms/notification-preferences/modules/. */
+export interface NotificationPreferenceEvent {
+  /** Preference row id; null when the user has not saved a row yet. */
+  id: number | null;
+  /** Display identifier (some differ from the stored `event_key`). */
+  event: string;
+  /** Stored key; always send this one when saving. */
+  event_key: string;
+  event_label: string;
+  is_enabled: boolean;
+  channels: string[];
+  uses_default_channels: boolean;
+  in_app: boolean;
+  push: boolean;
+}
+
+export interface NotificationPreferenceGroup {
+  key: string;
+  label: string;
+  state: NotificationPreferenceGroupState;
+  events: NotificationPreferenceEvent[];
+}
+
+export interface NotificationPreferenceModule {
+  key: string;
+  label: string;
+  state: NotificationPreferenceGroupState;
+  groups: NotificationPreferenceGroup[];
+}
+
+/** GET /pms/notification-preferences/modules/ */
+export interface NotificationPreferenceModulesResponse {
+  available_channels: string[];
+  modules: NotificationPreferenceModule[];
+}
+
+/** Body for POST /pms/notification-preferences/ */
+export interface SaveNotificationPreferenceInput {
+  /** Always pass `event.event_key`. */
+  event: string;
+  is_enabled: boolean;
+  channels: string[];
 }

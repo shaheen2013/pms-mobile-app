@@ -11,7 +11,12 @@ export type CommunicationEvent = {
   client_id?: string | null;
   message_id?: number;
   message?: ApiMessage;
-  sender?: { id: number; name?: string };
+  sender?: {
+    id: number;
+    name?: string;
+    full_name?: string;
+    image?: string | null;
+  };
   status?: "online" | "offline";
   unread_count?: number;
 };
@@ -34,7 +39,7 @@ export function createCommunicationClient(
   options: Pick<
     ReconnectingSocketOptions,
     "getAccessToken" | "baseUrl" | "WebSocketImpl"
-  > & { employeeId?: number },
+  > & { employeeId?: number; getEmployeeId?: () => number | undefined },
 ) {
   const listeners = new Set<(event: CommunicationEvent) => void>();
   const pending = new Map<string, Pending>();
@@ -72,11 +77,12 @@ export function createCommunicationClient(
         if (event.channel_id !== draft.channelId) return false;
         if (event.type === "ack")
           return event.client_id === draft.clientId || event.client_id == null;
+        const currentEmployeeId = options.getEmployeeId?.() ?? options.employeeId;
         return (
           event.type === "message.created" &&
           !!event.message &&
-          typeof options.employeeId === "number" &&
-          event.message.sender?.id === options.employeeId &&
+          typeof currentEmployeeId === "number" &&
+          event.message.sender?.id === currentEmployeeId &&
           event.message.body === draft.body &&
           (event.message.parent_id ?? null) === draft.parentId
         );

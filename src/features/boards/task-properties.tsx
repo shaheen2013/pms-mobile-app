@@ -31,13 +31,24 @@ type TimeEntry = {
   id: number;
   working_time: number;
   work_note?: string;
-  end_date_time: string;
+  work_date?: string | null;
+  end_date_time: string | null;
+  is_mine?: boolean;
+  source?: "timer" | "manual" | null;
   user?:
     | string
     | number
     | { id?: number; email?: string | null; full_name?: string; name?: string }
     | null;
 };
+function formatLocalYmd(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function minAllowedWorkDate(): string {
+  const date = new Date();
+  date.setDate(date.getDate() - 30);
+  return formatLocalYmd(date);
+}
 export function BoardTaskProperties({
   unitId,
   boardId,
@@ -110,14 +121,16 @@ export function BoardTaskProperties({
   const timeAction = useMutation({
     mutationFn: async (entryId?: number) => {
       const value = Number(minutes);
-      if (!entryId && (!Number.isInteger(value) || value <= 0))
-        throw new Error("Enter a positive whole number of minutes.");
+      if (!entryId && (!Number.isInteger(value) || value < 1 || value > 1440))
+        throw new Error("Enter a whole number of minutes between 1 and 1440.");
       if (!entryId && !canLog)
         throw new Error("Only task assignees can log time.");
-      if (!entryId && endedAt.trim() && !Number.isFinite(Date.parse(endedAt)))
-        throw new Error(
-          "Enter a valid end date and time, or leave it empty to use now.",
-        );
+      const today = formatLocalYmd(new Date());
+      const workDate = endedAt.trim() ? endedAt.trim().slice(0, 10) : today;
+      if (!entryId && !/^\d{4}-\d{2}-\d{2}$/.test(workDate))
+        throw new Error("Enter a valid work date (YYYY-MM-DD).");
+      if (!entryId && (workDate > today || workDate < minAllowedWorkDate()))
+        throw new Error("Work date must be within the last 30 days and not in the future.");
       await apiClient.request(
         {
           method: entryId ? "DELETE" : "POST",
@@ -127,9 +140,7 @@ export function BoardTaskProperties({
           ? {}
           : {
               body: {
-                end_date_time: endedAt.trim()
-                  ? new Date(endedAt).toISOString()
-                  : new Date().toISOString(),
+                work_date: workDate,
                 working_time: value,
                 work_note: note,
               },
@@ -143,6 +154,7 @@ export function BoardTaskProperties({
     },
   });
   function isMyEntry(entry: TimeEntry) {
+    if (typeof entry.is_mine === "boolean") return entry.is_mine;
     if (!me.data) return false;
     if (typeof entry.user === "number") return entry.user === me.data.id;
     if (typeof entry.user === "string")
@@ -450,18 +462,18 @@ export function BoardTaskProperties({
                   onPress={() => setShowCustomEnd((prev) => !prev)}
                 >
                   <Text className="text-xs font-semibold text-primary">
-                    {showCustomEnd
-                      ? "Hide custom end time"
-                      : "+ Add custom end time"}
+                    {showCustomEnd ? "Hide work date" : "+ Pick work date"}
                   </Text>
                 </Button>
                 {showCustomEnd ? (
                   <DateTimePickerField
-                    mode="datetime"
-                    label="Work ended at"
-                    placeholder="End date & time (optional)"
-                    accessibilityLabel="Work ended at"
+                    mode="date"
+                    label="Work date"
+                    placeholder="Today (or pick last 30 days)"
+                    accessibilityLabel="Work date"
                     value={endedAt}
+                    minDate={minAllowedWorkDate()}
+                    maxDate={formatLocalYmd(new Date())}
                     onChange={setEndedAt}
                   />
                 ) : null}

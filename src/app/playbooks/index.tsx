@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { messageText } from "@/lib/api/communication";
 import {
   useMarkPlaybookRead,
   usePlaybooks,
@@ -127,7 +128,7 @@ export default function PlaybooksScreen() {
                 numberOfLines={2}
                 className="text-xs leading-5 text-muted-foreground"
               >
-                {item.description}
+                {messageText(item.description)}
               </Text>
             ) : null}
             <Button
@@ -159,7 +160,9 @@ export default function PlaybooksScreen() {
           </DialogHeader>
           <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
             <Text className="text-sm leading-6 text-foreground">
-              {selected?.description?.trim() || "No detailed content provided."}
+              {(selected?.description
+                ? messageText(selected.description).trim()
+                : "") || "No detailed content provided."}
             </Text>
           </ScrollView>
           {selected && !selected.is_read ? (

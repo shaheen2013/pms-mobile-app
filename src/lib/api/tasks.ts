@@ -409,9 +409,12 @@ export async function fetchSprintTaskTimeEntries(
 ): Promise<TrackTimeEntry[]> {
   const res = await client.request(TASK_OPERATIONS.trackTimeList, {
     path: scope,
+    query: { limit: 100, offset: 0 },
     signal,
   });
-  return Array.isArray(res) ? (res as TrackTimeEntry[]) : [];
+  if (Array.isArray(res)) return res as TrackTimeEntry[];
+  const results = (res as { results?: unknown } | null)?.results;
+  return Array.isArray(results) ? (results as TrackTimeEntry[]) : [];
 }
 
 export async function trackSprintTaskTime(
@@ -438,6 +441,21 @@ export async function deleteSprintTaskTimeEntry(
   });
 }
 
+function normalizeSprintTaskActivity(
+  raw: SprintTaskActivity,
+): SprintTaskActivity {
+  const actorObj =
+    raw.actor_detail ??
+    (raw.actor && typeof raw.actor === "object" ? raw.actor : null) ??
+    raw.user ??
+    null;
+  return {
+    ...raw,
+    actor: actorObj,
+    description: raw.description ?? raw.display_text ?? raw.message,
+  };
+}
+
 export async function fetchSprintTaskActivities(
   scope: TaskScope & { taskId: number },
   client: ApiRequestClient = apiClient,
@@ -449,9 +467,20 @@ export async function fetchSprintTaskActivities(
     query: pageQuery(next),
     signal,
   });
-  return Array.isArray(res)
-    ? { next: null, previous: null, results: res as SprintTaskActivity[] }
-    : (res as SprintTaskActivityPage);
+  if (Array.isArray(res)) {
+    return {
+      next: null,
+      previous: null,
+      results: (res as SprintTaskActivity[]).map(normalizeSprintTaskActivity),
+    };
+  }
+  const page = res as SprintTaskActivityPage;
+  return {
+    ...page,
+    results: Array.isArray(page.results)
+      ? page.results.map(normalizeSprintTaskActivity)
+      : [],
+  };
 }
 
 export async function uploadTaskAttachments(
@@ -487,6 +516,29 @@ export async function updateTaskComment(
   input: SprintTaskCommentInput,
   client: ApiRequestClient = apiClient,
 ): Promise<SprintTaskComment> {
+  if (input.removedAttachmentIds?.length) {
+    for (const attachmentId of input.removedAttachmentIds) {
+      await deleteSprintTaskCommentAttachment(
+        { ...scope, attachmentId },
+        client,
+      );
+    }
+  }
+  const hasFiles = Boolean(input.files?.length);
+  if (!hasFiles) {
+    return (await client.request(
+      { method: "PATCH", path: `${TASK_BASE}/{taskId}/comments/{commentId}/` },
+      {
+        path: scope,
+        body: {
+          body: input.body,
+          ...(input.parent_id != null ? { parent_id: input.parent_id } : {}),
+          mentioned_ids: input.mentioned_ids ?? [],
+          mention_everyone: Boolean(input.mention_everyone),
+        },
+      },
+    )) as SprintTaskComment;
+  }
   const body = new FormData();
   body.append("body", input.body);
   if (input.parent_id != null)
@@ -501,7 +553,7 @@ export async function updateTaskComment(
     {
       path: scope,
       body,
-      ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
+      timeoutMs: UPLOAD_TIMEOUT_MS,
     },
   )) as SprintTaskComment;
 }

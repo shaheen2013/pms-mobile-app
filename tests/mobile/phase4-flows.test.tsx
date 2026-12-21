@@ -314,11 +314,14 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
         column = Number((options?.body as { column: number }).column);
         return card();
       }
+      if (op.path.includes("memberships/permission")) {
+        return { is_active: true, role: { is_ownership: true, permissions: [] } };
+      }
       if (op.path.includes("sbu-boards"))
         return {
           id: 4,
           name: "Team",
-          my_role: "editor",
+          my_role: "owner",
           columns,
           members: [
             { id: 55, user: { id: 7, full_name: "Ada" }, role: "editor" },

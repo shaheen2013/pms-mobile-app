@@ -50,11 +50,15 @@ export default function TrashScreen() {
         skeletonVariant="cards"
       />
 
-      {!trash.isLoading && items.length === 0 ? (
+      {!trash.isLoading && visibleItems.length === 0 ? (
         <EmptyState
           icon={Trash2}
-          title="Trash is empty"
-          description="Deleted tasks from your projects will appear here."
+          title={items.length === 0 ? "Trash is empty" : "No matching tasks"}
+          description={
+            items.length === 0
+              ? "Deleted tasks from your projects will appear here."
+              : "Try clearing your search or priority filter."
+          }
         />
       ) : null}
 

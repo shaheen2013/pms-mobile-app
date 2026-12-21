@@ -485,13 +485,13 @@ export function SlackChat({
 
               const authorName =
                 item.author?.name ||
-                item.sender?.display_name ||
                 item.sender_name ||
+                item.sender?.display_name ||
                 "Member";
               const olderAuthorName = older
                 ? older.author?.name ||
-                  older.sender?.display_name ||
                   older.sender_name ||
+                  older.sender?.display_name ||
                   "Member"
                 : "";
               const sameAuthor =
@@ -502,11 +502,14 @@ export function SlackChat({
                   Date.parse(item.created_at) - Date.parse(older.created_at),
                 ) < 300_000;
 
-              const avatarUri = resolveMediaUrl(
-                item.author?.avatar_url ||
-                  item.sender?.avatar_url ||
-                  item.sender_avatar_url,
-              );
+              const aliased = !item.author?.name && Boolean(item.sender?.alias);
+              const avatarUri = aliased
+                ? null
+                : resolveMediaUrl(
+                    item.author?.avatar_url ||
+                      item.sender?.avatar_url ||
+                      item.sender_avatar_url,
+                  );
               const isOwn = isOwnSlackMessage(item, identity);
               const canModify =
                 isOwn &&

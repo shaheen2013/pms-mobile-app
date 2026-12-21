@@ -421,11 +421,16 @@ export default function TaskDetailScreen() {
   }
 
   async function handleLogTime() {
-    const mins = Number(minutesInput);
-    if (!Number.isFinite(mins) || mins <= 0) { setActionError(new Error("Enter a positive number of minutes.")); return; }
+    const mins = Math.round(Number(minutesInput));
+    if (!Number.isFinite(mins) || mins < 1 || mins > 1440) {
+      setActionError(new Error("Enter between 1 and 1440 minutes."));
+      return;
+    }
+    const now = new Date();
+    const workDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     await trackTime.mutateAsync({
-      end_date_time: new Date().toISOString(),
-      working_time: Math.round(mins),
+      work_date: workDate,
+      working_time: mins,
     });
   }
 
@@ -879,7 +884,9 @@ export default function TaskDetailScreen() {
                               className="border-0 bg-secondary"
                             >
                               <Text className="text-micro font-medium text-muted-foreground">
-                                {sub.status_name}
+                                {typeof sub.status === "object" && sub.status
+                                  ? sub.status.name
+                                  : (sub.status_name ?? "Todo")}
                               </Text>
                             </Badge>
                           </Button>
@@ -1182,13 +1189,16 @@ export default function TaskDetailScreen() {
                               numberOfLines={1}
                               className="text-sm font-semibold text-foreground"
                             >
-                              {entry.assignee_detail?.full_name ?? "Member"}
+                              {entry.user?.full_name ??
+                                entry.assignee_detail?.full_name ??
+                                "Member"}
                             </Text>
                             <Text
                               numberOfLines={1}
                               className="text-caption text-muted-foreground"
                             >
-                              {formatTimeEntryDate(entry.end_date_time)}
+                              {entry.work_date ||
+                                formatTimeEntryDate(entry.end_date_time ?? "")}
                             </Text>
                           </View>
                           <Badge

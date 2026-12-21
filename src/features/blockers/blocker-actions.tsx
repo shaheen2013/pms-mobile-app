@@ -43,6 +43,7 @@ export function BlockerActions({
   >(null);
   const tasksInfinite = useInfiniteScroll(tasks, { enabled: mode === "link" });
   const [owner, setOwner] = useState<number>();
+  const [decisionOwner, setDecisionOwner] = useState<number>();
   const [note, setNote] = useState("");
   const [due, setDue] = useState("");
   const [outcome, setOutcome] = useState<BlockerDecisionOutcome>("approved");
@@ -60,7 +61,7 @@ export function BlockerActions({
         { onSuccess },
       );
     if (mode === "escalate") {
-      if (!owner || !note.trim() || Number.isNaN(Date.parse(due))) {
+      if (!decisionOwner || !note.trim() || Number.isNaN(Date.parse(due))) {
         setError(
           new Error(
             "Choose a decision owner, describe the decision and enter a valid due date/time.",
@@ -73,7 +74,7 @@ export function BlockerActions({
           kind: "escalate",
           body: {
             decision_needed: note.trim(),
-            decision_owner: owner,
+            decision_owner: decisionOwner,
             due_at: new Date(due).toISOString(),
           },
         },
@@ -123,20 +124,23 @@ export function BlockerActions({
         <>
           <Select
             value={
-              owner
+              (mode === "escalate" ? decisionOwner : owner)
                 ? {
-                    value: String(owner),
+                    value: String(mode === "escalate" ? decisionOwner : owner),
                     label:
-                      people.data?.find((p) => p.id === owner)?.full_name ??
-                      "Owner",
+                      people.data?.find(
+                        (p) =>
+                          p.id === (mode === "escalate" ? decisionOwner : owner),
+                      )?.full_name ?? "Owner",
                   }
                 : undefined
             }
-            onValueChange={(option) =>
-              setOwner(
-                option?.value === "none" ? undefined : Number(option?.value),
-              )
-            }
+            onValueChange={(option) => {
+              const next =
+                option?.value === "none" ? undefined : Number(option?.value);
+              if (mode === "escalate") setDecisionOwner(next);
+              else setOwner(next);
+            }}
           >
             <SelectTrigger>
               <SelectValue placeholder="Choose owner" />
@@ -180,7 +184,13 @@ export function BlockerActions({
       ) : null}
       {mode === "decision" ? (
         <Select
-          value={{ value: outcome, label: outcome }}
+          value={{
+            value: outcome,
+            label:
+              outcome === "approved_with_conditions"
+                ? "Approved with conditions"
+                : outcome.charAt(0).toUpperCase() + outcome.slice(1),
+          }}
           onValueChange={(option) => {
             if (option) setOutcome(option.value as BlockerDecisionOutcome);
           }}
@@ -189,15 +199,15 @@ export function BlockerActions({
             <SelectValue placeholder="Decision outcome" />
           </SelectTrigger>
           <SelectContent>
-            {["approved", "approved_with_conditions", "rejected"].map(
-              (value) => (
-                <SelectItem
-                  key={value}
-                  value={value}
-                  label={value.replaceAll("_", " ")}
-                />
-              ),
-            )}
+            {(
+              [
+                ["approved", "Approved"],
+                ["approved_with_conditions", "Approved with conditions"],
+                ["rejected", "Rejected"],
+              ] as const
+            ).map(([value, label]) => (
+              <SelectItem key={value} value={value} label={label} />
+            ))}
           </SelectContent>
         </Select>
       ) : null}

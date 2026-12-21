@@ -136,20 +136,28 @@ export function groupActivitiesByActor(
 ): ActivityActorGroup[] {
   const map = new Map<string, ActivityActorGroup>();
   for (const entry of items) {
-    const actor = entry.actor as
-      | (NonNullable<SprintTaskActivity["actor"]> & {
-          id?: number;
-          email?: string;
-          image?: string | null;
-        })
-      | null
-      | undefined;
+    const rawActor = entry.actor;
+    const actor =
+      (rawActor && typeof rawActor === "object"
+        ? (rawActor as {
+            id?: number;
+            full_name?: string;
+            name?: string;
+            email?: string;
+            image?: string | null;
+          })
+        : null) ??
+      entry.actor_detail ??
+      entry.user ??
+      null;
     const actorName = actor?.full_name ?? actor?.name ?? "Member";
+    const actorEmail =
+      actor && "email" in actor ? actor.email : undefined;
     const key =
       actor?.id != null
         ? `id:${actor.id}`
-        : actor?.email
-          ? `email:${actor.email.toLowerCase()}`
+        : actorEmail
+          ? `email:${actorEmail.toLowerCase()}`
           : `name:${actorName.toLowerCase()}`;
     const existing = map.get(key);
     if (existing) {

@@ -51,6 +51,8 @@ export interface SlackChannel {
   id: number;
   connection: number;
   connection_name: string;
+  provider?: "slack" | "whatsapp";
+  project_ref?: string;
   external_id: string;
   name: string;
   kind: "public" | "private" | "group";
@@ -61,6 +63,7 @@ export interface SlackChannel {
   /** The signed-in user is invited, so can open the channel. */
   is_invited: boolean;
   invited_count: number;
+  unread_count?: number;
 }
 
 /** A Product member who can be invited to a channel. */
@@ -87,6 +90,7 @@ export interface SlackSender {
   external_id: string;
   display_name: string;
   real_name: string;
+  alias?: string;
   avatar_url: string;
   erp_user: SlackErpUser | null;
 }
@@ -134,10 +138,17 @@ export interface SlackMessage {
 export interface SlackPerson {
   id: number;
   connection: number;
+  connection_name?: string;
   external_id: string;
   username: string;
   display_name: string;
   real_name: string;
+  alias?: string;
+  is_bot?: boolean;
+  is_deleted?: boolean;
+  connected?: boolean;
+  linked_user_refs?: string[];
+  erp_users?: SlackErpUser[];
   email: string;
   avatar_url: string;
   linked_user_ref: string;
@@ -162,6 +173,7 @@ export interface SlackAccountStatus {
   workspace: string;
   required: boolean;
   linked: boolean;
+  connected?: boolean;
   slack_user: {
     id: string;
     name: string;

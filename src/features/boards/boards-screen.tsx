@@ -245,7 +245,7 @@ function BoardsWorkspace({
             ? [
                 {
                   key: "category",
-                  label: `Status: ${BOARD_CATEGORIES[overviewFilters.category] ?? overviewFilters.category}`,
+                  label: `Status: ${typeof overviewFilters.category === "number" ? (BOARD_CATEGORIES[overviewFilters.category] ?? overviewFilters.category) : overviewFilters.category}`,
                   clear: () =>
                     setOverviewFilters((old) => ({
                       ...old,

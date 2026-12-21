@@ -110,8 +110,10 @@ export const qk = {
 
   notifications: {
     all: ["notifications"] as const,
+    list: ["notifications", "list"] as const,
     unseenCount: ["notifications", "unseen-count"] as const,
     preferences: ["notifications", "preferences"] as const,
+    modules: ["notifications", "modules"] as const,
   },
 
   communication: {

@@ -1,22 +1,45 @@
-import type { BoardColumn, BoardRole, BoardTask } from "@/lib/api/types";
+import type { BoardColumn, BoardColumnCategory, BoardRole, BoardTask } from "@/lib/api/types";
 export function canManageBoard(role?: BoardRole) {
   return role === "owner" || role === "admin";
 }
 export function canEditBoardTasks(role?: BoardRole) {
   return canManageBoard(role) || role === "editor";
 }
+export function isReviewColumn(
+  column: { category: BoardColumnCategory; name?: string } | undefined,
+): boolean {
+  if (!column) return false;
+  return (
+    column.category === REVIEW_COLUMN_CATEGORY ||
+    /^in[\s_-]*review$/i.test(column.name?.trim() ?? "")
+  );
+}
 export function doneRuleProblem(
-  column: Pick<BoardColumn, "category"> | undefined,
+  column: { category: BoardColumnCategory; name?: string } | undefined,
   task: Pick<BoardTask, "assignee_ids" | "tracked_time">,
+  action: "move" | "keep" = "move",
 ): string | null {
-  if (column?.category !== DONE_COLUMN_CATEGORY) return null;
+  const label = isReviewColumn(column)
+    ? "In review"
+    : column?.category === DONE_COLUMN_CATEGORY
+      ? "Done"
+      : null;
+  if (!label) return null;
   const missing = [
     !task.assignee_ids?.length && "an assignee",
-    !(Number(task.tracked_time) > 0) && "tracked time",
+    !(Number(task.tracked_time) > 0) && "logged time",
   ].filter(Boolean);
-  return missing.length
-    ? `Add ${missing.join(" and ")} before moving this task to Done.`
-    : null;
+  if (!missing.length) return null;
+  return action === "move"
+    ? `Add ${missing.join(" and ")} before moving this task to ${label}.`
+    : `A task in ${label} needs ${missing.join(" and ")}.`;
+}
+export function doneAccessProblem(
+  column: Pick<BoardColumn, "category"> | undefined,
+  canUseDone: boolean,
+): string | null {
+  if (canUseDone || column?.category !== DONE_COLUMN_CATEGORY) return null;
+  return "You don't have permission to move tasks to Done. Please contact the SBU head or the board owner.";
 }
 
 export const DEFAULT_BOARD_COLUMNS = [
@@ -26,6 +49,7 @@ export const DEFAULT_BOARD_COLUMNS = [
   { name: "Done", color: "#22c55e", category: 3 as const },
 ];
 
+export const REVIEW_COLUMN_CATEGORY = 2;
 export const DONE_COLUMN_CATEGORY = 3;
 export const BOARD_CATEGORIES = [
   "To do",

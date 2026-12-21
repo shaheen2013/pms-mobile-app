@@ -42,8 +42,8 @@ export default function TeamScreen() {
   const canRoles = !isReady || can("business_unit.view_businessunitrole");
   const canClients =
     !isReady ||
-    can("business_unit.view_clientuser") ||
-    can("business_unit.view_onboardclientuser");
+    can("pms.view_clientuser") ||
+    can("pms.view_onboardclientuser");
 
   const memberships = useUnitMemberships(
     unitId,

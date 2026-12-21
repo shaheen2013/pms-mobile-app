@@ -1127,6 +1127,8 @@ export default function MilestoneSprintsScreen() {
                       estimated_hours: activeSprint.estimated_hours,
                       is_active: activeSprint.is_active,
                       order: activeSprint.order,
+                      status: activeSprint.status,
+                      priority: activeSprint.priority,
                     });
                     setSprintSheetOpen(true);
                   }}
