@@ -24,6 +24,7 @@ import { useState } from "react";
 import { router } from "expo-router";
 import { PortalHost } from "@rn-primitives/portal";
 import BoardTaskDetailScreen from "@/app/boards/[boardId]/tasks/[taskId]";
+import TaskDetailScreen from "@/app/tasks/[taskId]";
 import { NotificationList } from "@/features/notifications/notification-list";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { apiClient } from "@/lib/api/authenticated-client";
@@ -422,5 +423,94 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
     expect(screen.getByLabelText("Task description")).toBeTruthy();
     await fireEvent.press(screen.getByText("Cancel"));
     expect(screen.queryByLabelText("Task title")).toBeNull();
+  });
+
+  test("sprint task detail resolves status label from statuses when status_name is missing", async () => {
+    const prevWebSocket = (globalThis as { WebSocket?: unknown }).WebSocket;
+    (globalThis as { WebSocket?: unknown }).WebSocket = class MockWebSocket {
+      readyState = 3;
+      onopen: (() => void) | null = null;
+      onmessage: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      close() {}
+      send() {}
+    };
+    mockParams = {
+      unitId: "1",
+      projectId: "2",
+      milestoneId: "3",
+      sprintId: "4",
+      taskId: "99",
+    };
+    request.mockImplementation(async (op) => {
+      if (op.path.includes("memberships/permission")) {
+        return {
+          is_active: true,
+          role: {
+            name: "SBU Head",
+            permissions: [{ condition: "business_unit.business_unit_head" }],
+          },
+        };
+      }
+      if (op.path === "/business-unit/me/") {
+        return { id: 7, email: "head@test", full_name: "SBU Head" };
+      }
+      if (op.path.endsWith("/statuses/")) {
+        return [
+          { id: 10, name: "todo", label: "To Do", color: "#64748b", category: 0, position: 0 },
+          { id: 11, name: "in_progress", label: "In Progress", color: "#3b82f6", category: 1, position: 1 },
+        ];
+      }
+      if (op.path.endsWith("/tasks/{taskId}/")) {
+        return {
+          id: 99,
+          title: "Fix AI Content Generation",
+          description: "Rich description",
+          status: 11,
+          status_name: "",
+          status_color: "#3b82f6",
+          sprint_status_name: "",
+          sprint_status_color: "",
+          original_status: 11,
+          original_status_name: "",
+          original_status_color: "",
+          sprint: 4,
+          sprint_name: "Sprint-9",
+          parent: null,
+          parent_name: null,
+          priority: "high",
+          estimated_time: null,
+          subtasks_estimated_time: null,
+          total_working_time: 120,
+          subtask_total_working_time: null,
+          start_date: null,
+          due_date: null,
+          position: 0,
+          created_by: null,
+          assignees: [],
+          watchers: [],
+          tags: [],
+          subtasks: [],
+        };
+      }
+      if (
+        op.path.includes("comments") ||
+        op.path.includes("activity") ||
+        op.path.includes("tracktime")
+      ) {
+        return { next: null, previous: null, results: [] };
+      }
+      return [];
+    });
+
+    try {
+      const screen = await render(<TaskDetailScreen />, { wrapper: Wrapper });
+      expect(await screen.findByText("In Progress")).toBeTruthy();
+      expect(screen.queryByText("Status")).toBeNull();
+      expect(screen.getByText("Delete")).toBeTruthy();
+    } finally {
+      (globalThis as { WebSocket?: unknown }).WebSocket = prevWebSocket;
+    }
   });
 });

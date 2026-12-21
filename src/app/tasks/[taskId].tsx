@@ -88,7 +88,11 @@ import { qk } from "@/lib/api/query-keys";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
-import type { SprintChecklistItem } from "@/lib/api/types";
+import type {
+  SprintChecklistItem,
+  SprintStatus,
+  SprintTask,
+} from "@/lib/api/types";
 
 const TIME_PRESETS = [
   { label: "15m", value: "15" },
@@ -137,28 +141,93 @@ function formatLoggedMinutes(value: number): string {
   return `${minutes}m`;
 }
 
+function resolveTaskStatusInfo(
+  task: SprintTask,
+  statuses: SprintStatus[],
+) {
+  const rawStatus = task.status as
+    | number
+    | string
+    | { id?: number | string; name?: string | null; label?: string | null }
+    | null
+    | undefined;
+  const rawStatusObj =
+    rawStatus && typeof rawStatus === "object" ? rawStatus : null;
+  const parsedStatusId = rawStatusObj
+    ? Number(rawStatusObj.id)
+    : Number(rawStatus);
+  const statusId =
+    Number.isFinite(parsedStatusId) && parsedStatusId > 0
+      ? parsedStatusId
+      : undefined;
+  const byId = statusId
+    ? statuses.find((item) => item.id === statusId)
+    : undefined;
+  const candidateName =
+    task.status_name?.trim() ||
+    task.sprint_status_name?.trim() ||
+    rawStatusObj?.label?.trim() ||
+    rawStatusObj?.name?.trim() ||
+    task.original_status_name?.trim() ||
+    "";
+  const byName =
+    !byId && candidateName
+      ? statuses.find(
+          (item) =>
+            (item.label ?? item.name).trim().toLowerCase() ===
+              candidateName.toLowerCase() ||
+            item.name.trim().toLowerCase() === candidateName.toLowerCase(),
+        )
+      : undefined;
+  const activeStatus = byId ?? byName;
+  const label =
+    candidateName ||
+    activeStatus?.label?.trim() ||
+    activeStatus?.name?.trim() ||
+    "";
+  return {
+    statusId: statusId ?? activeStatus?.id,
+    activeStatus,
+    label,
+  };
+}
+
 function statusPillStyle(category?: number, statusName?: string) {
   const lower = (statusName ?? "").toLowerCase();
-  if (category === 3 || lower.includes("done") || lower.includes("complete") || lower.includes("closed")) {
-    return {
-      trigger: "border-success/25 bg-pastel-success/75",
-      text: "text-success",
-    };
-  }
-  if (category === 2 || lower.includes("review")) {
+  if (lower.includes("review")) {
     return {
       trigger: "border-pastel-planning-border bg-pastel-planning/75",
+      dot: "bg-planning",
       text: "text-planning",
     };
   }
-  if (category === 1 || lower.includes("progress")) {
+  if (
+    category === 2 ||
+    category === 3 ||
+    lower.includes("done") ||
+    lower.includes("complete") ||
+    lower.includes("closed")
+  ) {
+    return {
+      trigger: "border-success/25 bg-pastel-success/75",
+      dot: "bg-success",
+      text: "text-success",
+    };
+  }
+  if (
+    category === 1 ||
+    lower.includes("progress") ||
+    lower.includes("design")
+  ) {
     return {
       trigger: "border-pastel-info-border bg-pastel-info/75",
+      dot: "bg-primary",
       text: "text-primary",
     };
   }
   return {
     trigger: "border-border/80 bg-secondary/75",
+    dot: "bg-muted-foreground",
     text: "text-foreground",
   };
 }
@@ -395,6 +464,7 @@ export default function TaskDetailScreen() {
 
   const task = taskQuery.data;
   const statuses = statusesQuery.data ?? [];
+  const resolvedStatus = task ? resolveTaskStatusInfo(task, statuses) : null;
   const subtasks = subtasksQuery.data ?? [];
   const dependencies = dependenciesQuery.data ?? [];
   const attachments = attachmentsQuery.data ?? [];
@@ -415,7 +485,9 @@ export default function TaskDetailScreen() {
     const trimmed = newSubtaskTitle.trim();
     if (!trimmed || !task) return;
     const initialStatus =
-      statuses.find((item) => item.category === 0)?.id ?? task.status;
+      statuses.find((item) => item.category === 0)?.id ??
+      resolvedStatus?.statusId ??
+      task.status;
     const inheritedAssignees = task.assignees
       .map((person) => person.project_member_id || person.id)
       .filter((id) => id > 0);
@@ -594,23 +666,57 @@ export default function TaskDetailScreen() {
               <Card className="rounded-2xl border-border/70 py-0 shadow-none">
                 <CardContent className="p-3">
                   <View className="flex-row flex-wrap items-center gap-2">
-                    {statuses.length > 0 ? (
-                      <Select
-                        disabled={!permissions.canChange}
-                        value={{
-                          value: String(task.status),
-                          label: task.status_name,
-                        }}
-                        onValueChange={(opt) => {
-                          if (opt) {
-                            const status = statuses.find(
+                    {(() => {
+                      const activeStatus = resolvedStatus?.activeStatus;
+                      const statusLabel = resolvedStatus?.label ?? "";
+                      const selectedStatusId = resolvedStatus?.statusId;
+                      const style = statusPillStyle(
+                        activeStatus?.category,
+                        statusLabel,
+                      );
+                      if (statuses.length === 0) {
+                        return (
+                          <View
+                            className={cn(
+                              "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
+                              style.trigger,
+                            )}
+                          >
+                            <View
+                              className={cn("size-1.5 rounded-full", style.dot)}
+                            />
+                            <Text
+                              className={cn(
+                                "text-xs font-semibold",
+                                style.text,
+                              )}
+                            >
+                              {statusLabel || "Status"}
+                            </Text>
+                          </View>
+                        );
+                      }
+                      return (
+                        <Select
+                          disabled={!permissions.canChange}
+                          value={
+                            statusLabel && selectedStatusId !== undefined
+                              ? {
+                                  value: String(selectedStatusId),
+                                  label: statusLabel,
+                                }
+                              : undefined
+                          }
+                          onValueChange={(opt) => {
+                            if (!opt) return;
+                            const nextStatus = statuses.find(
                               (item) => item.id === Number(opt.value),
                             );
                             if (
-                              status &&
-                              permissions.canMoveToStatus(status.category)
+                              nextStatus &&
+                              permissions.canMoveToStatus(nextStatus.category)
                             ) {
-                              updateStatus.mutate(status.id);
+                              updateStatus.mutate(nextStatus.id);
                             } else {
                               setActionError(
                                 new Error(
@@ -618,49 +724,42 @@ export default function TaskDetailScreen() {
                                 ),
                               );
                             }
-                          }
-                        }}
-                      >
-                        {(() => {
-                          const currentStatus = statuses.find(
-                            (item) => item.id === task.status,
-                          );
-                          const style = statusPillStyle(
-                            currentStatus?.category,
-                            task.status_name,
-                          );
-                          return (
-                            <SelectTrigger
-                              size="sm"
-                              className={cn(
-                                "h-8 shrink rounded-full px-3 py-0 shadow-none sm:h-8 sm:py-0",
-                                style.trigger,
-                              )}
-                            >
-                              <SelectValue
-                                placeholder="Status"
-                                className={cn("text-xs font-semibold", style.text)}
-                              />
-                            </SelectTrigger>
-                          );
-                        })()}
-                        <SelectContent className="rounded-xl">
-                          {statuses
-                            .filter(
-                              (status) =>
-                                status.id === task.status ||
-                                permissions.canMoveToStatus(status.category),
-                            )
-                            .map((status) => (
-                              <SelectItem
-                                key={status.id}
-                                value={String(status.id)}
-                                label={status.name}
-                              />
-                            ))}
-                        </SelectContent>
-                      </Select>
-                    ) : null}
+                          }}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            className={cn(
+                              "h-8 shrink rounded-full px-3 py-0 shadow-none sm:h-8 sm:py-0",
+                              style.trigger,
+                            )}
+                          >
+                            <View
+                              className={cn("size-1.5 rounded-full", style.dot)}
+                            />
+                            <SelectValue
+                              placeholder="Status"
+                              className={cn("text-xs font-semibold", style.text)}
+                            />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                            {statuses
+                              .filter(
+                                (status) =>
+                                  status.id === selectedStatusId ||
+                                  status.id === activeStatus?.id ||
+                                  permissions.canMoveToStatus(status.category),
+                              )
+                              .map((status) => (
+                                <SelectItem
+                                  key={status.id}
+                                  value={String(status.id)}
+                                  label={status.label?.trim() || status.name}
+                                />
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      );
+                    })()}
                     {(() => {
                       const pStyle = priorityBadgeStyle(task.priority);
                       return (
@@ -1026,9 +1125,23 @@ export default function TaskDetailScreen() {
                               className="border-0 bg-secondary"
                             >
                               <Text className="text-micro font-medium text-muted-foreground">
-                                {typeof sub.status === "object" && sub.status
-                                  ? sub.status.name
-                                  : (sub.status_name ?? "Todo")}
+                                {(() => {
+                                  if (
+                                    typeof sub.status === "object" &&
+                                    sub.status
+                                  ) {
+                                    return sub.status.name?.trim() || "Todo";
+                                  }
+                                  const matched = statuses.find(
+                                    (st) => st.id === Number(sub.status),
+                                  );
+                                  return (
+                                    sub.status_name?.trim() ||
+                                    matched?.label?.trim() ||
+                                    matched?.name?.trim() ||
+                                    "Todo"
+                                  );
+                                })()}
                               </Text>
                             </Badge>
                           </Button>
