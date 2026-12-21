@@ -130,6 +130,7 @@ function RootNavigator() {
           <Stack.Screen name="blockers/index" />
           <Stack.Screen name="blockers/[blockerId]" />
           <Stack.Screen name="favorites/index" />
+          <Stack.Screen name="attention/index" />
           <Stack.Screen name="hours/index" />
           <Stack.Screen name="team/index" />
           <Stack.Screen name="vault/index" />

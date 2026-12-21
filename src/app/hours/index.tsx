@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { CheckCircle2, Clock, Receipt, RotateCcw } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -57,10 +58,18 @@ function reviewTone(status: HoursEntry["review_status"]) {
   };
 }
 
+function resolveHoursTab(raw?: string): HoursTab {
+  if (raw === "pending" || raw === "approved_unbilled" || raw === "invoiced") {
+    return raw;
+  }
+  return "all";
+}
+
 export default function HoursScreen() {
+  const params = useLocalSearchParams<{ tab?: string }>();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const [selected, setSelected] = useState<number[]>([]);
-  const [tab, setTab] = useState<HoursTab>("all");
+  const [tab, setTab] = useState<HoursTab>(() => resolveHoursTab(params.tab));
   const [search, setSearch] = useState("");
   const [actionModal, setActionModal] = useState<
     | { kind: "return"; entryIds: number[]; clearSelection?: boolean }
