@@ -607,6 +607,7 @@ export default function TaskDetailScreen() {
           <ScrollLoadMoreProvider register={scrollContainer.register}>
           <ScrollView
             className="flex-1"
+            keyboardShouldPersistTaps="handled"
             contentContainerClassName={cn(
               "gap-4 px-5 pb-12 pt-5",
               tab === "comments" && "flex-grow",
