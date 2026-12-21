@@ -15,6 +15,7 @@ import {
   PencilLine,
   RefreshCw,
   Send,
+  Smile,
   SmilePlus,
   Square,
   Users,
@@ -33,6 +34,7 @@ import {
 } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { EmojiPickerTray } from "@/components/ui/emoji-picker-tray";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -1261,6 +1263,7 @@ export function CommentComposerCard({
   const [cursor, setCursor] = useState<number | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [attachmentOptionsOpen, setAttachmentOptionsOpen] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const headerTitle =
     title ??
     (editing
@@ -1352,6 +1355,8 @@ export function CommentComposerCard({
   }
 
   function triggerMentionAtCursor() {
+    setEmojiPickerOpen(false);
+    setAttachmentOptionsOpen(false);
     setDismissedKey(null);
     if (activeMention) return;
     const pos = effectiveCursor;
@@ -1362,6 +1367,42 @@ export function CommentComposerCard({
     onChangeBody(nextText);
     setCursor(before.length + prefix.length);
   }
+
+  function insertEmoji(emoji: string) {
+    const safePos = Math.max(0, Math.min(effectiveCursor, body.length));
+    const nextText = body.slice(0, safePos) + emoji + body.slice(safePos);
+    onChangeBody(nextText);
+    setCursor(safePos + emoji.length);
+  }
+
+  const emojiAction = (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn(
+        "size-9 rounded-xl border-border/80 bg-muted/40 shadow-none",
+        compactMode && "size-8 rounded-full border-0 bg-transparent",
+        emojiPickerOpen &&
+          (compactMode ? "bg-pastel-info" : "border-primary bg-pastel-info"),
+      )}
+      accessibilityLabel={
+        emojiPickerOpen ? "Close emoji picker" : "Open emoji picker"
+      }
+      accessibilityState={{ expanded: emojiPickerOpen }}
+      disabled={busy}
+      onPress={() => {
+        setAttachmentOptionsOpen(false);
+        setDismissedKey(mentionKey);
+        setEmojiPickerOpen((prev) => !prev);
+      }}
+    >
+      <Icon
+        as={Smile}
+        size={compactMode ? 16 : 15}
+        className={emojiPickerOpen ? "text-primary" : "text-muted-foreground"}
+      />
+    </Button>
+  );
 
   const mentionAction = (
     <Button
@@ -1418,7 +1459,10 @@ export function CommentComposerCard({
       )}
       accessibilityLabel={compactMode ? "Send comment" : actionLabel}
       disabled={busy}
-      onPress={onSubmit}
+      onPress={() => {
+        setEmojiPickerOpen(false);
+        onSubmit();
+      }}
     >
       <Icon as={Send} size={13} className="text-white" />
       {!compactMode ? (
@@ -1499,10 +1543,19 @@ export function CommentComposerCard({
         </View>
       ) : null}
 
+      {compactMode && emojiPickerOpen ? (
+        <EmojiPickerTray
+          className="mx-0 mb-0"
+          onSelect={insertEmoji}
+          onClose={() => setEmojiPickerOpen(false)}
+        />
+      ) : null}
+
       {compactMode ? (
         <View className="flex-row items-center gap-0.5">
           {mentionAction}
           {commentInput}
+          {emojiAction}
           <Button
             variant="ghost"
             size="icon"
@@ -1510,9 +1563,10 @@ export function CommentComposerCard({
             accessibilityLabel="Choose an attachment"
             accessibilityState={{ expanded: attachmentOptionsOpen }}
             disabled={busy}
-            onPress={() =>
-              setAttachmentOptionsOpen((open) => !open)
-            }
+            onPress={() => {
+              setEmojiPickerOpen(false);
+              setAttachmentOptionsOpen((open) => !open);
+            }}
           >
             <Icon as={Paperclip} size={16} className="text-muted-foreground" />
           </Button>
@@ -1521,6 +1575,14 @@ export function CommentComposerCard({
       ) : (
         commentInput
       )}
+
+      {!compactMode && emojiPickerOpen ? (
+        <EmojiPickerTray
+          className="mx-0 mb-0"
+          onSelect={insertEmoji}
+          onClose={() => setEmojiPickerOpen(false)}
+        />
+      ) : null}
       {compactMode && attachmentOptionsOpen ? (
         <View className="flex-row items-center gap-2 pl-9">
           <Button
@@ -1806,6 +1868,7 @@ export function CommentComposerCard({
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-1.5">
             {mentionAction}
+            {emojiAction}
             {imageAction}
             {fileAction}
           </View>
