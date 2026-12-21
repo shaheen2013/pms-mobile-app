@@ -132,6 +132,18 @@ const mockAlerts = [
     action: { label: "Open milestone" },
   },
   {
+    type: "milestone_blocked" as const,
+    severity: "critical" as const,
+    issue: "Payment sandbox key expired",
+    project: { id: 10, title: "Checkout" },
+    milestone: { id: 20, name: "M2 Launch", serial_number: "M02", end_date: "2026-12-22", open_tasks: 4 },
+    delivery_impact: "Blocks UAT verification",
+    action_owner: null,
+    action_owner_label: "SBU Head",
+    resolve_by: "2026-12-22",
+    action: { label: "Open milestone" },
+  },
+  {
     type: "time_pending_review" as const,
     severity: "warning" as const,
     issue: "12.5h awaiting approval",
@@ -204,7 +216,7 @@ jest.mock("@/lib/api/hooks/use-unit-overview", () => ({
     data: {
       pages: [
         {
-          count: 2,
+          count: mockAlerts.length,
           page: 1,
           page_size: 20,
           next: null,
@@ -313,7 +325,7 @@ describe("Unit overview Attention flow", () => {
     );
 
     const attention = await fetchUnitNeedsAttention(7, { page: 1, page_size: 20 }, mockClient);
-    expect(attention.results).toHaveLength(2);
+    expect(attention.results).toHaveLength(3);
 
     const tasks = await fetchUnitOverviewTasks(7, { priority: "urgent", page: 1 }, mockClient);
     expect(tasks.results[0]?.id).toBe(101);
@@ -343,7 +355,7 @@ describe("Unit overview Attention flow", () => {
     const screen = await render(<AttentionScreen />, { wrapper: Wrapper });
     expect(screen.getByText("Overdue 2")).toBeTruthy();
     expect(screen.getByText("Urgent 1")).toBeTruthy();
-    expect(screen.getByText("Alerts 2")).toBeTruthy();
+    expect(screen.getByText("Alerts 3")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Fix payment timeout"));
     expect(router.push).toHaveBeenCalledWith({
@@ -368,7 +380,14 @@ describe("Unit overview Attention flow", () => {
       },
     });
 
-    await fireEvent.press(screen.getByText("Alerts 2"));
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await fireEvent.press(screen.getByText("Alerts 3"));
+      expect(screen.getByText("Payment sandbox key expired")).toBeTruthy();
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
     await fireEvent.press(screen.getByText("API gateway credentials missing"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/milestones/[milestoneId]",

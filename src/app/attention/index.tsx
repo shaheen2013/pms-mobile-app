@@ -331,7 +331,8 @@ export default function AttentionScreen() {
     const key = [
       row.type,
       row.project?.id ?? "all",
-      row.milestone?.id ?? index,
+      row.milestone?.id ?? "none",
+      index,
     ].join("-");
 
     return (
@@ -557,7 +558,7 @@ export default function AttentionScreen() {
               />
             ) : alerts.length > 0 ? (
               <>
-                {alerts.map(renderAlertCard)}
+                {alerts.map((row, index) => renderAlertCard(row, index))}
                 <LoadMore
                   hasNextPage={Boolean(alertsQuery.hasNextPage)}
                   isFetchingNextPage={alertsQuery.isFetchingNextPage}
