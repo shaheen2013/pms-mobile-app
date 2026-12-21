@@ -29,17 +29,30 @@ import {
   useSprintStatuses,
 } from "@/lib/api/hooks/use-pms";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
-import type { SprintTaskInput } from "@/lib/api/types";
+import type { SprintTask, SprintTaskInput } from "@/lib/api/types";
 import { useAuthStore } from "@/store/use-auth-store";
 
 const CREATE_TASK_PORTAL_HOST = "create-task-dialog";
 
+export interface CreatedTaskContext {
+  task?: SprintTask;
+  unitId: number;
+  projectId: number;
+  projectTitle?: string;
+  milestoneId: number;
+  milestoneName?: string;
+  sprintId: number;
+  sprintName?: string;
+}
+
 export function CreateTaskDialog({
   floating = false,
+  defaultAssignSelf = false,
   onCreated,
 }: {
   floating?: boolean;
-  onCreated?: () => void;
+  defaultAssignSelf?: boolean;
+  onCreated?: (created: CreatedTaskContext) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -68,9 +81,10 @@ export function CreateTaskDialog({
         </DialogHeader>
         {open ? (
           <CreateTaskForm
-            done={() => {
+            defaultAssignSelf={defaultAssignSelf}
+            done={(created) => {
               setOpen(false);
-              onCreated?.();
+              onCreated?.(created);
             }}
           />
         ) : null}
@@ -79,7 +93,13 @@ export function CreateTaskDialog({
   );
 }
 
-function CreateTaskForm({ done }: { done: () => void }) {
+function CreateTaskForm({
+  defaultAssignSelf,
+  done,
+}: {
+  defaultAssignSelf: boolean;
+  done: (created: CreatedTaskContext) => void;
+}) {
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const [submitTask, setSubmitTask] = useState<(() => void) | null>(null);
   const handleSubmitReady = useCallback((submit: () => void) => {
@@ -197,6 +217,7 @@ function CreateTaskForm({ done }: { done: () => void }) {
             pending={create.isPending}
             error={create.error}
             embedded
+            defaultAssignSelf={defaultAssignSelf}
             onSubmitReady={handleSubmitReady}
             onSave={(input) =>
               create.mutate(
@@ -213,7 +234,19 @@ function CreateTaskForm({ done }: { done: () => void }) {
                   sprint: scope.sprintId,
                   position: 1,
                 } as SprintTaskInput,
-                { onSuccess: done },
+                {
+                  onSuccess: (createdTask) =>
+                    done({
+                      task: createdTask,
+                      unitId,
+                      projectId: scope.projectId,
+                      projectTitle: project?.title,
+                      milestoneId: scope.milestoneId,
+                      milestoneName: milestone?.name,
+                      sprintId: scope.sprintId,
+                      sprintName: sprint?.name,
+                    }),
+                },
               )
             }
           />

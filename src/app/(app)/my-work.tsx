@@ -28,7 +28,10 @@ import {
 } from "@/components/ui/semantic-pills";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
-import { CreateTaskDialog } from "@/features/dashboard/components/create-task-dialog";
+import {
+  CreateTaskDialog,
+  type CreatedTaskContext,
+} from "@/features/dashboard/components/create-task-dialog";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
@@ -103,6 +106,9 @@ export default function MyWorkScreen() {
   const [showPriorityFilter, setShowPriorityFilter] = useState(false);
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [latestDueFirst, setLatestDueFirst] = useState(false);
+  const [createdBanner, setCreatedBanner] = useState<CreatedTaskContext | null>(
+    null,
+  );
 
   const query = useMyTasks();
   const tasksScroll = useInfiniteScroll(query);
@@ -487,6 +493,65 @@ export default function MyWorkScreen() {
           </ScrollView>
         ) : null}
 
+        {createdBanner ? (
+          <Card className="rounded-2xl border-success/30 bg-pastel-success/60 py-0 shadow-none">
+            <CardContent className="flex-row items-center gap-3 p-3.5">
+              <Icon as={CircleCheck} size={18} className="text-success" />
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text
+                  className="text-xs font-bold text-foreground"
+                  numberOfLines={1}
+                >
+                  {createdBanner.task?.title
+                    ? `Created: ${createdBanner.task.title}`
+                    : "Task created"}
+                </Text>
+                <Text
+                  className="text-micro text-muted-foreground"
+                  numberOfLines={1}
+                >
+                  {[createdBanner.projectTitle, createdBanner.sprintName]
+                    .filter(Boolean)
+                    .join(" · ") || "Saved to selected sprint"}
+                </Text>
+              </View>
+              {createdBanner.task?.id ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-full bg-card px-3"
+                  onPress={() => {
+                    const target = createdBanner;
+                    setCreatedBanner(null);
+                    router.push({
+                      pathname: "/tasks/[taskId]",
+                      params: {
+                        taskId: String(target.task!.id),
+                        unitId: String(target.unitId),
+                        projectId: String(target.projectId),
+                        milestoneId: String(target.milestoneId),
+                        sprintId: String(target.sprintId),
+                      },
+                    });
+                  }}
+                >
+                  <Text className="text-xs font-semibold text-primary">
+                    Open
+                  </Text>
+                </Button>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss created task notice"
+                hitSlop={8}
+                onPress={() => setCreatedBanner(null)}
+              >
+                <Icon as={X} size={15} className="text-muted-foreground" />
+              </Pressable>
+            </CardContent>
+          </Card>
+        ) : null}
+
         {query.isError ? (
           <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
             <CardContent className="gap-3 p-4">
@@ -595,7 +660,14 @@ export default function MyWorkScreen() {
           ) : null}
         </View>
       </ScrollView>
-      <CreateTaskDialog floating onCreated={() => void query.refetch()} />
+      <CreateTaskDialog
+        floating
+        defaultAssignSelf
+        onCreated={(created) => {
+          setCreatedBanner(created);
+          void query.refetch();
+        }}
+      />
     </View>
   );
 }

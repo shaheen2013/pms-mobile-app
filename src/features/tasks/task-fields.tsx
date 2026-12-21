@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ export function TaskFields({
   pending,
   error,
   embedded = false,
+  defaultAssignSelf = false,
   onSubmitReady,
   onSave,
 }: {
@@ -47,6 +48,7 @@ export function TaskFields({
   pending: boolean;
   error?: unknown;
   embedded?: boolean;
+  defaultAssignSelf?: boolean;
   onSubmitReady?: (submit: () => void) => void;
   onSave: (input: Partial<SprintTaskInput>) => void;
 }) {
@@ -59,10 +61,22 @@ export function TaskFields({
   );
   const [start, setStart] = useState(task?.start_date ?? "");
   const [due, setDue] = useState(task?.due_date ?? "");
-  const [assignees, setAssignees] = useState<number[]>(
-    task?.assignees.map((p) => p.project_member_id) ?? [],
+  const [selectedAssignees, setSelectedAssignees] = useState<number[] | null>(
+    task ? task.assignees.map((p) => p.project_member_id) : null,
   );
   const [validation, setValidation] = useState<string>();
+
+  const selfMemberId =
+    defaultAssignSelf && !task && typeof me.data?.id === "number"
+      ? members.data?.find(
+          (member) => member.unit_member.member.id === me.data?.id,
+        )?.id
+      : undefined;
+  const assignees = useMemo(
+    () =>
+      selectedAssignees ?? (selfMemberId !== undefined ? [selfMemberId] : []),
+    [selectedAssignees, selfMemberId],
+  );
   const submit = useCallback(() => {
     const problem = !title.trim()
       ? "Enter a task title."
@@ -159,7 +173,7 @@ export function TaskFields({
           })) ?? []
         }
         value={assignees}
-        onChange={setAssignees}
+        onChange={setSelectedAssignees}
         emptyText="No members in this project yet."
       />
       <ApiFeedback error={validation ? new Error(validation) : error} />
