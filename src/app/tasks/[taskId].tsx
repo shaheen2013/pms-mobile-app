@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
-  CheckCircle2,
   ChevronRight,
   Clock3,
   ExternalLink,
@@ -38,7 +37,6 @@ import {
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -75,7 +73,7 @@ import {
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { TaskDetailSkeleton } from "@/components/ui/app-skeletons";
-import { ConfirmAction } from "@/components/ui/confirm-action";
+import { ConfirmAction, ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { TaskTools } from "@/features/tasks/task-tools";
 import { TaskComments } from "@/features/tasks/task-comments";
@@ -196,7 +194,6 @@ function TaskChecklistCard({
   togglePending,
   onToggle,
   onEdit,
-  onDelete,
 }: {
   items: SprintChecklistItem[];
   newTitle: string;
@@ -207,47 +204,20 @@ function TaskChecklistCard({
   togglePending: boolean;
   onToggle: (itemId: number, checked: boolean) => void;
   onEdit: (item: Pick<SprintChecklistItem, "id" | "title">) => void;
-  onDelete: (itemId: number) => Promise<unknown>;
 }) {
   const completedCount = items.filter((item) => item.is_checked).length;
   const progress = items.length ? (completedCount / items.length) * 100 : 0;
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
-      <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/40 px-4 py-3">
-        <View className="flex-row items-center gap-2">
-          <View className="size-7 items-center justify-center rounded-lg bg-pastel-success">
-            <Icon as={CheckCircle2} size={14} className="text-success" />
-          </View>
-          <Text className="text-sm font-bold text-foreground">Checklist</Text>
-        </View>
-        <Badge variant="secondary" className="border-0 bg-background">
-          <Text className="text-xs font-semibold text-muted-foreground">
-            {completedCount}/{items.length} done
-          </Text>
-        </Badge>
+    <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 shadow-none">
+      <View className="flex-row items-center justify-between px-4 pb-2.5 pt-4">
+        <Text className="text-sm font-bold text-foreground">Checklist</Text>
+        <Text className="text-xs font-semibold text-primary">
+          {completedCount}/{items.length} done
+        </Text>
       </View>
 
-      <View className="flex-row gap-2 border-b border-border/60 p-3.5">
-        <Input
-          value={newTitle}
-          onChangeText={onChangeTitle}
-          editable={canChange}
-          placeholder="Add checklist item..."
-          className="h-10 flex-1 rounded-xl border-border/80 bg-background"
-        />
-        <Button
-          variant="navy"
-          className="h-10 rounded-xl px-3.5"
-          disabled={addPending || !canChange || !newTitle.trim()}
-          onPress={onAdd}
-        >
-          <Icon as={Plus} size={15} className="text-white" />
-          <Text className="text-xs font-semibold text-white">Add</Text>
-        </Button>
-      </View>
-
-      <View className="mx-4 mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
+      <View className="mx-4 mb-2 h-1.5 overflow-hidden rounded-full bg-secondary">
         <View
           className="h-full rounded-full bg-primary"
           style={{ width: `${progress}%` }}
@@ -255,65 +225,77 @@ function TaskChecklistCard({
       </View>
 
       {items.length === 0 ? (
-        <View className="p-4">
+        <View className="mx-4 border-t border-border/60 py-3.5">
           <Text className="text-xs text-muted-foreground">
             No checklist items yet.
           </Text>
         </View>
       ) : (
-        items.map((item, index) => (
+        items.map((item) => (
           <View
             key={item.id}
-            className={cn(
-              "flex-row items-center gap-2.5 px-4 py-3",
-              index > 0 && "border-t border-border/60",
-            )}
+            className="mx-4 flex-row items-center gap-3 border-t border-border/60 py-3.5"
           >
             <Checkbox
               disabled={!canChange || togglePending}
               accessibilityLabel={item.title}
               checked={item.is_checked}
               onCheckedChange={(checked) => onToggle(item.id, Boolean(checked))}
+              className="size-6 rounded-full border-border bg-background shadow-none"
+              checkedClassName="border-primary"
+              indicatorClassName="bg-primary"
+              iconClassName="text-white"
             />
-            <Label
-              className={
-                item.is_checked
-                  ? "flex-1 text-sm text-muted-foreground line-through"
-                  : "flex-1 text-sm text-foreground"
+            <Pressable
+              accessibilityRole={canChange ? "button" : "text"}
+              accessibilityLabel={
+                canChange ? `Edit ${item.title}` : item.title
               }
+              disabled={!canChange}
+              onPress={() => onEdit({ id: item.id, title: item.title })}
+              className="flex-1 py-0.5 active:opacity-70"
             >
-              {item.title}
-            </Label>
-            {canChange ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 rounded-lg"
-                accessibilityLabel="Edit checklist item"
-                onPress={() => onEdit({ id: item.id, title: item.title })}
+              <Text
+                className={
+                  item.is_checked
+                    ? "text-sm text-muted-foreground line-through"
+                    : "text-sm text-foreground"
+                }
               >
-                <Icon
-                  as={Pencil}
-                  size={14}
-                  className="text-muted-foreground"
-                />
-              </Button>
-            ) : null}
-            {canChange ? (
-              <ConfirmAction
-                title="Delete checklist item?"
-                triggerVariant="ghost"
-                triggerSize="sm"
-                triggerClassName="h-8 rounded-lg px-2"
-                triggerTextClassName="text-xs text-destructive"
-                onConfirm={() => onDelete(item.id)}
-              >
-                Delete
-              </ConfirmAction>
-            ) : null}
+                {item.title}
+              </Text>
+            </Pressable>
           </View>
         ))
       )}
+
+      {canChange ? (
+        <View className="mx-4 flex-row items-center gap-2.5 border-t border-border/60 py-2">
+          <Icon as={Plus} size={18} className="text-muted-foreground" />
+          <Input
+            value={newTitle}
+            onChangeText={onChangeTitle}
+            placeholder="Add item"
+            accessibilityLabel="Add checklist item"
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              if (!addPending && newTitle.trim()) onAdd();
+            }}
+            className="h-9 flex-1 border-0 bg-transparent px-0 text-sm shadow-none sm:h-9"
+          />
+          {newTitle.trim() ? (
+            <Button
+              variant="navy"
+              size="sm"
+              className="h-8 rounded-full px-3"
+              disabled={addPending}
+              onPress={onAdd}
+            >
+              <Text className="text-xs font-semibold text-white">Add</Text>
+            </Button>
+          ) : null}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -372,6 +354,7 @@ export default function TaskDetailScreen() {
   const permissions = useTaskPermissions(scope.unitId, scope.projectId);
   const [actionError, setActionError] = useState<unknown>();
   const [editingChecklist, setEditingChecklist] = useState<{ id: number; title: string } | null>(null);
+  const [deletingChecklistId, setDeletingChecklistId] = useState<number | null>(null);
   function run(action: Promise<unknown>) {
     setActionError(undefined);
     void action.catch(setActionError);
@@ -957,9 +940,6 @@ export default function TaskDetailScreen() {
                     toggleChecklist.mutate({ itemId, is_checked })
                   }
                   onEdit={setEditingChecklist}
-                  onDelete={(itemId) =>
-                    extra.mutateAsync({ kind: "delete-checklist", itemId })
-                  }
                 />
 
                 {/* Subtasks card */}
@@ -1484,26 +1464,70 @@ export default function TaskDetailScreen() {
             className="h-11 rounded-xl"
           />
           <ApiFeedback error={extra.error} />
-          <Button
-            variant="navy"
-            className="h-11 rounded-xl"
-            disabled={extra.isPending || !editingChecklist?.title?.trim()}
-            onPress={() => {
-              if (!editingChecklist?.title?.trim()) return;
-              extra.mutate(
-                {
-                  kind: "edit-checklist",
-                  itemId: editingChecklist.id,
-                  title: editingChecklist.title.trim(),
-                },
-                { onSuccess: () => setEditingChecklist(null) },
-              );
-            }}
-          >
-            <Text className="text-sm font-semibold text-white">Save item</Text>
-          </Button>
+          <View className="flex-row gap-2">
+            <Button
+              variant="outline"
+              className="h-11 gap-1.5 rounded-xl border-destructive/30 px-4"
+              disabled={extra.isPending}
+              onPress={() => {
+                if (!editingChecklist) return;
+                const id = editingChecklist.id;
+                setEditingChecklist(null);
+                setDeletingChecklistId(id);
+              }}
+            >
+              <Icon as={Trash2} size={15} className="text-destructive" />
+              <Text className="text-sm font-semibold text-destructive">
+                Delete
+              </Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="h-11 flex-1 rounded-xl"
+              disabled={extra.isPending || !editingChecklist?.title?.trim()}
+              onPress={() => {
+                if (!editingChecklist?.title?.trim()) return;
+                extra.mutate(
+                  {
+                    kind: "edit-checklist",
+                    itemId: editingChecklist.id,
+                    title: editingChecklist.title.trim(),
+                  },
+                  { onSuccess: () => setEditingChecklist(null) },
+                );
+              }}
+            >
+              <Text className="text-sm font-semibold text-white">
+                Save item
+              </Text>
+            </Button>
+          </View>
         </DialogContent>
       </Dialog>
+      <ConfirmAlertDialog
+        open={deletingChecklistId !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingChecklistId(null);
+        }}
+        title="Delete checklist item?"
+        description="This item will be permanently removed from the checklist."
+        confirmLabel="Delete"
+        tone="destructive"
+        pending={extra.isPending}
+        error={extra.error}
+        onConfirm={() => {
+          if (deletingChecklistId === null) return;
+          void extra
+            .mutateAsync({
+              kind: "delete-checklist",
+              itemId: deletingChecklistId,
+            })
+            .then(() => setDeletingChecklistId(null))
+            .catch(() => {
+              /* Error displayed in ConfirmAlertDialog */
+            });
+        }}
+      />
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-3">
           <View className="mx-auto h-1 w-10 rounded-full bg-border" />
