@@ -97,7 +97,7 @@ export function ProjectKnowledgeTab({
     () =>
       briefs.filter((b) => {
         if (!q) return true;
-        return `${b.title ?? ""} ${b.section ?? ""} ${b.content ?? ""} ${b.description ?? ""}`
+        return `${b.question ?? ""} ${b.question_label ?? ""} ${b.answer ?? ""} ${b.title ?? ""} ${b.section ?? ""} ${b.content ?? ""} ${b.description ?? ""}`
           .toLowerCase()
           .includes(q);
       }),
@@ -108,7 +108,7 @@ export function ProjectKnowledgeTab({
     () =>
       discovery.filter((d) => {
         if (!q) return true;
-        return `${d.title ?? ""} ${d.status ?? ""} ${d.findings ?? ""} ${d.summary ?? ""} ${d.description ?? ""}`
+        return `${d.question ?? ""} ${d.finding ?? ""} ${d.status_display ?? ""} ${d.milestone_name ?? ""} ${d.sprint_name ?? ""} ${d.title ?? ""} ${d.status ?? ""} ${d.findings ?? ""} ${d.summary ?? ""} ${d.description ?? ""}`
           .toLowerCase()
           .includes(q);
       }),
@@ -283,12 +283,19 @@ export function ProjectKnowledgeTab({
           items={filteredBriefs}
           renderItem={(b) => ({
             id: b.id,
-            title: b.title || b.section || `Brief #${b.id}`,
-            subtitle: b.updated_at
-              ? `Updated ${formatRelativeTimeAgo(b.updated_at)}`
-              : b.created_at
-                ? `Added ${formatRelativeTimeAgo(b.created_at)}`
-                : (b.content || b.description || "Product brief"),
+            title:
+              b.question_label ||
+              b.question ||
+              b.title ||
+              b.section ||
+              `Brief #${b.id}`,
+            subtitle:
+              b.answer ||
+              (b.updated_at
+                ? `Updated ${formatRelativeTimeAgo(b.updated_at)}`
+                : b.created_at
+                  ? `Added ${formatRelativeTimeAgo(b.created_at)}`
+                  : b.content || b.description || "Product brief"),
             badge: (
               <View className="size-9 items-center justify-center rounded-xl bg-pastel-info">
                 <Icon as={FileText} size={16} className="text-primary" />
@@ -314,10 +321,17 @@ export function ProjectKnowledgeTab({
           items={filteredDiscovery}
           renderItem={(d) => ({
             id: d.id,
-            title: d.title || `Discovery #${d.id}`,
-            subtitle: d.created_at
-              ? `Added ${formatRelativeTimeAgo(d.created_at)}`
-              : (d.findings || d.summary || d.description || "Discovery log"),
+            title: d.question || d.title || `Discovery #${d.id}`,
+            subtitle:
+              d.finding ||
+              d.findings ||
+              d.summary ||
+              d.description ||
+              (d.milestone_name
+                ? `${d.milestone_name}${d.status_display ? ` · ${d.status_display}` : ""}`
+                : d.created_at
+                  ? `Added ${formatRelativeTimeAgo(d.created_at)}`
+                  : "Discovery log"),
             badge: (
               <View className="size-9 items-center justify-center rounded-xl bg-pastel-planning">
                 <Icon as={Compass} size={16} className="text-planning" />
@@ -545,7 +559,11 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
             Product Brief
           </Text>
           <DialogTitle className="mt-0.5 text-lg font-bold text-foreground">
-            {b.title || b.section || `Brief #${b.id}`}
+            {b.question_label ||
+              b.question ||
+              b.title ||
+              b.section ||
+              `Brief #${b.id}`}
           </DialogTitle>
           {b.updated_at ? (
             <Text className="mt-1 text-xs text-muted-foreground">
@@ -554,7 +572,10 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
           ) : null}
         </View>
         <Text className="text-sm leading-6 text-foreground">
-          {b.content || b.description || "No detailed content provided."}
+          {b.answer ||
+            b.content ||
+            b.description ||
+            "No detailed content provided."}
         </Text>
       </ScrollView>
     );
@@ -573,17 +594,27 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
             Discovery Log
           </Text>
           <DialogTitle className="mt-0.5 text-lg font-bold text-foreground">
-            {d.title || `Discovery #${d.id}`}
+            {d.question || d.title || `Discovery #${d.id}`}
           </DialogTitle>
-          {d.created_at ? (
+          {d.milestone_name || d.created_at || d.status_display || d.status ? (
             <Text className="mt-1 text-xs text-muted-foreground">
-              Added {formatRelativeTimeAgo(d.created_at)}
-              {d.status ? ` · ${d.status}` : ""}
+              {[
+                d.milestone_name,
+                d.sprint_name,
+                d.created_at ? `Added ${formatRelativeTimeAgo(d.created_at)}` : "",
+                d.status_display || d.status,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
           ) : null}
         </View>
         <Text className="text-sm leading-6 text-foreground">
-          {d.findings || d.summary || d.description || "No findings recorded."}
+          {d.finding ||
+            d.findings ||
+            d.summary ||
+            d.description ||
+            "No findings recorded."}
         </Text>
       </ScrollView>
     );

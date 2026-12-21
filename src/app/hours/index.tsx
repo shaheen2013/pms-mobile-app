@@ -7,7 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card } from "@/components/ui/card";
-import { ConfirmAction } from "@/components/ui/confirm-action";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -57,6 +62,13 @@ export default function HoursScreen() {
   const [selected, setSelected] = useState<number[]>([]);
   const [tab, setTab] = useState<HoursTab>("all");
   const [search, setSearch] = useState("");
+  const [actionModal, setActionModal] = useState<
+    | { kind: "return"; entryIds: number[]; clearSelection?: boolean }
+    | { kind: "invoice"; entryIds: number[]; defaultRef: string }
+    | null
+  >(null);
+  const [actionInput, setActionInput] = useState("");
+  const [actionInputError, setActionInputError] = useState<string | null>(null);
   const filters = useMemo(
     () => ({
       ...(tab !== "all" ? { queue: tab } : {}),
@@ -278,48 +290,47 @@ export default function HoursScreen() {
                       Approve
                     </Text>
                   </Button>
-                  <ConfirmAction
-                    title="Return time entry?"
-                    description="The team member will be notified to update this log."
-                    confirmLabel="Return"
-                    triggerVariant="outline"
-                    triggerClassName="flex-1 rounded-xl"
-                    onConfirm={() =>
-                      actions.returnEntries.mutateAsync({
-                        entryIds: [entry.id],
-                        reason: "Returned for clarification from mobile",
-                      })
-                    }
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-1.5 rounded-xl"
+                    disabled={actions.returnEntries.isPending}
+                    onPress={() => {
+                      setActionInput("");
+                      setActionInputError(null);
+                      setActionModal({ kind: "return", entryIds: [entry.id] });
+                    }}
                   >
                     <Icon
                       as={RotateCcw}
                       size={13}
                       className="text-foreground"
-                    />{" "}
-                    Return
-                  </ConfirmAction>
+                    />
+                    <Text>Return</Text>
+                  </Button>
                 </View>
               ) : canInvoice &&
                 entry.review_status === "approved" &&
                 entry.billing_status === "unbilled" &&
                 entry.billability === "billable" ? (
                 <View className="flex-row border-t border-border/60 pt-2.5">
-                  <ConfirmAction
-                    title="Mark entry as invoiced?"
-                    description="Records this approved billable log as invoiced."
-                    confirmLabel="Mark invoiced"
-                    triggerVariant="outline"
-                    triggerClassName="flex-1 rounded-xl"
-                    onConfirm={() =>
-                      actions.invoice.mutateAsync({
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-1.5 rounded-xl"
+                    disabled={actions.invoice.isPending}
+                    onPress={() => {
+                      const defaultRef = `INV-${entry.work_date.replace(/-/g, "")}`;
+                      setActionInput(defaultRef);
+                      setActionInputError(null);
+                      setActionModal({
+                        kind: "invoice",
                         entryIds: [entry.id],
-                        invoiceReference: `INV-${entry.work_date.replace(/-/g, "")}`,
-                      })
-                    }
+                        defaultRef,
+                      });
+                    }}
                   >
-                    <Icon as={Receipt} size={13} className="text-foreground" />{" "}
-                    Mark invoiced
-                  </ConfirmAction>
+                    <Icon as={Receipt} size={13} className="text-foreground" />
+                    <Text>Mark invoiced</Text>
+                  </Button>
                 </View>
               ) : null}
             </Card>
@@ -331,9 +342,118 @@ export default function HoursScreen() {
       </ScrollView>
       {canReview && selectedIds.length > 0 ? <View className="flex-row items-center gap-3 border-t border-border bg-background px-4 py-4">
         <View className="flex-1"><Text className="font-bold">{selectedIds.length} selected</Text><Text className="text-xs text-muted-foreground">{formatHours(selectedEntries.reduce((total, entry) => total + entry.minutes, 0))}</Text></View>
-        <ConfirmAction title="Return selected time entries?" description="Selected logs will be returned for clarification." confirmLabel="Return" triggerVariant="outline" triggerClassName="rounded-full" onConfirm={async () => { await actions.returnEntries.mutateAsync({entryIds: selectedIds, reason: "Returned for clarification from mobile"}); setSelected([]); }}>Return</ConfirmAction>
+        <Button variant="outline" className="rounded-full" disabled={actions.returnEntries.isPending} onPress={() => { setActionInput(""); setActionInputError(null); setActionModal({ kind: "return", entryIds: selectedIds, clearSelection: true }); }}><Text>Return</Text></Button>
         <Button variant="navy" className="rounded-full" disabled={actions.approve.isPending || actions.returnEntries.isPending} onPress={() => actions.approve.mutate(selectedIds, {onSuccess: () => setSelected([])})}><Text>Approve</Text></Button>
       </View> : null}
+
+      <Dialog
+        open={Boolean(actionModal)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActionModal(null);
+            setActionInputError(null);
+          }
+        }}
+      >
+        <DialogContent variant="sheet" className="gap-4 px-5 pb-6 pt-4">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-lg font-bold">
+              {actionModal?.kind === "invoice"
+                ? "Mark as invoiced"
+                : "Return time entries"}
+            </DialogTitle>
+          </DialogHeader>
+          <View className="gap-1.5">
+            <Text className="text-xs font-semibold text-muted-foreground">
+              {actionModal?.kind === "invoice"
+                ? "Invoice reference (1–50 characters)"
+                : "Return reason (3–500 characters)"}
+            </Text>
+            <Input
+              accessibilityLabel={
+                actionModal?.kind === "invoice"
+                  ? "Invoice reference"
+                  : "Return reason"
+              }
+              placeholder={
+                actionModal?.kind === "invoice"
+                  ? "e.g. INV-2026-001"
+                  : "Explain what needs clarification..."
+              }
+              multiline={actionModal?.kind === "return"}
+              maxLength={actionModal?.kind === "invoice" ? 50 : 500}
+              value={actionInput}
+              onChangeText={(text) => {
+                setActionInput(text);
+                setActionInputError(null);
+              }}
+              className={cn(
+                "rounded-xl",
+                actionModal?.kind === "return" && "min-h-20 py-2.5",
+              )}
+            />
+            {actionInputError ? (
+              <Text className="text-xs text-destructive">{actionInputError}</Text>
+            ) : null}
+          </View>
+          <View className="flex-row gap-2">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              onPress={() => {
+                setActionModal(null);
+                setActionInputError(null);
+              }}
+            >
+              <Text>Cancel</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="flex-1 rounded-xl"
+              disabled={
+                actions.returnEntries.isPending || actions.invoice.isPending
+              }
+              onPress={() => {
+                if (!actionModal) return;
+                const trimmed = actionInput.trim();
+                if (actionModal.kind === "return") {
+                  if (trimmed.length < 3) {
+                    setActionInputError("Enter at least 3 characters.");
+                    return;
+                  }
+                  actions.returnEntries.mutate(
+                    { entryIds: actionModal.entryIds, reason: trimmed },
+                    {
+                      onSuccess: () => {
+                        if (actionModal.clearSelection) setSelected([]);
+                        setActionModal(null);
+                      },
+                    },
+                  );
+                } else {
+                  if (trimmed.length < 1) {
+                    setActionInputError("Enter an invoice reference.");
+                    return;
+                  }
+                  actions.invoice.mutate(
+                    {
+                      entryIds: actionModal.entryIds,
+                      invoiceReference: trimmed,
+                    },
+                    { onSuccess: () => setActionModal(null) },
+                  );
+                }
+              }}
+            >
+              <Text>
+                {actionModal?.kind === "invoice"
+                  ? "Mark invoiced"
+                  : "Return"}
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
     </FeatureScreen>
   );
 }

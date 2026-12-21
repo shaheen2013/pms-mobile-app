@@ -58,7 +58,8 @@ export default function AccountScreen() {
         isReady &&
         (can("business_unit.view_businessunitmembership") ||
           can("business_unit.view_businessunitrole") ||
-          can("business_unit.view_clientuser")),
+          can("pms.view_clientuser") ||
+          can("pms.view_onboardclientuser")),
     },
     {
       label: "Credential Vault",

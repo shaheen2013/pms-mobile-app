@@ -3,7 +3,11 @@ import { apiClient } from "../authenticated-client";
 import { qk } from "../query-keys";
 import { requestAll } from "../pages";
 
-type Role = { name?: string; permissions: { condition: string }[] };
+type Role = {
+  name?: string;
+  is_ownership?: boolean;
+  permissions: { condition: string }[];
+};
 type UnitMembership = {
   is_active: boolean;
   is_superuser?: boolean;
@@ -55,11 +59,13 @@ export function useUnitPermissions(unitId: number) {
   });
   const can = (condition: string) =>
     grantedPermission(unit.data, undefined, condition, false);
+  const hasOwnership = Boolean(unit.data?.is_active && unit.data.role?.is_ownership);
   return {
     can,
     roleName: unit.data?.role?.name ?? null,
     isSuperuser: Boolean(unit.data?.is_superuser),
-    isReady: unit.isSuccess,
+    hasOwnership,
+    isReady: !unit.isLoading,
     isLoading: unit.isLoading,
     error: unit.error,
   };

@@ -9,21 +9,26 @@ import { useAuthStore } from "@/store/use-auth-store";
 import {
   bulkUpdateNotificationPreferenceChannels,
   bulkUpdateNotificationPreferences,
+  fetchNotificationPreferenceModules,
   fetchNotificationPreferences,
   fetchNotificationsPage,
   fetchUnseenCount,
   markAllNotificationsRead,
   markNotificationRead,
+  saveNotificationPreference,
   updateNotificationPreference,
   updateNotificationPreferenceChannels,
 } from "../notifications";
 import type { PageResult } from "../pages";
 import { qk } from "../query-keys";
-import type { Notification } from "../types/notifications";
+import type {
+  Notification,
+  SaveNotificationPreferenceInput,
+} from "../types/notifications";
 
 export function useNotifications(unreadOnly = false, enabled = true) {
   return useInfiniteQuery({
-    queryKey: [...qk.notifications.all, "list", unreadOnly],
+    queryKey: [...qk.notifications.list, unreadOnly],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
       fetchNotificationsPage(pageParam, unreadOnly, signal),
@@ -49,16 +54,20 @@ export function useReadNotifications() {
     mutationFn: async (id: number | "all"): Promise<unknown> =>
       id === "all" ? markAllNotificationsRead() : markNotificationRead(id),
     onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: qk.notifications.all });
+      await qc.cancelQueries({ queryKey: qk.notifications.list });
+      await qc.cancelQueries({ queryKey: qk.notifications.unseenCount });
       const prevLists = qc.getQueriesData<
         InfiniteData<PageResult<Notification>>
-      >({ queryKey: [...qk.notifications.all, "list"] });
+      >({ queryKey: qk.notifications.list });
       const prevUnseen = qc.getQueryData<number>(qk.notifications.unseenCount);
       const readAt = new Date().toISOString();
 
+      let foundInLists = false;
+      let wasUnread = false;
+
       if (id === "all") {
         qc.setQueryData<InfiniteData<PageResult<Notification>>>(
-          [...qk.notifications.all, "list", false],
+          [...qk.notifications.list, false],
           (data) =>
             data && {
               ...data,
@@ -73,7 +82,7 @@ export function useReadNotifications() {
             },
         );
         qc.setQueryData<InfiniteData<PageResult<Notification>>>(
-          [...qk.notifications.all, "list", true],
+          [...qk.notifications.list, true],
           (data) =>
             data && data.pages.length > 0
               ? {
@@ -86,10 +95,8 @@ export function useReadNotifications() {
         );
         qc.setQueryData<number>(qk.notifications.unseenCount, 0);
       } else {
-        let foundInLists = false;
-        let wasUnread = false;
         qc.setQueryData<InfiniteData<PageResult<Notification>>>(
-          [...qk.notifications.all, "list", false],
+          [...qk.notifications.list, false],
           (data) =>
             data && {
               ...data,
@@ -105,7 +112,7 @@ export function useReadNotifications() {
             },
         );
         qc.setQueryData<InfiniteData<PageResult<Notification>>>(
-          [...qk.notifications.all, "list", true],
+          [...qk.notifications.list, true],
           (data) =>
             data && {
               ...data,
@@ -120,14 +127,14 @@ export function useReadNotifications() {
               })),
             },
         );
-        if (wasUnread || !foundInLists) {
+        if (wasUnread) {
           qc.setQueryData<number>(qk.notifications.unseenCount, (old) =>
             typeof old === "number" ? Math.max(0, old - 1) : old,
           );
         }
       }
 
-      return { prevLists, prevUnseen };
+      return { prevLists, prevUnseen, foundInLists };
     },
     onError: (_err, _id, ctx) => {
       if (!ctx) return;
@@ -137,6 +144,35 @@ export function useReadNotifications() {
       if (ctx.prevUnseen !== undefined) {
         qc.setQueryData(qk.notifications.unseenCount, ctx.prevUnseen);
       }
+    },
+    onSettled: (_data, _err, id, ctx) => {
+      if (id === "all") {
+        void qc.invalidateQueries({ queryKey: qk.notifications.list });
+        void qc.invalidateQueries({ queryKey: qk.notifications.unseenCount });
+      } else if (!ctx?.foundInLists) {
+        void qc.invalidateQueries({ queryKey: qk.notifications.unseenCount });
+      }
+    },
+  });
+}
+
+export function useNotificationPreferenceModules(enabled = true) {
+  const type = useAuthStore((s) => s.userType);
+  return useQuery({
+    queryKey: [...qk.notifications.modules, type],
+    queryFn: ({ signal }) => fetchNotificationPreferenceModules(type, signal),
+    enabled,
+  });
+}
+
+export function useSaveNotificationPreferences() {
+  const type = useAuthStore((s) => s.userType);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (inputs: SaveNotificationPreferenceInput[]) =>
+      Promise.all(inputs.map((input) => saveNotificationPreference(input, type))),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.notifications.modules });
     },
   });
 }

@@ -219,6 +219,29 @@ export function useBoardCommentAction(
           method: "DELETE",
           path: `${path}${action.commentId}/attachments/${action.attachmentId}/`,
         });
+      if (action.input.removedAttachmentIds?.length) {
+        for (const attachmentId of action.input.removedAttachmentIds) {
+          await apiClient.request({
+            method: "DELETE",
+            path: `${path}${action.commentId}/attachments/${attachmentId}/`,
+          });
+        }
+      }
+      if (!action.input.files?.length) {
+        return apiClient.request(
+          {
+            method: "PATCH",
+            path: `${path}${action.commentId}/update/`,
+          },
+          {
+            body: {
+              body: action.input.body,
+              mentioned_ids: action.input.mentioned_ids ?? [],
+              mention_everyone: Boolean(action.input.mention_everyone),
+            },
+          },
+        );
+      }
       const form = new FormData();
       form.append("body", action.input.body);
       (action.input.mentioned_ids ?? []).forEach((id) =>

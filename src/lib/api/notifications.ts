@@ -5,6 +5,8 @@ import type { UserType } from "./auth";
 import type {
   Notification,
   NotificationPreference,
+  NotificationPreferenceModulesResponse,
+  SaveNotificationPreferenceInput,
 } from "./types/notifications";
 
 export function fetchNotificationsPage(
@@ -107,6 +109,28 @@ export async function updateNotificationPreferenceChannels(
   )) as NotificationPreference;
 }
 
+export async function fetchNotificationPreferenceModules(
+  userType: UserType = "user",
+  signal?: AbortSignal,
+  client: ApiRequestClient = apiClient,
+): Promise<NotificationPreferenceModulesResponse> {
+  return (await client.request(
+    { method: "GET", path: "/pms/notification-preferences/modules/" },
+    { query: { user_type: userType }, signal },
+  )) as NotificationPreferenceModulesResponse;
+}
+
+export async function saveNotificationPreference(
+  input: SaveNotificationPreferenceInput,
+  userType: UserType = "user",
+  client: ApiRequestClient = apiClient,
+): Promise<NotificationPreference> {
+  return (await client.request(
+    { method: "POST", path: "/pms/notification-preferences/" },
+    { query: { user_type: userType }, body: input },
+  )) as NotificationPreference;
+}
+
 export async function bulkUpdateNotificationPreferenceChannels(
   ids: number[],
   channels: string[],
@@ -148,6 +172,10 @@ export type NotificationDestination =
       params: { milestoneId: string; projectId: string; unitId: string };
     }
   | {
+      pathname: "/projects/[projectId]";
+      params: { projectId: string; unitId: string };
+    }
+  | {
       pathname: "/meetings/[meetingId]";
       params: { meetingId: string; projectId: string };
     }
@@ -185,42 +213,59 @@ export function notificationDestination(
   notification: Notification,
 ): NotificationDestination | null {
   const payload = (notification.payload ?? {}) as Record<string, unknown>;
+  const num = (v: unknown): number | undefined =>
+    positive(v) ? v : undefined;
+  const str = (v: unknown): string | undefined =>
+    typeof v === "string" ? v : undefined;
 
   if (notification.notification_type === "meeting_scheduled") {
     const meeting = payload.meeting as
       | { id?: unknown; project_id?: unknown }
       | undefined;
-    if (positive(meeting?.id) && positive(meeting?.project_id)) {
+    const meetingId = num(meeting?.id) ?? num(notification.object_id);
+    const projectId = num(meeting?.project_id) ?? num(payload.project_id);
+    if (meetingId && projectId) {
       return {
         pathname: "/meetings/[meetingId]",
         params: {
-          meetingId: String(meeting.id),
-          projectId: String(meeting.project_id),
+          meetingId: String(meetingId),
+          projectId: String(projectId),
         },
       };
     }
-    return positive(meeting?.project_id)
+    return projectId
       ? {
           pathname: "/meetings",
-          params: { projectId: String(meeting.project_id) },
+          params: { projectId: String(projectId) },
         }
       : { pathname: "/meetings" };
   }
 
   const summary = notification.content_object_summary;
+  const payloadContentType = str(payload.content_type);
 
   if (
     summary?.type === "playbook" ||
     summary?.type === "guidance" ||
-    /^(playbook|guidance)[._]/.test(notification.notification_type)
+    payloadContentType === "playbook" ||
+    payloadContentType === "guidance" ||
+    /^(playbook|guidance)[._]/.test(notification.notification_type ?? "")
   ) {
     return { pathname: "/playbooks" };
   }
 
-  if (summary?.type === "blocker" && positive(notification.object_id)) {
+  const blockerObj = payload.blocker as { id?: unknown } | undefined;
+  const blockerId = num(blockerObj?.id) ?? num(notification.object_id);
+  if (
+    (summary?.type === "blocker" ||
+      notification.content_type === "blocker" ||
+      payloadContentType === "blocker" ||
+      /^blocker[._]/.test(notification.notification_type ?? "")) &&
+    blockerId
+  ) {
     return {
       pathname: "/blockers/[blockerId]",
-      params: { blockerId: String(notification.object_id) },
+      params: { blockerId: String(blockerId) },
     };
   }
 
@@ -230,14 +275,16 @@ export function notificationDestination(
     (summary?.type === "channel" ? notification.object_id : undefined);
   const channelProjectId = summary?.project_id ?? payload.project_id;
   if (positive(channelId) && positive(channelProjectId)) {
+    const unitId =
+      summary?.business_unit_id ??
+      payload.business_unit_id ??
+      payload.unit_id;
     return {
       pathname: "/channels/[channelId]",
       params: {
         channelId: String(channelId),
         projectId: String(channelProjectId),
-        ...(positive(summary?.business_unit_id ?? payload.business_unit_id)
-          ? { unitId: String(summary?.business_unit_id ?? payload.business_unit_id) }
-          : {}),
+        ...(positive(unitId) ? { unitId: String(unitId) } : {}),
       },
     };
   }
@@ -259,77 +306,113 @@ export function notificationDestination(
   }
   if (
     summary?.type === "slack" ||
-    /^slack[._]/.test(notification.notification_type)
+    /^slack[._]/.test(notification.notification_type ?? "")
   ) {
     return { pathname: "/slack" };
   }
 
-  if (!summary) return null;
+  // Fall back to WS payload fields when `content_object_summary` is missing.
+  const targetType = summary?.type ?? payloadContentType ?? "";
+  const unitId =
+    num(summary?.business_unit_id) ??
+    num(payload.business_unit_id) ??
+    num(payload.unit_id);
+  const projectId = num(summary?.project_id) ?? num(payload.project_id);
+  const milestoneId = num(summary?.milestone_id) ?? num(payload.milestone_id);
+  const sprintId = num(summary?.sprint_id) ?? num(payload.sprint_id);
+  const boardId = num(summary?.board_id) ?? num(payload.board_id);
+  const columnId = num(summary?.column_id) ?? num(payload.column_id);
+  const taskId = num(summary?.task_id) ?? num(payload.task_id);
+  const objectId = num(notification.object_id);
+  const parentType = summary?.parent_type ?? str(payload.parent_type);
+
+  if (!targetType && !unitId) return null;
 
   if (
-    summary.type === "milestone" &&
-    [
-      notification.object_id,
-      summary.business_unit_id,
-      summary.project_id,
-    ].every(positive)
+    (targetType === "boardtask" ||
+      targetType === "board" ||
+      parentType === "board") &&
+    unitId
   ) {
-    return {
-      pathname: "/milestones/[milestoneId]",
-      params: {
-        milestoneId: String(notification.object_id),
-        projectId: String(summary.project_id),
-        unitId: String(summary.business_unit_id),
-      },
-    };
-  }
-
-  if (
-    summary.type === "task" &&
-    [
-      notification.object_id,
-      summary.business_unit_id,
-      summary.project_id,
-      summary.milestone_id,
-      summary.sprint_id,
-    ].every(positive)
-  ) {
-    return {
-      pathname: "/tasks/[taskId]",
-      params: {
-        taskId: String(notification.object_id),
-        unitId: String(summary.business_unit_id),
-        projectId: String(summary.project_id),
-        milestoneId: String(summary.milestone_id),
-        sprintId: String(summary.sprint_id),
-      },
-    };
-  }
-
-  if (
-    summary.type === "boardtask" &&
-    positive(summary.business_unit_id) &&
-    positive(summary.board_id)
-  ) {
-    const columnId = summary.column_id ?? payload.column_id;
-    if (positive(columnId) && positive(notification.object_id)) {
+    const resolvedBoardId =
+      boardId ?? (targetType === "board" ? objectId : undefined);
+    if (!resolvedBoardId) return null;
+    if (targetType === "boardtask" && columnId && objectId) {
       return {
         pathname: "/boards/[boardId]/tasks/[taskId]",
         params: {
-          boardId: String(summary.board_id),
-          taskId: String(notification.object_id),
+          boardId: String(resolvedBoardId),
+          taskId: String(objectId),
           columnId: String(columnId),
-          unitId: String(summary.business_unit_id),
+          unitId: String(unitId),
         },
       };
     }
     return {
       pathname: "/boards/[boardId]",
       params: {
-        boardId: String(summary.board_id),
-        unitId: String(summary.business_unit_id),
+        boardId: String(resolvedBoardId),
+        unitId: String(unitId),
       },
     };
+  }
+
+  if (targetType === "task") {
+    const resolvedTaskId = taskId ?? objectId;
+    if (resolvedTaskId && unitId && projectId && milestoneId && sprintId) {
+      return {
+        pathname: "/tasks/[taskId]",
+        params: {
+          taskId: String(resolvedTaskId),
+          unitId: String(unitId),
+          projectId: String(projectId),
+          milestoneId: String(milestoneId),
+          sprintId: String(sprintId),
+        },
+      };
+    }
+    return null;
+  }
+
+  if (taskId && unitId && projectId && milestoneId && sprintId) {
+    return {
+      pathname: "/tasks/[taskId]",
+      params: {
+        taskId: String(taskId),
+        unitId: String(unitId),
+        projectId: String(projectId),
+        milestoneId: String(milestoneId),
+        sprintId: String(sprintId),
+      },
+    };
+  }
+
+  if (unitId && projectId) {
+    const resolvedMilestoneId =
+      milestoneId ?? (targetType === "milestone" ? objectId : undefined);
+    if (resolvedMilestoneId) {
+      return {
+        pathname: "/milestones/[milestoneId]",
+        params: {
+          milestoneId: String(resolvedMilestoneId),
+          projectId: String(projectId),
+          unitId: String(unitId),
+        },
+      };
+    }
+    if (
+      targetType === "project" ||
+      targetType === "product" ||
+      parentType === "product"
+    ) {
+      return {
+        pathname: "/projects/[projectId]",
+        params: {
+          projectId: String(projectId),
+          unitId: String(unitId),
+        },
+      };
+    }
   }
 
   return null;

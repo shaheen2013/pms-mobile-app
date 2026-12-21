@@ -561,6 +561,9 @@ export function useTrackTaskTime(scope: TaskScope & { taskId: number }) {
         queryKey: qk.tasks.detail(scope.taskId),
       });
       void qc.invalidateQueries({
+        queryKey: qk.tasks.all,
+      });
+      void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
     },
@@ -693,9 +696,14 @@ export function useDeleteTaskComment(scope: TaskScope & { taskId: number }) {
 
 export function useTaskMentionableUsers(scope: TaskScope & { taskId: number }) {
   return useQuery({
-    queryKey: ["tasks", "mentionable", scope.taskId],
+    queryKey: [...qk.tasks.all, "mentionable", scope.taskId],
     queryFn: ({ signal }) => fetchTaskMentionableUsers(scope, signal),
-    enabled: scope.taskId > 0,
+    enabled:
+      isPositiveId(scope.unitId) &&
+      isPositiveId(scope.projectId) &&
+      isPositiveId(scope.milestoneId) &&
+      isPositiveId(scope.sprintId) &&
+      isPositiveId(scope.taskId),
   });
 }
 export function useExtraTaskAction(scope: TaskScope & { taskId: number }) {

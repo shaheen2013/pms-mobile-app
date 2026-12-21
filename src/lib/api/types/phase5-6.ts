@@ -98,6 +98,7 @@ export interface HoursSummary {
     name: string;
     milestones_with_hours: number;
   })[];
+  daily?: (HoursMinutes & { date: string })[];
 }
 
 export interface HoursEntry {
@@ -127,10 +128,13 @@ export interface HoursEntriesPage {
   next: string | null;
   previous: string | null;
   results: HoursEntry[];
-  totals?: HoursMinutes;
+  totals?: HoursMinutes & { entries?: number };
+  daily_totals?: (HoursMinutes & { date: string })[];
 }
 
 export interface HoursBulkResult {
+  updated?: number;
+  results?: HoursEntry[];
   updated_count?: number;
   detail?: string;
 }
@@ -193,6 +197,14 @@ export interface TrashTask {
   } | null;
   deleted_at: string | null;
   is_deleted: boolean;
+  created_by?: TrashTask["deleted_by"];
+  assignees?: {
+    id: number;
+    full_name?: string;
+    name?: string;
+    image: string | null;
+  }[];
+  subtasks?: TrashTask[];
 }
 
 export type CredentialVisibility = "only_me" | "product_team";
@@ -291,6 +303,10 @@ export interface UnitActivityLog {
 
 export interface ProjectBriefItem {
   id: number;
+  question?: string;
+  answer?: string;
+  default?: boolean;
+  question_label?: string | null;
   title?: string;
   section?: string;
   content?: string;
@@ -301,8 +317,22 @@ export interface ProjectBriefItem {
 
 export interface DiscoveryLogItem {
   id: number;
-  title?: string;
+  project?: number;
+  milestone?: number;
+  milestone_name?: string;
+  sprint?: number;
+  sprint_name?: string | null;
+  question?: string;
+  finding?: string;
   status?: string;
+  status_display?: string;
+  evidences?: {
+    id: number;
+    file?: string | null;
+    url?: string | null;
+    name?: string | null;
+  }[];
+  title?: string;
   findings?: string;
   summary?: string;
   description?: string;
@@ -311,6 +341,7 @@ export interface DiscoveryLogItem {
 
 export interface CompetitorItem {
   id: number;
+  project?: number;
   name?: string;
   title?: string;
   website?: string;

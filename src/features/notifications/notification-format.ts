@@ -2,19 +2,26 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   AtSign,
+  Ban,
   Bell,
   BookOpen,
   CalendarClock,
+  ClipboardList,
   Clock,
+  Columns3,
   Eye,
   EyeOff,
+  FileText,
   Flag,
+  KeyRound,
   ListChecks,
   MessageSquare,
   Move,
   Paperclip,
+  Pencil,
   Puzzle,
   RotateCcw,
+  ShieldCheck,
   SquarePlus,
   Trash2,
   UserMinus,
@@ -58,7 +65,7 @@ export function notificationVisualMeta(
     typeof notification.payload?.event === "string"
       ? notification.payload.event
       : (notification.notification_type ?? "");
-  const key = payloadEvent.replace(/^task[._]/, "");
+  const key = payloadEvent.replace(/^(board_task|task)[._]/, "");
   const message = notification.display_message || notification.message || "";
 
   let icon: LucideIcon = Bell;
@@ -70,18 +77,30 @@ export function notificationVisualMeta(
   } else if (key.startsWith("comment_")) {
     icon = MessageSquare;
     tone = "info";
+  } else if (key === "updated") {
+    icon = Pencil;
+    tone = "info";
   } else if (key === "status_changed") {
     icon = ArrowRightLeft;
+    tone = "planning";
+  } else if (key === "column_moved") {
+    icon = Columns3;
     tone = "planning";
   } else if (key === "created") {
     icon = SquarePlus;
     tone = "success";
-  } else if (key === "assignee_added") {
+  } else if (key === "assignee_added" || key === "board_member_added") {
     icon = UserPlus;
     tone = "success";
-  } else if (key === "assignee_removed") {
+  } else if (key === "assignee_removed" || key === "board_member_removed") {
     icon = UserMinus;
     tone = "destructive";
+  } else if (key === "board_member_role_changed") {
+    icon = ShieldCheck;
+    tone = "planning";
+  } else if (key === "board_ownership_transferred") {
+    icon = ArrowRightLeft;
+    tone = "warning";
   } else if (key === "watcher_added") {
     icon = Eye;
     tone = "info";
@@ -112,6 +131,9 @@ export function notificationVisualMeta(
   } else if (/^milestone[._]/.test(key)) {
     icon = Flag;
     tone = "warning";
+  } else if (/^blocker[._]/.test(key)) {
+    icon = Ban;
+    tone = "destructive";
   } else if (/^(sprint|feature)[._]/.test(key)) {
     icon = Puzzle;
     tone = "planning";
@@ -120,6 +142,15 @@ export function notificationVisualMeta(
     tone = "warning";
   } else if (/^(playbook|guidance)[._]/.test(key)) {
     icon = BookOpen;
+    tone = "planning";
+  } else if (/^credential[._]/.test(key)) {
+    icon = KeyRound;
+    tone = "warning";
+  } else if (/^doc[._]/.test(key)) {
+    icon = FileText;
+    tone = "info";
+  } else if (/^(project_brief|discovery_log|competitor_research)[._]/.test(key)) {
+    icon = ClipboardList;
     tone = "planning";
   }
 
@@ -167,9 +198,16 @@ export function notificationSourceLabel(
     summary?.type === "guidance" ||
     /^(playbook|guidance)[._]/.test(notification.notification_type)
   ) {
-    return "Playbooks";
+    return "Guidance";
   }
-  if (summary?.type === "boardtask") {
+  if (
+    summary?.type === "blocker" ||
+    notification.content_type === "blocker" ||
+    /^blocker[._]/.test(notification.notification_type)
+  ) {
+    return "Blockers";
+  }
+  if (summary?.type === "boardtask" || summary?.type === "board") {
     return summary.board_name ? `Board · ${summary.board_name}` : "Board";
   }
   if (summary?.type === "task") {
@@ -183,10 +221,7 @@ export function notificationSourceLabel(
       ? `Milestone · ${summary.project_name}`
       : "Milestone";
   }
-  if (summary?.type === "blocker") {
-    return "Blocker";
-  }
-  return null;
+  return summary?.project_name || null;
 }
 
 export function extractActorInfo(notification: Notification): {

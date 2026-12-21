@@ -50,7 +50,8 @@ function matchesNotificationFilter(
   filter: NotificationFilter,
 ): boolean {
   if (filter === "all") return true;
-  if (filter === "unread") return row.is_unread;
+  // Server already filters `is_read=false`; avoid dropping rows if `is_unread` is omitted.
+  if (filter === "unread") return row.is_unread !== false;
   const type = row.notification_type;
   const objType = row.content_object_summary?.type ?? "";
   if (filter === "comments") {
@@ -100,10 +101,11 @@ export function NotificationList({
     return deduped;
   }, [query.data, filter]);
 
-  const unreadInRows = rows.filter((row) => row.is_unread).length;
+  const allLoadedRows = query.data?.pages.flatMap((page) => page.results) ?? [];
+  const unreadInRows = allLoadedRows.filter((row) => row.is_unread).length;
   const unreadBadgeCount =
     typeof unseenQuery.data === "number" ? unseenQuery.data : unreadInRows;
-  const hasUnread = unreadBadgeCount > 0 || unreadInRows > 0;
+  const hasUnread = unreadBadgeCount > 0;
 
   const feedRows = useMemo<FeedRow[]>(() => {
     const grouped: FeedRow[] = [];

@@ -53,8 +53,10 @@ import {
   canEditBoardTasks,
   canManageBoard,
   DONE_COLUMN_CATEGORY,
+  doneAccessProblem,
   doneRuleProblem,
 } from "@/features/boards/permissions";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { useBoardFavorite } from "@/features/boards/queries";
 import { BoardSubtasks } from "@/features/boards/subtasks";
 import { BoardTaskComments } from "@/features/boards/task-comments";
@@ -278,6 +280,7 @@ function BoardTaskContent({
   taskId: number;
 }) {
   const board = useBoardDetail(unitId, boardId);
+  const unitPermissions = useUnitPermissions(unitId);
   const query = useBoardTaskDetail(unitId, boardId, columnId, taskId);
   const columnsQuery = useBoardColumns(unitId, boardId);
   const commentsQuery = useBoardTaskComments(unitId, boardId, columnId, taskId);
@@ -359,10 +362,14 @@ function BoardTaskContent({
       setSheet(null);
       return;
     }
-    const problem = doneRuleProblem(
-      columns.find((column) => column.id === target),
-      task,
-    );
+    const targetCol = columns.find((column) => column.id === target);
+    const canUseDone =
+      unitPermissions.isSuperuser ||
+      unitPermissions.hasOwnership ||
+      board.data?.my_role === "owner";
+    const problem =
+      doneAccessProblem(targetCol, canUseDone) ??
+      doneRuleProblem(targetCol, task);
     if (problem) {
       setSheetError(new Error(problem));
       return;
@@ -387,13 +394,11 @@ function BoardTaskContent({
 
   function handleSaveAssignees() {
     if (!task) return;
-    const isDone = activeColumn?.category === DONE_COLUMN_CATEGORY;
-    const doneProblem = isDone
-      ? doneRuleProblem(
-          { category: DONE_COLUMN_CATEGORY },
-          { ...task, assignee_ids: draftAssignees },
-        )
-      : null;
+    const doneProblem = doneRuleProblem(
+      activeColumn,
+      { ...task, assignee_ids: draftAssignees },
+      "keep",
+    );
     if (doneProblem) {
       setSheetError(new Error(doneProblem));
       return;

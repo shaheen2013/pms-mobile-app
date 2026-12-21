@@ -72,10 +72,12 @@ import { applyOptimisticMove } from "@/features/boards/kanban-dnd";
 import {
   canEditBoardTasks,
   canManageBoard,
+  doneAccessProblem,
   doneRuleProblem,
   BOARD_CATEGORIES,
   DONE_COLUMN_CATEGORY,
 } from "@/features/boards/permissions";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import {
   useBoardActivity,
   useBoardFavorite,
@@ -124,6 +126,7 @@ function BoardWorkspace({
   const columnsQuery = useBoardColumns(unitId, boardId);
   const tasksQuery = useBoardTasks(unitId, boardId);
   const permissions = useBoardPermissions(unitId);
+  const unitPermissions = useUnitPermissions(unitId);
   const me = useCurrentEmployee();
   const access = useAuthStore((state) => state.access);
   const authEmail = useAuthStore((state) => state.email);
@@ -188,6 +191,10 @@ function BoardWorkspace({
   const members = board?.members ?? [];
   const canEdit = canEditBoardTasks(board?.my_role);
   const canManage = canManageBoard(board?.my_role);
+  const canUseDone =
+    unitPermissions.isSuperuser ||
+    unitPermissions.hasOwnership ||
+    board?.my_role === "owner";
   const myEmail = me.data?.email?.trim().toLowerCase();
   const myMembership = myEmail
     ? members.find(
@@ -248,12 +255,11 @@ function BoardWorkspace({
   }
   function move(task: BoardTask, target: number, position = 0) {
     if (!canEdit || pending) return;
+    const targetCol = columns.find((column) => column.id === target);
     const problem =
       task.column !== target
-        ? doneRuleProblem(
-            columns.find((column) => column.id === target),
-            task,
-          )
+        ? (doneAccessProblem(targetCol, canUseDone) ??
+          doneRuleProblem(targetCol, task))
         : null;
     if (problem) {
       setActionError(new Error(problem));

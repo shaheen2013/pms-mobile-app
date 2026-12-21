@@ -13,8 +13,9 @@ export interface SprintTaskUser {
 
 export interface ProjectTag {
   id: number;
-  name: string;
-  color: string;
+  tag?: string;
+  name?: string;
+  color?: string;
 }
 
 export interface SprintTask {
@@ -157,20 +158,44 @@ export interface SprintChecklistItemInput {
 }
 
 export interface TrackTimeInput {
-  end_date_time: string;
+  work_date: string;
   working_time: number;
+}
+
+export interface TrackTimeUser {
+  id: number;
+  full_name: string;
+  image: string | null;
 }
 
 export interface TrackTimeEntry {
   id: number;
-  assignee_detail: {
+  user?: TrackTimeUser | null;
+  assignee_detail?: {
     id: number;
     full_name: string;
     image: string | null;
     email: string;
   } | null;
-  end_date_time: string;
+  is_mine?: boolean;
+  source?: "timer" | "manual" | null;
+  work_date?: string | null;
+  start_date_time?: string | null;
+  end_date_time: string | null;
+  duration_seconds?: number;
   working_time: number;
+}
+
+export interface TrackTimePerson {
+  user: TrackTimeUser | null;
+  minutes: number;
+  seconds?: number;
+}
+
+export interface TrackTimePage {
+  count: number;
+  results: TrackTimeEntry[];
+  by_user: TrackTimePerson[];
 }
 
 export interface MentionableUser {
@@ -209,6 +234,7 @@ export interface SprintTaskCommentInput {
   mentioned_ids?: number[];
   mention_everyone?: boolean;
   files?: UploadFile[];
+  removedAttachmentIds?: number[];
 }
 
 export interface SprintTaskActivity {
@@ -216,9 +242,11 @@ export interface SprintTaskActivity {
   action?: string;
   description?: string;
   message?: string;
+  display_text?: string;
   created_at: string;
-  actor?: { id: number; full_name?: string; name?: string } | null;
-  user?: { id: number; full_name?: string; name?: string } | null;
+  actor?: { id: number; full_name?: string; name?: string; image?: string | null } | number | null;
+  actor_detail?: { id: number; full_name?: string; name?: string; email?: string; image?: string | null } | null;
+  user?: { id: number; full_name?: string; name?: string; image?: string | null } | null;
 }
 
 export interface SprintTaskActivityPage {
@@ -255,13 +283,26 @@ export interface AttachmentItem {
   file_size: number | null;
 }
 
+export interface SubtaskListStatus {
+  id: number;
+  name: string;
+  color: string;
+  is_default: boolean;
+  position: number;
+  description: string;
+}
+
 export interface SubtaskListTask {
   id: number;
   title: string;
-  status: number;
-  status_name: string;
-  status_color: string;
+  status: number | SubtaskListStatus | null;
+  status_name?: string;
+  status_color?: string;
   priority: TaskPriority;
   due_date: string | null;
-  assignees: SprintTaskUser[];
+  assignees?: SprintTaskUser[];
+  assignee?: SprintTaskUser[];
+  milestone_status?: number | null;
+  estimated_time?: number | null;
+  cached_total_working_time?: number | null;
 }

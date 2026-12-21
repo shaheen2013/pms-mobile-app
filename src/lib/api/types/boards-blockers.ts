@@ -20,6 +20,7 @@ export interface BoardCommentReactionGroup {
   reaction: BoardCommentReaction;
   count: number;
   reacted_by_me: boolean;
+  users?: { id: number; name: string; image: string | null }[];
 }
 
 export interface BoardPerson {
@@ -57,6 +58,11 @@ export interface BoardColumnInput {
 export interface BoardsOverviewStats {
   total_boards?: number;
   total_tasks?: number;
+  open_tasks?: number;
+  blocked?: number;
+  overdue?: number;
+  unassigned?: number;
+  completed?: number;
   overdue_tasks?: number;
   completed_tasks?: number;
   [key: string]: number | undefined;
@@ -67,9 +73,17 @@ export interface BoardsOverviewQuery {
   search?: string;
   board?: number;
   assignee?: string;
-  category?: BoardColumnCategory;
+  category?: BoardColumnCategory | string;
   priority?: BoardPriority;
+  status?: string;
+  column?: number;
+  tag?: string;
   due?: "overdue" | "today" | "this_week" | "next_7_days" | "no_due_date";
+  due_from?: string;
+  due_to?: string;
+  date_from?: string;
+  date_to?: string;
+  include_done?: boolean;
 }
 export interface BoardsOverviewTask {
   id: number;
@@ -81,6 +95,9 @@ export interface BoardsOverviewTask {
   due_date: string | null;
   due_in_days: number | null;
   is_overdue: boolean;
+  time_in_status?: number | null;
+  tracked_time?: number | string | null;
+  tags?: { id: number; tag?: string; name?: string; color?: string }[];
 }
 export interface BoardsOverviewTasksPage {
   count: number;
@@ -170,6 +187,7 @@ export interface BoardTaskUpdateInput {
 
 export type BlockerScope = "product" | "sbu";
 export type BlockerStatus = "open" | "resolved";
+export type BlockerPriority = "low" | "medium" | "high";
 
 /** `view` on the list: the quick views above the table. */
 export type BlockerView =
@@ -207,6 +225,9 @@ export interface BlockerListItem {
   suggested_owner: BlockerName;
   reporter: BlockerName;
   linked_task_count: number;
+  linked_board_task_count?: number;
+  priority?: BlockerPriority;
+  priority_label?: string;
   has_pending_decision: boolean;
   decision_overdue: boolean;
   awaiting_my_decision: boolean;
@@ -257,12 +278,20 @@ export interface BlockerLinkedTask {
   sprint?: BlockerRef;
 }
 
+export interface BlockerLinkedBoardTask {
+  id: number;
+  title: string;
+  column: number;
+  board: { id: number; name: string };
+}
+
 /** GET /pms/{unit_id}/blockers/{id}/, and every action's response. */
 export interface BlockerDetail extends BlockerListItem {
   description: string;
   /** What is needed to unblock it. */
   needed: string;
   linked_tasks: BlockerLinkedTask[] | string | null;
+  linked_board_tasks?: BlockerLinkedBoardTask[];
   decisions: BlockerDecision[];
   events: BlockerEvent[];
   resolved_by: BlockerName;
@@ -277,6 +306,8 @@ export interface BlockerFilters {
   project?: number;
   milestone?: number;
   task?: number;
+  board_task?: number;
+  board?: number;
   /** Employee id, `me` or `unassigned`. */
   owner?: string;
   search?: string;
@@ -303,10 +334,11 @@ export interface BlockerCreateInput {
   description?: string;
   needed?: string;
   impact?: string;
-  scope: BlockerScope;
+  scope?: BlockerScope;
   project?: number | null;
   milestone?: number | null;
   task?: number | null;
+  board_task?: number | null;
   suggested_owner?: number | null;
   /** Makes a retried create land once. */
   client_request_id?: string;
@@ -337,4 +369,8 @@ export type BlockerAction =
   | { kind: "assign-owner"; body: { owner: number | null } }
   | { kind: "escalate"; body: BlockerEscalateInput }
   | { kind: "decision"; body: BlockerDecisionInput }
-  | { kind: "link-task" | "unlink-task"; body: { task: number } };
+  | { kind: "link-task" | "unlink-task"; body: { task: number } }
+  | {
+      kind: "link-board-task" | "unlink-board-task";
+      body: { board_task: number };
+    };

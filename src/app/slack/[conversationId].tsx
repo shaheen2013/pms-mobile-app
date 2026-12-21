@@ -41,7 +41,12 @@ export default function SlackConversationScreen() {
           conversationId={conversationId}
           channelName={channel.name}
           threadOf={threadOf}
-          canSend={!account.data.required || account.data.linked}
+          canSend={
+            !account.data.required ||
+            (typeof account.data.connected === "boolean"
+              ? account.data.connected
+              : account.data.linked)
+          }
           slackUserId={account.data.slack_user?.id}
           slackUserEmail={account.data.slack_user?.email}
           openThread={(id) =>

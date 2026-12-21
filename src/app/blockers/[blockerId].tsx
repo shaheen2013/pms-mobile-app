@@ -18,6 +18,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { ApiFeedback } from "@/components/ui/api-feedback";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import { BlockerActions } from "@/features/blockers/blocker-actions";
 import { resolveBlockerName } from "@/lib/api/blockers";
 import { getApiErrorMessage } from "@/lib/api/config";
@@ -38,6 +39,7 @@ export default function BlockerDetailScreen() {
   const actionMutation = useRunBlockerAction(unitId, validId);
   const deleteMutation = useDeleteBlocker(unitId);
   const [resolutionNote, setResolutionNote] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const blocker = detailQuery.data;
   const isOpen = blocker?.status === "open";
@@ -72,11 +74,7 @@ export default function BlockerDetailScreen() {
             size="icon"
             className="size-10"
             accessibilityLabel="Delete blocker"
-            onPress={() => {
-              void deleteMutation.mutateAsync(validId).then(() => {
-                router.back();
-              });
-            }}
+            onPress={() => setConfirmDeleteOpen(true)}
           >
             <Icon as={Trash2} size={18} className="text-white" />
           </Button>
@@ -182,8 +180,9 @@ export default function BlockerDetailScreen() {
                             kind: "resolve",
                             body: {
                               confirm: true,
-                              note:
-                                resolutionNote.trim() || "Resolved via mobile",
+                              ...(resolutionNote.trim()
+                                ? { note: resolutionNote.trim() }
+                                : {}),
                             },
                           })
                         }
@@ -217,6 +216,27 @@ export default function BlockerDetailScreen() {
           </ScrollView>
         </View>
       </View>
+      <ConfirmAlertDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title="Delete blocker?"
+        description="This blocker will be permanently removed."
+        confirmLabel="Delete"
+        tone="destructive"
+        pending={deleteMutation.isPending}
+        error={deleteMutation.error}
+        onConfirm={() => {
+          void deleteMutation
+            .mutateAsync(validId)
+            .then(() => {
+              setConfirmDeleteOpen(false);
+              router.back();
+            })
+            .catch(() => {
+              /* Error surfaced in ConfirmAlertDialog via deleteMutation.error */
+            });
+        }}
+      />
     </View>
   );
 }

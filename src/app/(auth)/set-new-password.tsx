@@ -29,7 +29,15 @@ export default function SetNewPasswordScreen() {
   const [passwordTouched, setPasswordTouched] = useState(false);
   const [confirmTouched, setConfirmTouched] = useState(false);
 
-  const passwordError = passwordTouched ? validatePassword(password, 8) : null;
+  const passwordStrengthError = (pw: string) => {
+    const base = validatePassword(pw, 8);
+    if (base) return base;
+    if (!/[a-zA-Z]/.test(pw) || !/\d/.test(pw)) {
+      return "Password must include at least one letter and one number.";
+    }
+    return null;
+  };
+  const passwordError = passwordTouched ? passwordStrengthError(password) : null;
   const confirmError = confirmTouched
     ? validateConfirmPassword(password, confirmPassword)
     : null;
@@ -38,7 +46,7 @@ export default function SetNewPasswordScreen() {
   async function submit() {
     setPasswordTouched(true);
     setConfirmTouched(true);
-    const pErr = validatePassword(password, 8);
+    const pErr = passwordStrengthError(password);
     const cErr = validateConfirmPassword(password, confirmPassword);
     if (pErr || cErr) return;
 

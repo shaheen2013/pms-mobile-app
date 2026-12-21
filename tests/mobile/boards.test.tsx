@@ -189,16 +189,16 @@ afterEach(async () => {
 });
 
 describe("Mobile Board matches the web workflow", () => {
-  test("Review and Done are distinct; only Done requires assignees and tracked time", () => {
+  test("In review and Done require assignees and logged time", () => {
     expect(DEFAULT_BOARD_COLUMNS.map((column) => column.category)).toEqual([
       0, 1, 2, 3,
     ]);
     expect(
       doneRuleProblem({ category: 2 }, { assignee_ids: [], tracked_time: 0 }),
-    ).toBeNull();
+    ).toContain("In review");
     expect(
       doneRuleProblem({ category: 3 }, { assignee_ids: [], tracked_time: 0 }),
-    ).toContain("an assignee and tracked time");
+    ).toContain("an assignee and logged time");
     expect(
       doneRuleProblem({ category: 4 }, { assignee_ids: [], tracked_time: 0 }),
     ).toBeNull();
@@ -964,9 +964,9 @@ describe("Mobile Board matches the web workflow", () => {
     await fireEvent.press(screen.getByText("1h"));
     expect(screen.getByLabelText("Board task minutes").props.value).toBe("60");
 
-    expect(screen.queryByLabelText("Work ended at")).toBeNull();
-    await fireEvent.press(screen.getByText("+ Add custom end time"));
-    expect(await screen.findByLabelText("Work ended at")).toBeTruthy();
+    expect(screen.queryByLabelText("Work date")).toBeNull();
+    await fireEvent.press(screen.getByText("+ Pick work date"));
+    expect(await screen.findByLabelText("Work date")).toBeTruthy();
   });
 
   test("comments parse BlockNote JSON cleanly and provide an interactive emoji reaction bar", async () => {

@@ -155,10 +155,10 @@ describe("Phase 2 PMS APIs (My Tasks, Milestones, Sprints, Task Detail)", () => 
         expect(init?.body).toBeInstanceOf(FormData);
         return jsonResponse({ id: 11, body: "Shipped!" }, 201);
       }
-      if (s.endsWith("/tracktime/") && init?.method === "GET") {
+      if (s.includes("/tracktime/") && init?.method === "GET") {
         return jsonResponse([{ id: 20, working_time: 45, end_date_time: "2026-12-02T10:00:00Z" }]);
       }
-      if (s.endsWith("/tracktime/") && init?.method === "POST") {
+      if (s.includes("/tracktime/") && init?.method === "POST") {
         return new Response(null, { status: 204 });
       }
       if (s.endsWith("/activity/")) {
@@ -201,7 +201,7 @@ describe("Phase 2 PMS APIs (My Tasks, Milestones, Sprints, Task Detail)", () => 
     await expect(
       trackSprintTaskTime(
         TASK_SCOPE,
-        { end_date_time: "2026-12-02T12:00:00Z", working_time: 30 },
+        { work_date: "2026-12-02", working_time: 30 },
         client,
       ),
     ).resolves.toBeUndefined();

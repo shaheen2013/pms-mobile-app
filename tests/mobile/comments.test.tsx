@@ -298,8 +298,11 @@ describe("Comment media URLs and BlockNote rich text", () => {
       ).toBe(true),
     );
     const patchCall = request.mock.calls.find(([op]) => op.method === "PATCH")!;
-    const form = patchCall[1]?.body as FormData;
-    const savedBody = String(form.get("body"));
+    const rawBody = patchCall[1]?.body;
+    const savedBody =
+      rawBody instanceof FormData
+        ? String(rawBody.get("body"))
+        : String((rawBody as { body: string }).body);
     const savedBlocks = JSON.parse(savedBody) as {
       type: string;
       props?: { url?: string };

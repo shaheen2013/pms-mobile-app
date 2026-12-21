@@ -95,7 +95,7 @@ export async function renameFavorite(
 ): Promise<FavoriteItem> {
   return (await client.request(SEARCH_FAVORITES_OPERATIONS.favoritesUpdate, {
     path: { id },
-    body: { custom_name: customName.trim() },
+    body: { name: customName.trim() },
   })) as FavoriteItem;
 }
 

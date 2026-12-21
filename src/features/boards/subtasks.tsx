@@ -56,8 +56,10 @@ export function BoardSubtasks({
         {
           body: {
             title: title.trim(),
+            description: "",
             priority: task.priority ?? "low",
-            assignees: [],
+            due_date: task.due_date ?? null,
+            assignee_ids: task.assignee_ids ?? [],
           },
         },
       );

@@ -22,7 +22,66 @@ import { Text } from "@/components/ui/text";
 import type { MilestoneInput, SprintInput } from "@/lib/api/milestones";
 import { cn } from "@/lib/utils";
 
-const STATUS_OPTIONS = [
+const MILESTONE_STATUS_OPTIONS = [
+  {
+    value: "planned",
+    label: "Planned",
+    dot: "bg-muted-foreground",
+    idleClass: "border-border/80 bg-secondary/60",
+    idleText: "text-muted-foreground",
+    activeClass: "border-foreground bg-foreground",
+  },
+  {
+    value: "in_progress",
+    label: "In Progress",
+    dot: "bg-primary",
+    idleClass: "border-pastel-info-border bg-pastel-info/70",
+    idleText: "text-primary",
+    activeClass: "border-primary bg-primary",
+  },
+  {
+    value: "in_review",
+    label: "In Review",
+    dot: "bg-planning",
+    idleClass: "border-pastel-planning-border bg-pastel-planning/70",
+    idleText: "text-planning",
+    activeClass: "border-planning bg-planning",
+  },
+  {
+    value: "completed",
+    label: "Completed",
+    dot: "bg-success",
+    idleClass: "border-success/30 bg-pastel-success/75",
+    idleText: "text-success",
+    activeClass: "border-success bg-success",
+  },
+  {
+    value: "on_hold",
+    label: "On Hold",
+    dot: "bg-warning",
+    idleClass: "border-warning/35 bg-pastel-warning/75",
+    idleText: "text-warning",
+    activeClass: "border-warning bg-warning",
+  },
+  {
+    value: "cancelled",
+    label: "Cancelled",
+    dot: "bg-destructive",
+    idleClass: "border-destructive/30 bg-destructive/8",
+    idleText: "text-destructive",
+    activeClass: "border-destructive bg-destructive",
+  },
+] as const;
+
+const SPRINT_STATUS_OPTIONS = [
+  {
+    value: "planning",
+    label: "Planning",
+    dot: "bg-muted-foreground",
+    idleClass: "border-border/80 bg-secondary/60",
+    idleText: "text-muted-foreground",
+    activeClass: "border-foreground bg-foreground",
+  },
   {
     value: "planned",
     label: "Planned",
@@ -54,6 +113,14 @@ const STATUS_OPTIONS = [
     idleClass: "border-border/80 bg-secondary/60",
     idleText: "text-muted-foreground",
     activeClass: "border-foreground bg-foreground",
+  },
+  {
+    value: "cancelled",
+    label: "Cancelled",
+    dot: "bg-destructive",
+    idleClass: "border-destructive/30 bg-destructive/8",
+    idleText: "text-destructive",
+    activeClass: "border-destructive bg-destructive",
   },
 ] as const;
 
@@ -342,7 +409,7 @@ function MilestoneFormFields({
           Status
         </Text>
         <View className="flex-row flex-wrap gap-1.5">
-          {STATUS_OPTIONS.map((opt) => {
+          {MILESTONE_STATUS_OPTIONS.map((opt) => {
             const active = status === opt.value;
             return (
               <Pressable
@@ -716,7 +783,7 @@ function SprintFormFields({
           Status
         </Text>
         <View className="flex-row flex-wrap gap-1.5">
-          {STATUS_OPTIONS.map((opt) => {
+          {SPRINT_STATUS_OPTIONS.map((opt) => {
             const active = status === opt.value;
             return (
               <Pressable

@@ -38,9 +38,13 @@ export default function PasswordSignInScreen() {
     if (message || invalidPassword) return;
     const ok = await loginWithEmail(email, password);
     if (ok) {
-      router.push("/verify-email");
+      if (useAuthStore.getState().signedIn) {
+        router.replace("/(app)/home");
+      } else {
+        router.push("/verify-email");
+      }
     } else {
-      setPasswordError(apiError);
+      setPasswordError(useAuthStore.getState().error ?? apiError);
     }
   }
 
