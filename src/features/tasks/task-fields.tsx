@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { messageText } from "@/lib/api/communication";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
@@ -139,27 +140,41 @@ export function TaskFields({
         options={["urgent", "high", "normal", "low"]}
       />
       <Label>Dates</Label>
-      <DateTimePickerField
-        label="Start date"
-        placeholder="Start date"
-        accessibilityLabel="Start date"
-        value={start}
-        onChange={setStart}
-        maxDate={due || undefined}
-        rangeStart={start}
-        rangeEnd={due}
-      />
-      <DateTimePickerField
-        label="Due date"
-        placeholder="Due date"
-        accessibilityLabel="Due date"
-        value={due}
-        onChange={setDue}
-        minDate={start || undefined}
-        rangeStart={start}
-        rangeEnd={due}
-        isDue
-      />
+      <View className="flex-row gap-2.5">
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-micro font-medium text-muted-foreground">
+            Start date
+          </Text>
+          <DateTimePickerField
+            compact
+            label="Start date"
+            placeholder="Start date"
+            accessibilityLabel="Start date"
+            value={start}
+            onChange={setStart}
+            maxDate={due || undefined}
+            rangeStart={start}
+            rangeEnd={due}
+          />
+        </View>
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-micro font-medium text-muted-foreground">
+            Due date
+          </Text>
+          <DateTimePickerField
+            compact
+            label="Due date"
+            placeholder="Due date"
+            accessibilityLabel="Due date"
+            value={due}
+            onChange={setDue}
+            minDate={start || undefined}
+            rangeStart={start}
+            rangeEnd={due}
+            isDue
+          />
+        </View>
+      </View>
       <ApiFeedback error={members.error} loading={members.isLoading} />
       <AssigneePicker
         people={
