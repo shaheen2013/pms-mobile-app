@@ -571,7 +571,13 @@ export default function DashboardScreen() {
                     <Button
                       variant="ghost"
                       className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
-                      onPress={() => router.push("/my-work")}
+                      accessibilityLabel="Open in progress workspace tasks"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/tasks",
+                          params: { tab: "in_progress" },
+                        })
+                      }
                     >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-success/15">
@@ -606,7 +612,17 @@ export default function DashboardScreen() {
                   </Card>
 
                   <Card className="flex-1 rounded-2xl border border-planning/20 bg-pastel-planning/60 py-0 shadow-none">
-                    <CardContent className="gap-2 p-3.5">
+                    <Button
+                      variant="ghost"
+                      className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
+                      accessibilityLabel="Open running sprints"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/sprints",
+                          params: { tab: "running" },
+                        })
+                      }
+                    >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-planning/15">
                           <Icon
@@ -615,16 +631,23 @@ export default function DashboardScreen() {
                             className="text-planning"
                           />
                         </View>
-                        {dashboard && dashboard.total_running_sprints > 0 ? (
-                          <Badge
-                            variant="secondary"
-                            className="border-0 bg-planning/15 px-2 py-0.5"
-                          >
-                            <Text className="text-micro font-semibold text-planning">
-                              Live
-                            </Text>
-                          </Badge>
-                        ) : null}
+                        <View className="flex-row items-center gap-1.5">
+                          {dashboard && dashboard.total_running_sprints > 0 ? (
+                            <Badge
+                              variant="secondary"
+                              className="border-0 bg-planning/15 px-2 py-0.5"
+                            >
+                              <Text className="text-micro font-semibold text-planning">
+                                Live
+                              </Text>
+                            </Badge>
+                          ) : null}
+                          <Icon
+                            as={ChevronRight}
+                            size={15}
+                            className="text-muted-foreground"
+                          />
+                        </View>
                       </View>
                       
                       <View className="gap-1">
@@ -641,7 +664,7 @@ export default function DashboardScreen() {
                         </Text>
                       </View>
 
-                    </CardContent>
+                    </Button>
                   </Card>
                 </View>
 

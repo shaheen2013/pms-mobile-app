@@ -124,6 +124,8 @@ function RootNavigator() {
           <Stack.Screen name="projects/index" />
           <Stack.Screen name="projects/[projectId]" />
           <Stack.Screen name="milestones/[milestoneId]" />
+          <Stack.Screen name="sprints/index" />
+          <Stack.Screen name="tasks/index" />
           <Stack.Screen name="tasks/[taskId]" />
           <Stack.Screen name="boards/[boardId]" />
           <Stack.Screen name="boards/[boardId]/tasks/[taskId]" />
