@@ -665,7 +665,6 @@ export default function MyWorkScreen() {
         defaultAssignSelf
         onCreated={(created) => {
           setCreatedBanner(created);
-          void query.refetch();
         }}
       />
     </View>

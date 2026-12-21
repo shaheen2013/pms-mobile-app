@@ -17,7 +17,12 @@ type ProjectMembership = { id: number; unit_role: Role | null };
 export type ProjectMember = {
   id: number;
   unit_member: {
-    member: { id: number; full_name: string; image: string | null };
+    member: {
+      id: number;
+      full_name: string;
+      email?: string | null;
+      image: string | null;
+    };
   };
 };
 
@@ -109,6 +114,10 @@ export function useTaskPermissions(unitId: number, projectId: number) {
     canDelete: can("pms.delete_task"),
     error: unit.error ?? project.error,
     isLoading: unit.isLoading || (!superuser && project.isLoading),
+    refetch: () => {
+      if (unit.error) void unit.refetch();
+      if (!superuser && project.error) void project.refetch();
+    },
   };
 }
 

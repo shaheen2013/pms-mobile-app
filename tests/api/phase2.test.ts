@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 
 import { ApiError, createApiClient, type ApiFetch } from "@/lib/api/client";
+import { getApiErrorMessage } from "@/lib/api/config";
 import {
   fetchProjectMilestones,
   fetchProjectMilestoneSprints,
@@ -284,5 +285,73 @@ describe("Phase 2 PMS APIs (My Tasks, Milestones, Sprints, Task Detail)", () => 
     await expect(
       deleteSprintTaskComment({ ...TASK_SCOPE, commentId: 11 }, client),
     ).resolves.toBeUndefined();
+  });
+
+  test("rejects empty or invalid bulk-create responses instead of returning undefined", async () => {
+    const emptyFetcher = jest.fn<ApiFetch>(async () => jsonResponse([], 201));
+    const emptyClient = createApiClient({
+      baseUrl: "https://api.example.test",
+      fetch: emptyFetcher,
+    });
+    await expect(
+      createSprintTask(
+        SCOPE,
+        {
+          title: "New task",
+          description: "",
+          status: 10,
+          original_status: 10,
+          sprint: 4,
+          priority: "normal",
+          start_date: null,
+          due_date: null,
+          position: 0,
+          assignees: [],
+        },
+        emptyClient,
+      ),
+    ).rejects.toMatchObject({ kind: "response" } satisfies Partial<ApiError>);
+
+    const objectFetcher = jest.fn<ApiFetch>(async () =>
+      jsonResponse({ id: 42, title: "Single object" }, 201),
+    );
+    const objectClient = createApiClient({
+      baseUrl: "https://api.example.test",
+      fetch: objectFetcher,
+    });
+    const created = await createSprintTask(
+      SCOPE,
+      {
+        title: "Single object",
+        description: "",
+        status: 10,
+        original_status: 10,
+        sprint: 4,
+        priority: "normal",
+        start_date: null,
+        due_date: null,
+        position: 0,
+        assignees: [],
+      },
+      objectClient,
+    );
+    expect(created.id).toBe(42);
+  });
+
+  test("unwraps DRF bulk-create array validation errors in getApiErrorMessage", () => {
+    const arrayErr = new ApiError("http", 400, [
+      {},
+      { due_date: ["Due date cannot exceed milestone end date."] },
+    ]);
+    expect(getApiErrorMessage(arrayErr, "Fallback")).toBe(
+      "Due date cannot exceed milestone end date.",
+    );
+
+    const stringArrayErr = new ApiError("http", 400, [
+      "Invalid task payload.",
+    ]);
+    expect(getApiErrorMessage(stringArrayErr, "Fallback")).toBe(
+      "Invalid task payload.",
+    );
   });
 });
