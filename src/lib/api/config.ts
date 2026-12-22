@@ -44,19 +44,38 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
       return "Request was cancelled.";
     }
     if (error.details && typeof error.details === "object") {
-      const details = error.details as Record<string, unknown>;
-      for (const key of ["error", "detail", "message"]) {
-        const val = details[key];
-        if (typeof val === "string" && val.trim()) {
-          return val.trim();
-        }
+      const target = Array.isArray(error.details)
+        ? error.details.find(
+            (item) =>
+              (typeof item === "string" && item.trim().length > 0) ||
+              (Boolean(item) &&
+                typeof item === "object" &&
+                !Array.isArray(item) &&
+                Object.keys(item as Record<string, unknown>).length > 0),
+          )
+        : error.details;
+      if (typeof target === "string" && target.trim()) {
+        return target.trim();
       }
-      for (const val of Object.values(details)) {
-        if (typeof val === "string" && val.trim()) {
-          return val.trim();
+      if (target && typeof target === "object" && !Array.isArray(target)) {
+        const details = target as Record<string, unknown>;
+        for (const key of ["error", "detail", "message"]) {
+          const val = details[key];
+          if (typeof val === "string" && val.trim()) {
+            return val.trim();
+          }
         }
-        if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) {
-          return val[0].trim();
+        for (const val of Object.values(details)) {
+          if (typeof val === "string" && val.trim()) {
+            return val.trim();
+          }
+          if (
+            Array.isArray(val) &&
+            typeof val[0] === "string" &&
+            val[0].trim()
+          ) {
+            return val[0].trim();
+          }
         }
       }
     }

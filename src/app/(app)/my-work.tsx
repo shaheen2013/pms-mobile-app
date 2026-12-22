@@ -28,7 +28,10 @@ import {
 } from "@/components/ui/semantic-pills";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
-import { CreateTaskDialog } from "@/features/dashboard/components/create-task-dialog";
+import {
+  CreateTaskDialog,
+  type CreatedTaskContext,
+} from "@/features/dashboard/components/create-task-dialog";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
@@ -69,16 +72,23 @@ function loggedTimeLabel(minutes?: number | null): string {
   return `${total}m`;
 }
 
+function dateOnly(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+}
+
 function taskDueLabel(dueDate: string, today: string): string {
-  if (dueDate === today) return "Today";
+  const normalized = dateOnly(dueDate) ?? dueDate;
+  if (normalized === today) return "Today";
   const difference =
     (new Date(`${today}T00:00:00`).getTime() -
-      new Date(`${dueDate}T00:00:00`).getTime()) /
+      new Date(`${normalized}T00:00:00`).getTime()) /
     86_400_000;
   if (difference > 0) return `${Math.round(difference)}d overdue`;
-  const date = new Date(`${dueDate}T00:00:00`);
+  const date = new Date(`${normalized}T00:00:00`);
   return Number.isNaN(date.getTime())
-    ? dueDate
+    ? normalized
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
@@ -96,13 +106,23 @@ export default function MyWorkScreen() {
   const [showPriorityFilter, setShowPriorityFilter] = useState(false);
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [latestDueFirst, setLatestDueFirst] = useState(false);
+  const [createdBanner, setCreatedBanner] = useState<CreatedTaskContext | null>(
+    null,
+  );
 
   const query = useMyTasks();
   const tasksScroll = useInfiniteScroll(query);
-  const allTasks = useMemo(
-    () => query.data?.pages.flatMap((page) => page.results) ?? [],
-    [query.data?.pages],
-  );
+  const allTasks = useMemo(() => {
+    const flat = query.data?.pages.flatMap((page) => page.results) ?? [];
+    const seen = new Set<number>();
+    const deduped: MyTask[] = [];
+    for (const task of flat) {
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      deduped.push(task);
+    }
+    return deduped;
+  }, [query.data?.pages]);
   const today = todayKey();
 
   const filtered = useMemo(() => {
@@ -136,33 +156,39 @@ export default function MyWorkScreen() {
     .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const activeTasks = filtered.filter((task) => !isCompletedTask(task));
   const compareDueDate = (a: MyTask, b: MyTask) => {
-    const order = (a.due_date ?? "9999-12-31").localeCompare(
-      b.due_date ?? "9999-12-31",
+    const order = (dateOnly(a.due_date) ?? "9999-12-31").localeCompare(
+      dateOnly(b.due_date) ?? "9999-12-31",
     );
     return latestDueFirst ? -order : order;
   };
   const overdueTasks = activeTasks
-    .filter((task) => task.due_date && task.due_date < today)
+    .filter((task) => {
+      const due = dateOnly(task.due_date);
+      return Boolean(due && due < today);
+    })
     .sort(compareDueDate);
   const dueTodayTasks = activeTasks
-    .filter((task) => task.due_date === today)
+    .filter((task) => dateOnly(task.due_date) === today)
     .sort(compareDueDate);
   const upcomingTasks = activeTasks
-    .filter((task) => task.due_date && task.due_date > today)
+    .filter((task) => {
+      const due = dateOnly(task.due_date);
+      return Boolean(due && due > today);
+    })
     .sort(compareDueDate);
   const noDueDateTasks = activeTasks
-    .filter((task) => !task.due_date)
+    .filter((task) => !dateOnly(task.due_date))
     .sort(compareDueDate);
 
   function renderTask(task: MyTask, overdue = false) {
-    const priority = PRIORITY_META[task.priority];
+    const priority = PRIORITY_META[task.priority] ?? PRIORITY_META.normal;
     const checklist = task.checklist_progress;
     return (
       <Card
         key={task.id}
         className={cn(
           "rounded-xl border-border/70 py-0 shadow-none",
-          overdue && "border-l-[3px] border-l-warning",
+          overdue && "border-l-4 border-l-warning",
         )}
       >
         <Button
@@ -316,17 +342,54 @@ export default function MyWorkScreen() {
           value={filter}
           onValueChange={(value) => router.setParams({ filter: value })}
         >
-          <TabsList className="h-11 w-full rounded-xl">
-            <TabsTrigger value="all" className="h-9 flex-1">
-              <Text className="text-xs">All {allTasks.length}</Text>
+          <TabsList className="h-11 w-full rounded-full bg-secondary p-1">
+            <TabsTrigger
+              value="all"
+              className={cn(
+                "h-9 flex-1 rounded-full",
+                filter === "all" && "bg-brand-navy",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  filter === "all" ? "text-white" : "text-muted-foreground",
+                )}
+              >
+                All {allTasks.length}
+              </Text>
             </TabsTrigger>
-            <TabsTrigger value="active" className="h-9 flex-1">
-              <Text className="text-xs">
+            <TabsTrigger
+              value="active"
+              className={cn(
+                "h-9 flex-1 rounded-full",
+                filter === "active" && "bg-brand-navy",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  filter === "active" ? "text-white" : "text-muted-foreground",
+                )}
+              >
                 Active {allTasks.filter((task) => !isCompletedTask(task)).length}
               </Text>
             </TabsTrigger>
-            <TabsTrigger value="completed" className="h-9 flex-1">
-              <Text className="text-xs">
+            <TabsTrigger
+              value="completed"
+              className={cn(
+                "h-9 flex-1 rounded-full",
+                filter === "completed" && "bg-brand-navy",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  filter === "completed"
+                    ? "text-white"
+                    : "text-muted-foreground",
+                )}
+              >
                 Completed{" "}
                 {allTasks.filter((task) => isCompletedTask(task)).length}
               </Text>
@@ -428,6 +491,65 @@ export default function MyWorkScreen() {
               );
             })}
           </ScrollView>
+        ) : null}
+
+        {createdBanner ? (
+          <Card className="rounded-2xl border-success/30 bg-pastel-success/60 py-0 shadow-none">
+            <CardContent className="flex-row items-center gap-3 p-3.5">
+              <Icon as={CircleCheck} size={18} className="text-success" />
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text
+                  className="text-xs font-bold text-foreground"
+                  numberOfLines={1}
+                >
+                  {createdBanner.task?.title
+                    ? `Created: ${createdBanner.task.title}`
+                    : "Task created"}
+                </Text>
+                <Text
+                  className="text-micro text-muted-foreground"
+                  numberOfLines={1}
+                >
+                  {[createdBanner.projectTitle, createdBanner.sprintName]
+                    .filter(Boolean)
+                    .join(" · ") || "Saved to selected sprint"}
+                </Text>
+              </View>
+              {createdBanner.task?.id ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-full bg-card px-3"
+                  onPress={() => {
+                    const target = createdBanner;
+                    setCreatedBanner(null);
+                    router.push({
+                      pathname: "/tasks/[taskId]",
+                      params: {
+                        taskId: String(target.task!.id),
+                        unitId: String(target.unitId),
+                        projectId: String(target.projectId),
+                        milestoneId: String(target.milestoneId),
+                        sprintId: String(target.sprintId),
+                      },
+                    });
+                  }}
+                >
+                  <Text className="text-xs font-semibold text-primary">
+                    Open
+                  </Text>
+                </Button>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss created task notice"
+                hitSlop={8}
+                onPress={() => setCreatedBanner(null)}
+              >
+                <Icon as={X} size={15} className="text-muted-foreground" />
+              </Pressable>
+            </CardContent>
+          </Card>
         ) : null}
 
         {query.isError ? (
@@ -538,7 +660,13 @@ export default function MyWorkScreen() {
           ) : null}
         </View>
       </ScrollView>
-      <CreateTaskDialog floating onCreated={() => void query.refetch()} />
+      <CreateTaskDialog
+        floating
+        defaultAssignSelf
+        onCreated={(created) => {
+          setCreatedBanner(created);
+        }}
+      />
     </View>
   );
 }

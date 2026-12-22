@@ -1,5 +1,5 @@
 import { apiClient } from "./authenticated-client";
-import type { ApiOperation } from "./client";
+import { ApiError, type ApiOperation } from "./client";
 import { HR_PAGE_SIZE, type ApiRequestClient } from "./pagination";
 import { pageQuery } from "./pages";
 import { appendUpload, UPLOAD_TIMEOUT_MS, type UploadFile } from "./uploads";
@@ -269,8 +269,19 @@ export async function createSprintTask(
     body: [input],
     signal,
   });
-  const list = Array.isArray(res) ? (res as SprintTask[]) : [];
-  return list[0];
+  const created = Array.isArray(res)
+    ? (res[0] as SprintTask | undefined)
+    : res && typeof res === "object" && !Array.isArray(res)
+      ? (res as SprintTask)
+      : undefined;
+  if (
+    !created ||
+    typeof created !== "object" ||
+    typeof created.id !== "number"
+  ) {
+    throw new ApiError("response");
+  }
+  return created;
 }
 
 export async function updateSprintTask(

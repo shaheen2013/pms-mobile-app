@@ -40,6 +40,7 @@ import {
   useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { useUnitOverview } from "@/lib/api/hooks/use-unit-overview";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -74,6 +75,7 @@ export default function DashboardScreen() {
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
 
   const dashboardQuery = useBusinessUnitDashboard(unitId);
+  const unitOverviewQuery = useUnitOverview(unitId);
   const projectsQuery = useBusinessUnitProjects(unitId);
   const boardsQuery = useBoards(unitId);
   const boardStatsQuery = useBoardsOverviewStats(unitId);
@@ -83,15 +85,17 @@ export default function DashboardScreen() {
 
 
   const dashboard = dashboardQuery.data;
+  const unitOverview = unitOverviewQuery.data;
   const projects = projectsQuery.data ?? [];
   const isInitialLoading =
     (dashboardQuery.isLoading || projectsQuery.isLoading) && !dashboard;
   const isRefreshing =
     dashboardQuery.isRefetching ||
+    unitOverviewQuery.isRefetching ||
     projectsQuery.isRefetching ||
     boardsQuery.isRefetching ||
     boardStatsQuery.isRefetching ||
-  myTasksQuery.isRefetching;
+    myTasksQuery.isRefetching;
 
   const { displayName, initials, roleLabel, avatarUri } = resolveUserProfile(
     liveProfile ?? storedUser,
@@ -113,6 +117,7 @@ export default function DashboardScreen() {
 
   function handleRefresh() {
     void dashboardQuery.refetch();
+    void unitOverviewQuery.refetch();
     void projectsQuery.refetch();
     void boardsQuery.refetch();
     void boardStatsQuery.refetch();
@@ -140,12 +145,31 @@ export default function DashboardScreen() {
 
 
   const overdueCount =
-    dashboard?.tasks.overdue ??
+    unitOverview?.cards?.overdue_tasks?.total ??
+    dashboard?.tasks?.overdue ??
     boardStatsQuery.data?.overdue ??
     boardStatsQuery.data?.overdue_tasks ??
     0;
-  const urgentCount = dashboard?.tasks.by_priority.urgent ?? 0;
-  const hasAttentionItems = overdueCount > 0 || urgentCount > 0;
+  const urgentCount = dashboard?.tasks?.by_priority?.urgent ?? 0;
+  const atRiskMilestoneCount =
+    unitOverview?.cards?.at_risk_milestones?.total ?? 0;
+  const pendingReviewEntries =
+    unitOverview?.cards?.pending_approval?.entries ?? 0;
+  const attentionParts = [
+    overdueCount > 0 ? `${overdueCount} overdue` : null,
+    urgentCount > 0 ? `${urgentCount} urgent` : null,
+    atRiskMilestoneCount > 0 ? `${atRiskMilestoneCount} at risk` : null,
+  ].filter(Boolean);
+  if (attentionParts.length === 0 && pendingReviewEntries > 0) {
+    attentionParts.push(`${pendingReviewEntries} pending review`);
+  }
+  const hasAttentionItems = attentionParts.length > 0;
+  const attentionInitialTab =
+    overdueCount > 0
+      ? "overdue"
+      : urgentCount > 0
+        ? "urgent"
+        : "alerts";
 
   return (
     <View nativeID="tab-panel-home" className="flex-1 bg-background">
@@ -269,7 +293,12 @@ export default function DashboardScreen() {
                 <Button
                   variant="ghost"
                   className="h-auto flex-row items-center justify-between gap-3 rounded-2xl p-3.5 sm:h-auto"
-                  onPress={() => router.push("/my-work")}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/attention",
+                      params: { tab: attentionInitialTab },
+                    })
+                  }
                 >
                   <View className="flex-1 flex-row items-center gap-3">
                     <View className="size-9 items-center justify-center rounded-xl bg-destructive/9">
@@ -283,12 +312,7 @@ export default function DashboardScreen() {
                         className="text-xs font-medium text-destructive"
                         numberOfLines={1}
                       >
-                        {[
-                          overdueCount > 0 ? `${overdueCount} overdue` : null,
-                          urgentCount > 0 ? `${urgentCount} urgent` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        {attentionParts.join(" · ")}
                       </Text>
                     </View>
                   </View>
@@ -547,7 +571,13 @@ export default function DashboardScreen() {
                     <Button
                       variant="ghost"
                       className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
-                      onPress={() => router.push("/my-work")}
+                      accessibilityLabel="Open in progress workspace tasks"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/tasks",
+                          params: { tab: "in_progress" },
+                        })
+                      }
                     >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-success/15">
@@ -582,7 +612,17 @@ export default function DashboardScreen() {
                   </Card>
 
                   <Card className="flex-1 rounded-2xl border border-planning/20 bg-pastel-planning/60 py-0 shadow-none">
-                    <CardContent className="gap-2 p-3.5">
+                    <Button
+                      variant="ghost"
+                      className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
+                      accessibilityLabel="Open running sprints"
+                      onPress={() =>
+                        router.push({
+                          pathname: "/sprints",
+                          params: { tab: "running" },
+                        })
+                      }
+                    >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-planning/15">
                           <Icon
@@ -591,16 +631,23 @@ export default function DashboardScreen() {
                             className="text-planning"
                           />
                         </View>
-                        {dashboard && dashboard.total_running_sprints > 0 ? (
-                          <Badge
-                            variant="secondary"
-                            className="border-0 bg-planning/15 px-2 py-0.5"
-                          >
-                            <Text className="text-micro font-semibold text-planning">
-                              Live
-                            </Text>
-                          </Badge>
-                        ) : null}
+                        <View className="flex-row items-center gap-1.5">
+                          {dashboard && dashboard.total_running_sprints > 0 ? (
+                            <Badge
+                              variant="secondary"
+                              className="border-0 bg-planning/15 px-2 py-0.5"
+                            >
+                              <Text className="text-micro font-semibold text-planning">
+                                Live
+                              </Text>
+                            </Badge>
+                          ) : null}
+                          <Icon
+                            as={ChevronRight}
+                            size={15}
+                            className="text-muted-foreground"
+                          />
+                        </View>
                       </View>
                       
                       <View className="gap-1">
@@ -617,7 +664,7 @@ export default function DashboardScreen() {
                         </Text>
                       </View>
 
-                    </CardContent>
+                    </Button>
                   </Card>
                 </View>
 

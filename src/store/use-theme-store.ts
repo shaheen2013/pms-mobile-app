@@ -8,8 +8,28 @@ import { DEFAULT_COLOR_SCHEME } from "@/lib/appearance";
 import { THEME } from "@/lib/theme";
 
 export type ColorScheme = "light" | "dark";
+export type ThemePreference = "light" | "dark" | "system";
 
 const THEME_STORAGE_KEY = "mediusware_pms_theme_v1";
+
+function resolveSystemScheme(): ColorScheme {
+  if (Platform.OS === "web") {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function"
+    ) {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    }
+    return DEFAULT_COLOR_SCHEME;
+  }
+  return Appearance.getColorScheme() === "dark" ? "dark" : "light";
+}
+
+function resolvePreference(preference: ThemePreference): ColorScheme {
+  return preference === "system" ? resolveSystemScheme() : preference;
+}
 
 const WEB_DARK_VARS: Record<string, string> = {
   "--background": "222 47% 7%",
@@ -67,31 +87,35 @@ function applySchemeToPlatform(scheme: ColorScheme) {
   );
 }
 
-async function readStoredTheme(): Promise<ColorScheme | null> {
+async function readStoredTheme(): Promise<ThemePreference | null> {
   if (Platform.OS === "web") {
     try {
       const value =
         typeof window !== "undefined"
           ? window.localStorage?.getItem(THEME_STORAGE_KEY)
           : null;
-      return value === "dark" || value === "light" ? value : null;
+      return value === "dark" || value === "light" || value === "system"
+        ? value
+        : null;
     } catch {
       return null;
     }
   }
   try {
     const value = await SecureStore.getItemAsync(THEME_STORAGE_KEY);
-    return value === "dark" || value === "light" ? value : null;
+    return value === "dark" || value === "light" || value === "system"
+      ? value
+      : null;
   } catch {
     return null;
   }
 }
 
-async function writeStoredTheme(scheme: ColorScheme): Promise<void> {
+async function writeStoredTheme(preference: ThemePreference): Promise<void> {
   if (Platform.OS === "web") {
     try {
       if (typeof window !== "undefined") {
-        window.localStorage?.setItem(THEME_STORAGE_KEY, scheme);
+        window.localStorage?.setItem(THEME_STORAGE_KEY, preference);
       }
     } catch {
       // Ignore storage failures on web.
@@ -99,7 +123,7 @@ async function writeStoredTheme(scheme: ColorScheme): Promise<void> {
     return;
   }
   try {
-    await SecureStore.setItemAsync(THEME_STORAGE_KEY, scheme);
+    await SecureStore.setItemAsync(THEME_STORAGE_KEY, preference);
   } catch {
     // Ignore storage failures on native.
   }
@@ -107,20 +131,30 @@ async function writeStoredTheme(scheme: ColorScheme): Promise<void> {
 
 type ThemeState = {
   colorScheme: ColorScheme;
+  themePreference: ThemePreference;
   isHydrated: boolean;
   setColorScheme: (scheme: ColorScheme) => void;
+  setThemePreference: (preference: ThemePreference) => void;
   toggleColorScheme: () => void;
   hydrateTheme: () => Promise<void>;
 };
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
   colorScheme: DEFAULT_COLOR_SCHEME,
+  themePreference: DEFAULT_COLOR_SCHEME,
   isHydrated: false,
 
   setColorScheme: (scheme) => {
     applySchemeToPlatform(scheme);
-    set({ colorScheme: scheme });
+    set({ colorScheme: scheme, themePreference: scheme });
     void writeStoredTheme(scheme);
+  },
+
+  setThemePreference: (preference) => {
+    const resolved = resolvePreference(preference);
+    applySchemeToPlatform(resolved);
+    set({ themePreference: preference, colorScheme: resolved });
+    void writeStoredTheme(preference);
   },
 
   toggleColorScheme: () => {
@@ -131,17 +165,30 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   hydrateTheme: async () => {
     if (get().isHydrated) return;
     const saved = await readStoredTheme();
-    const resolved = saved ?? DEFAULT_COLOR_SCHEME;
+    const preference: ThemePreference = saved ?? DEFAULT_COLOR_SCHEME;
+    const resolved = resolvePreference(preference);
     applySchemeToPlatform(resolved);
-    set({ colorScheme: resolved, isHydrated: true });
+    set({ themePreference: preference, colorScheme: resolved, isHydrated: true });
   },
 }));
 
 if (Platform.OS !== "web") {
-  // Keep NativeWind's observable locked to the app theme if iOS emits a delayed
-  // or system traitCollectionDidChange notification during boot or snapshots.
+  // Keep NativeWind's observable locked to the app theme when explicit Light/Dark
+  // is selected, and follow OS updates when preference is "system" (Auto).
   Appearance.addChangeListener(({ colorScheme: nativeScheme }) => {
-    const active = useThemeStore.getState().colorScheme;
+    const state = useThemeStore.getState();
+    if (state.themePreference === "system") {
+      const next: ColorScheme = nativeScheme === "dark" ? "dark" : "light";
+      if (next !== state.colorScheme) {
+        cssColorScheme.set(next);
+        void SystemUI.setBackgroundColorAsync(THEME[next].background).catch(
+          () => {},
+        );
+        useThemeStore.setState({ colorScheme: next });
+      }
+      return;
+    }
+    const active = state.colorScheme;
     if (nativeScheme !== active) {
       cssColorScheme.set(active);
     }

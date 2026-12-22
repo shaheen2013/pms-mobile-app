@@ -403,7 +403,14 @@ describe("Comment media URLs and BlockNote rich text", () => {
     expect(screen.getByLabelText("Send comment")).toBeTruthy();
     expect(screen.getByText("You")).toBeTruthy();
 
+    await fireEvent.press(screen.getByLabelText("Open emoji picker"));
+    expect(screen.getByTestId("emoji-picker-tray")).toBeTruthy();
+    const firstEmojiButton = screen.getAllByLabelText(/^Insert emoji /)[0]!;
+    await fireEvent.press(firstEmojiButton);
+    expect(screen.getByLabelText("Comment").props.value.length).toBeGreaterThan(0);
+
     await fireEvent.press(screen.getByLabelText("Choose an attachment"));
+    expect(screen.queryByTestId("emoji-picker-tray")).toBeNull();
     expect(screen.getByText("Image")).toBeTruthy();
     expect(screen.getByText("File")).toBeTruthy();
 

@@ -183,9 +183,11 @@ const EMOJI_CATEGORIES: readonly {
 export function EmojiPickerTray({
   onSelect,
   onClose,
+  className,
 }: {
   onSelect: (emoji: string) => void;
   onClose: () => void;
+  className?: string;
 }) {
   const [category, setCategory] = useState<EmojiCategoryKey>("quick");
   const [recent, setRecent] = useState<string[]>(DEFAULT_QUICK_EMOJIS);
@@ -206,7 +208,10 @@ export function EmojiPickerTray({
   return (
     <View
       testID="emoji-picker-tray"
-      className="mx-3 mb-2 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-lg shadow-black/10"
+      className={cn(
+        "mx-3 mb-2 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-lg shadow-black/10",
+        className,
+      )}
     >
       <View className="flex-row items-center justify-between gap-1 border-b border-border/60 bg-secondary/40 px-2.5 py-1.5">
         <ScrollView

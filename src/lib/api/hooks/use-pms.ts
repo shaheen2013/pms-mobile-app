@@ -422,6 +422,9 @@ export function useUpdateTaskStatus(scope: TaskScope & { taskId: number }) {
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", scope.unitId],
+      });
     },
   });
 }
@@ -449,6 +452,9 @@ export function useUpdateTask(scope: TaskScope & { taskId: number }) {
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", scope.unitId],
+      });
     },
   });
 }
@@ -475,6 +481,9 @@ export function useDeleteTask(scope: TaskScope & { taskId: number }) {
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
       });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", scope.unitId],
+      });
     },
   });
 }
@@ -500,6 +509,9 @@ export function useCreateTask(scope: TaskScope) {
       });
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
+      });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", scope.unitId],
       });
     },
   });
@@ -565,6 +577,9 @@ export function useTrackTaskTime(scope: TaskScope & { taskId: number }) {
       });
       void qc.invalidateQueries({
         queryKey: qk.businessUnitDashboard(scope.unitId),
+      });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", scope.unitId],
       });
     },
   });
