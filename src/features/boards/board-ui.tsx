@@ -6,36 +6,53 @@ import { PriorityPill } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 
-export function BoardAvatars({ people }: { people: BoardPerson[] }) {
+export function BoardAvatars({
+  people,
+  max = 4,
+}: {
+  people: Array<
+    Partial<BoardPerson> & {
+      id: number | string;
+      name?: string | null;
+      avatar_url?: string | null;
+    }
+  >;
+  max?: number;
+}) {
   return (
     <View className="flex-row items-center pl-1.5">
-      {people.slice(0, 4).map((person) => (
-        <Avatar
-          key={person.id}
-          alt={person.full_name}
-          className="-ml-1.5 size-7 border-2 border-card"
-        >
-          {person.image ? <AvatarImage source={{ uri: person.image }} /> : null}
-          <AvatarFallback className="bg-primary/10">
-            <Text className="text-micro font-bold text-primary">
-              {person.full_name
-                .split(" ")
-                .filter(Boolean)
-                .map((part) => part[0])
-                .slice(0, 2)
-                .join("")}
-            </Text>
-          </AvatarFallback>
-        </Avatar>
-      ))}
-      {people.length > 4 ? (
-        <Text className="ml-1 text-micro text-muted-foreground">
-          +{people.length - 4}
+      {people.slice(0, max).map((person) => {
+        const displayName = person.full_name || person.name || "?";
+        const avatarSrc = person.image ?? person.avatar_url;
+        return (
+          <Avatar
+            key={person.id}
+            alt={displayName}
+            className="-ml-1.5 size-7 border-2 border-card"
+          >
+            {avatarSrc ? <AvatarImage source={{ uri: avatarSrc }} /> : null}
+            <AvatarFallback className="bg-primary/10">
+              <Text className="text-micro font-bold text-primary">
+                {displayName
+                  .split(" ")
+                  .filter(Boolean)
+                  .map((part) => part[0])
+                  .slice(0, 2)
+                  .join("")}
+              </Text>
+            </AvatarFallback>
+          </Avatar>
+        );
+      })}
+      {people.length > max ? (
+        <Text className="ml-1 text-micro font-semibold text-muted-foreground">
+          +{people.length - max}
         </Text>
       ) : null}
     </View>
   );
 }
+
 
 export function BoardPriorityBadge({ priority }: { priority?: BoardPriority }) {
   return <PriorityPill priority={priority} mapNormalToLow />;
