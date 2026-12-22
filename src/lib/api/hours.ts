@@ -66,6 +66,14 @@ export interface HoursQueuesPermissions {
   can_invoice: boolean;
 }
 
+export interface HoursQueueCounts {
+  pending: number;
+  approved_unbilled: number;
+  invoiced: number;
+  all: number;
+  permissions: HoursQueuesPermissions;
+}
+
 export async function fetchHoursQueuesPermissions(
   unitId: number,
   signal?: AbortSignal,
@@ -77,6 +85,52 @@ export async function fetchHoursQueuesPermissions(
     signal,
   })) as { permissions?: HoursQueuesPermissions };
   return res?.permissions ?? { can_review: false, can_invoice: false };
+}
+
+export async function fetchHoursQueueCounts(
+  unitId: number,
+  filters: HoursFilters = {},
+  signal?: AbortSignal,
+  client: ApiRequestClient = apiClient,
+): Promise<HoursQueueCounts> {
+  const cleanFilters = { ...filters };
+  delete cleanFilters.queue;
+  const [queuesRes, entriesRes] = await Promise.all([
+    client.request(HOURS_OPERATIONS.queues, {
+      path: { unitId },
+      query: { ...cleanFilters, page_size: 1 },
+      signal,
+    }) as Promise<{
+      queues?: Partial<Record<"pending" | "approved_unbilled" | "invoiced", { entries?: number }>>;
+      permissions?: HoursQueuesPermissions;
+    }>,
+    client.request(HOURS_OPERATIONS.entries, {
+      path: { unitId },
+      query: { ...cleanFilters, page_size: 1 },
+      signal,
+    }) as Promise<{
+      totals?: { entries?: number };
+    }>,
+  ]);
+
+  const pending = queuesRes?.queues?.pending?.entries ?? 0;
+  const approved_unbilled = queuesRes?.queues?.approved_unbilled?.entries ?? 0;
+  const invoiced = queuesRes?.queues?.invoiced?.entries ?? 0;
+  const all =
+    typeof entriesRes?.totals?.entries === "number"
+      ? entriesRes.totals.entries
+      : pending + approved_unbilled + invoiced;
+
+  return {
+    pending,
+    approved_unbilled,
+    invoiced,
+    all,
+    permissions: queuesRes?.permissions ?? {
+      can_review: false,
+      can_invoice: false,
+    },
+  };
 }
 
 export function fetchHoursEntriesPage(
