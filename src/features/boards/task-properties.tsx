@@ -38,6 +38,52 @@ type TimeEntry = {
     | { id?: number; email?: string | null; full_name?: string; name?: string }
     | null;
 };
+
+function resolveEntryAuthor(entry: TimeEntry, members: BoardMember[]): string {
+  if (typeof entry.user === "string" && entry.user.trim()) {
+    return entry.user.trim();
+  }
+  if (typeof entry.user === "number") {
+    const found = members.find(
+      (m) => m.user.id === entry.user || m.id === entry.user,
+    );
+    return found?.user.full_name ?? "Team member";
+  }
+  if (entry.user && typeof entry.user === "object") {
+    return (
+      entry.user.full_name?.trim() ||
+      (entry.user as { name?: string }).name?.trim() ||
+      entry.user.email?.trim() ||
+      "Team member"
+    );
+  }
+  return "Team member";
+}
+
+function formatEntryTimeAgo(entry: TimeEntry): string {
+  const raw =
+    entry.end_date_time ??
+    (entry as { created_at?: string }).created_at ??
+    (entry as { updated_at?: string }).updated_at;
+  if (!raw) return "";
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return "";
+
+  const diffMin = Math.max(1, Math.floor((Date.now() - ms) / 60_000));
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+
+  return new Date(ms).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+
 export function BoardTaskProperties({
   unitId,
   boardId,
@@ -344,41 +390,19 @@ export function BoardTaskProperties({
       </Card>
       ) : null}
 
-      <Card className={cn("gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs", section === "time" && "border-0 bg-transparent p-0 shadow-none")}>
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2.5">
-            <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
-              <Icon as={Clock3} size={16} className="text-primary" />
-            </View>
-            <View className="gap-0.5">
-              <Text className="text-sm font-semibold text-foreground">
-                Time tracking
-              </Text>
-              <Text className="text-micro text-muted-foreground">
-                Quick log work duration
-              </Text>
-            </View>
+            <Card className={cn("gap-3.5 rounded-2xl border-border/80 bg-card p-4 shadow-xs", section === "time" && "border-0 bg-transparent p-0 shadow-none")}>
+        <View className="flex-row items-center gap-2.5">
+          <View className="size-9 items-center justify-center rounded-xl border border-pastel-info-border bg-pastel-info/75">
+            <Icon as={Clock3} size={16} className="text-primary" />
           </View>
-          <Badge
-            variant="secondary"
-            className={cn(
-              "rounded-xl px-2.5 py-1",
-              Number(task.tracked_time ?? 0) > 0
-                ? "bg-pastel-success"
-                : "bg-pastel-info",
-            )}
-          >
-            <Text
-              className={cn(
-                "text-xs font-bold",
-                Number(task.tracked_time ?? 0) > 0
-                  ? "text-success"
-                  : "text-primary",
-              )}
-            >
-              {Number(task.tracked_time ?? 0)}m logged
+          <View className="gap-0.5">
+            <Text className="text-sm font-semibold text-foreground">
+              Time tracking
             </Text>
-          </Badge>
+            <Text className="text-micro text-muted-foreground">
+              Quick log work duration
+            </Text>
+          </View>
         </View>
 
         <ApiFeedback error={timeAction.error ?? time.error} />
@@ -476,40 +500,89 @@ export function BoardTaskProperties({
           )
         ) : null}
 
-        {(time.data?.length ?? 0) > 0 ? (
-          <View className="gap-2 border-t border-border/60 pt-3">
-            {time.data?.map((entry) => (
-              <View
-                key={entry.id}
-                className="flex-row items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-3 py-2.5"
+                <View className="gap-2.5 border-t border-border/60 pt-3">
+          <View className="flex-row items-center justify-between gap-2">
+            <Text className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+              Logged entries
+            </Text>
+            <Badge
+              variant="secondary"
+              className={cn(
+                "rounded-xl px-2.5 py-0.5",
+                Number(task.tracked_time ?? 0) > 0
+                  ? "bg-pastel-success"
+                  : "bg-pastel-info",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-bold",
+                  Number(task.tracked_time ?? 0) > 0
+                    ? "text-success"
+                    : "text-primary",
+                )}
               >
-                <Badge
-                  variant="secondary"
-                  className="rounded-xl bg-pastel-success px-2.5 py-0.5"
-                >
-                  <Text className="text-xs font-bold text-success">
-                    {entry.working_time}m
-                  </Text>
-                </Badge>
-                <Text
-                  numberOfLines={2}
-                  className="flex-1 text-xs leading-4 text-foreground"
-                >
-                  {entry.work_note?.trim() || "Logged work"}
-                </Text>
-                {canEdit && (canManage || isMyEntry(entry)) ? (
-                  <ConfirmAction
-                    title="Delete time entry?"
-                    onConfirm={() => timeAction.mutateAsync(entry.id)}
-                  >
-                    Delete
-                  </ConfirmAction>
-                ) : null}
-              </View>
-            ))}
+                {Number(task.tracked_time ?? 0)}m logged
+              </Text>
+            </Badge>
           </View>
-        ) : null}
+
+                    {(time.data?.length ?? 0) > 0 ? (
+            time.data?.map((entry) => {
+              const author = resolveEntryAuthor(entry, members);
+              const when = formatEntryTimeAgo(entry);
+              const metaLine = [author, when].filter(Boolean).join(" · ");
+
+              return (
+                <View
+                  key={entry.id}
+                  className="flex-row items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-3 py-2.5"
+                >
+                  <Badge
+                    variant="secondary"
+                    className="rounded-xl bg-pastel-success px-2.5 py-1"
+                  >
+                    <Text className="text-xs font-bold text-success">
+                      {entry.working_time}m
+                    </Text>
+                  </Badge>
+
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <Text
+                      numberOfLines={1}
+                      className="text-xs font-semibold text-foreground"
+                    >
+                      {entry.work_note?.trim() || "Logged work"}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-micro text-muted-foreground"
+                    >
+                      {metaLine}
+                    </Text>
+                  </View>
+
+                  {canEdit && (canManage || isMyEntry(entry)) ? (
+                    <ConfirmAction
+                      title="Delete time entry?"
+                      onConfirm={() => timeAction.mutateAsync(entry.id)}
+                    >
+                      Delete
+                    </ConfirmAction>
+                  ) : null}
+                </View>
+              );
+            })
+          ) : (
+            <Text className="text-xs text-muted-foreground">
+              No time entries logged yet.
+            </Text>
+          )}
+
+        </View>
+
       </Card>
+
     </View>
   );
 }
