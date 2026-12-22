@@ -77,85 +77,95 @@ export default function InboxScreen() {
     [channels.data],
   );
 
-  return (
+    return (
     <View nativeID="tab-panel-inbox" className="flex-1 bg-background">
-      <View className="bg-background px-4 pb-2 pt-3.5">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
-          <TabsList className="h-11 w-full rounded-2xl border border-border/70 bg-secondary p-1">
-            <TabsTrigger value="channels" className="flex-1 rounded-xl px-2">
-              <View className="flex-row items-center justify-center gap-1.5">
-                <Icon
-                  as={Hash}
-                  size={14}
-                  className={
-                    tab === "channels" ? "text-white" : "text-muted-foreground"
-                  }
-                />
-                <Text
-                  numberOfLines={1}
+      {/* Sticky Flush Underline Mother Tab Bar */}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as InboxTab)}>
+        <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
+          {/* 1. Channels */}
+          <TabsTrigger
+            value="channels"
+            className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
+          >
+            <View className="flex-row items-center justify-center gap-1.5">
+              <Text
+                numberOfLines={1}
+                className={
+                  tab === "channels"
+                    ? "text-sm font-bold text-foreground"
+                    : "text-sm font-medium text-muted-foreground"
+                }
+              >
+                Channels
+              </Text>
+              {unreadChannelCount > 0 ? (
+                <View
                   className={cn(
-                    "text-xs font-semibold",
-                    tab === "channels"
-                      ? "text-white"
-                      : "text-muted-foreground",
+                    "min-w-5 items-center justify-center rounded-full px-1.5 py-0.5",
+                    tab === "channels" ? "bg-pastel-info" : "bg-muted",
                   )}
                 >
-                  Channels
-                </Text>
-                {unreadChannelCount > 0 ? (
-                  <View
+                  <Text
                     className={cn(
-                      "min-w-4.5 items-center justify-center rounded-full px-1.5 py-0.5",
-                      tab === "channels" ? "bg-white" : "bg-primary",
+                      "text-micro font-bold leading-none",
+                      tab === "channels"
+                        ? "text-primary"
+                        : "text-muted-foreground",
                     )}
                   >
-                    <Text
-                      className={cn(
-                        "text-micro font-bold leading-none",
-                        tab === "channels" ? "text-brand-navy" : "text-white",
-                      )}
-                    >
-                      {unreadChannelCount > 99 ? "99+" : unreadChannelCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </TabsTrigger>
+                    {unreadChannelCount > 99 ? "99+" : unreadChannelCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            {tab === "channels" ? (
+              <View
+                pointerEvents="none"
+                className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+              />
+            ) : null}
+          </TabsTrigger>
 
-            <TabsTrigger value="slack" className="flex-1 rounded-xl px-2">
-              <View className="flex-row items-center justify-center gap-1.5">
-                <Icon
-                  as={MessageSquare}
-                  size={14}
-                  className={
-                    tab === "slack" ? "text-white" : "text-muted-foreground"
-                  }
-                />
-                <Text
-                  numberOfLines={1}
-                  className={cn(
-                    "text-xs font-semibold",
-                    tab === "slack" ? "text-white" : "text-muted-foreground",
-                  )}
-                >
-                  Slack
-                </Text>
-              </View>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </View>
+          {/* 2. Slack */}
+          <TabsTrigger
+            value="slack"
+            className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
+          >
+            <View className="flex-row items-center justify-center gap-1.5">
+              <Text
+                numberOfLines={1}
+                className={
+                  tab === "slack"
+                    ? "text-sm font-bold text-foreground"
+                    : "text-sm font-medium text-muted-foreground"
+                }
+              >
+                Slack
+              </Text>
+            </View>
+            {tab === "slack" ? (
+              <View
+                pointerEvents="none"
+                className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+              />
+            ) : null}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {tab === "channels" ? (
-        <ChannelList
-          selectedProjectId={activeProject?.id}
-          onSelectProjectId={setSelectedProjectId}
-        />
+        <View className="flex-1 pt-2.5">
+          <ChannelList
+            selectedProjectId={activeProject?.id}
+            onSelectProjectId={setSelectedProjectId}
+          />
+        </View>
       ) : (
         <InboxSlackPanel />
       )}
     </View>
   );
+
 }
 
 function InboxSlackWorkspaceSection({
