@@ -3,7 +3,6 @@ import { StatusBar } from "expo-status-bar";
 import {
   AlertCircle,
   ArrowLeft,
-  BookOpen,
   CheckCircle2,
   Calendar,
   ChevronDown,
@@ -35,7 +34,6 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
-import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import {

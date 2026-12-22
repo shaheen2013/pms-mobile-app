@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import {
-  ChevronDown,
   Globe,
   Hash,
   Lock,
@@ -22,7 +21,6 @@ import {
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,

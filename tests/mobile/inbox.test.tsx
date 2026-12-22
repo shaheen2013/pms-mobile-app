@@ -847,7 +847,17 @@ describe("Inbox UX upgrades", () => {
         ];
       }
       if (op.path === "/pms/favorites/") {
-        return { results: [], next: null };
+        return {
+          results: [
+            {
+              id: 99,
+              content_type: "communication.channel",
+              target_id: 2,
+              name: "Test",
+            },
+          ],
+          next: null,
+        };
       }
       if (op.path.endsWith("/group-messaging/projects/")) {
         return { projects: [] };
@@ -861,15 +871,23 @@ describe("Inbox UX upgrades", () => {
     expect(screen.getByText("Test")).toBeTruthy();
     expect(screen.getByText("ffj")).toBeTruthy();
 
-    // Filter to Unread
-    await fireEvent.press(screen.getByText("Unread"));
+    // Filter to Saved
+    await fireEvent.press(screen.getByRole("button", { name: /^Saved/ }));
     expect(screen.getByText("Test")).toBeTruthy();
     expect(screen.queryByText("general")).toBeNull();
+    expect(screen.queryByText("ffj")).toBeNull();
+
+    // Filter to Public
+    await fireEvent.press(screen.getByRole("button", { name: /^Public/ }));
+    expect(screen.getByText("general")).toBeTruthy();
+    expect(screen.getByText("Test")).toBeTruthy();
+    expect(screen.queryByText("ffj")).toBeNull();
 
     // Filter to Private
-    await fireEvent.press(screen.getByText("Private"));
+    await fireEvent.press(screen.getByRole("button", { name: /^Private/ }));
     expect(screen.getByText("ffj")).toBeTruthy();
     expect(screen.queryByText("Test")).toBeNull();
+    expect(screen.queryByText("general")).toBeNull();
 
     // Switch to Slack tab and verify Connect hero
     await fireEvent.press(screen.getByText("Slack"));

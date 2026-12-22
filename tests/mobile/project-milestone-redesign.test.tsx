@@ -19,6 +19,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import MilestoneSprintsScreen from "@/app/milestones/[milestoneId]";
 import ProjectDetailScreen from "@/app/projects/[projectId]";
@@ -34,6 +35,7 @@ jest.mock("@/lib/api/authenticated-client", () => ({
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -42,10 +44,17 @@ let client: QueryClient;
 
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <QueryClientProvider client={client}>
-      {children}
-      <PortalHost />
-    </QueryClientProvider>
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        {children}
+        <PortalHost />
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -215,8 +224,8 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     expect(screen.getByText("Discovery #32")).toBeTruthy();
     expect(screen.getByText("cover_v3.pdf")).toBeTruthy();
 
-    // Switch to Tools tab
-    await fireEvent.press(screen.getByText("Tools"));
+    // Open Project Tools sheet from header icon button
+    await fireEvent.press(screen.getByLabelText("Project tools"));
     await screen.findByText("Project Meetings & AI Summaries");
     await screen.findByText("Sprint review");
     await screen.findByText("Project Activity Logs");
