@@ -1,4 +1,11 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { createAuthApi } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
+import { clearPersistedAuth, savePersistedAuth } from "@/lib/storage/auth-storage";
+import {
+  setAuthApiFactoryForTest,
+  useAuthStore,
+} from "@/store/use-auth-store";
 
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
@@ -12,14 +19,6 @@ jest.mock("expo-secure-store", () => {
     }),
   };
 });
-
-import { createAuthApi } from "@/lib/api/auth";
-import { ApiError } from "@/lib/api/client";
-import { clearPersistedAuth, savePersistedAuth } from "@/lib/storage/auth-storage";
-import {
-  setAuthApiFactoryForTest,
-  useAuthStore,
-} from "@/store/use-auth-store";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

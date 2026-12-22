@@ -280,7 +280,7 @@ describe("Mobile Board matches the web workflow", () => {
     );
     expect(await screen.findByText(preview)).toBeTruthy();
     expect(screen.queryByText(description)).toBeNull();
-    await fireEvent.press(screen.getByText(/^Tasks \(/));
+    await fireEvent.press(screen.getByRole("tab", { name: /Tasks/ }));
     await fireEvent.press(screen.getByRole("tab", { name: /Boards/ }));
     await fireEvent.press(
       await screen.findByLabelText("Open Product delivery"),
@@ -867,9 +867,10 @@ describe("Mobile Board matches the web workflow", () => {
     await fireEvent.press(await screen.findByRole("tab", { name: /Tasks/ }));
     expect(await screen.findByLabelText("Open task Review release notes")).toBeTruthy();
 
-    await fireEvent.press(screen.getByText("Show summary"));
-    expect(await screen.findByText("Product delivery")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Product delivery"));
+    await fireEvent.press(screen.getByRole("tab", { name: /Boards/ }));
+    await fireEvent.press(await screen.findByText("Summary"));
+    const boardMatches = await screen.findAllByText("Product delivery");
+    await fireEvent.press(boardMatches[0]);
 
     expect(
       await screen.findByLabelText("Remove Board: Product delivery"),

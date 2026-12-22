@@ -1,3 +1,4 @@
+/* global jest */
 // Native animation engines do not run inside Jest. Keep actual Reusables
 // controls and use the animation libraries' own platform mocks.
 require('react-native-gesture-handler/jestSetup');

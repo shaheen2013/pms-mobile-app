@@ -88,9 +88,9 @@ export function BoardSubtasks({
       >
         <Text className="text-base font-bold text-foreground">Subtasks</Text>
         <View className="flex-row items-center gap-1">
-          <Text className="text-sm font-medium text-muted-foreground">
+          {/* <Text className="text-sm font-medium text-muted-foreground">
             {expanded ? "Open" : "Closed"}
-          </Text>
+          </Text> */}
           <Icon
             as={expanded ? ChevronDown : ChevronRight}
             size={16}

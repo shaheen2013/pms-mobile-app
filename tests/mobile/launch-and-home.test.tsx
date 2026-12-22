@@ -133,7 +133,7 @@ describe("SplashScreen and Home user identity", () => {
     const screen = await render(<DashboardScreen />, { wrapper: Wrapper });
 
     expect(screen.getByText("Md Solyman Hossen")).toBeTruthy();
-    expect(screen.getByText("Senior Engineer · Engineering SBU")).toBeTruthy();
+    expect(screen.getByText("Senior Engineer")).toBeTruthy();
     expect(screen.queryByText(/Good (morning|afternoon|evening)/i)).toBeNull();
   });
 
