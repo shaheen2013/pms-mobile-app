@@ -92,7 +92,7 @@ let authRevision = 0;
 
 let inFlightStoreRefresh: Promise<string | null> | null = null;
 
-async function refreshSessionToken(): Promise<string | null> {
+export async function refreshSessionToken(): Promise<string | null> {
   if (inFlightStoreRefresh) return inFlightStoreRefresh;
   const revision = authRevision;
   const refresh = useAuthStore.getState().refreshToken;

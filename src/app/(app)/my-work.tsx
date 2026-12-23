@@ -328,6 +328,7 @@ export default function MyWorkScreen() {
     <View nativeID="tab-panel-my-work" className="flex-1 bg-background">
       <ScrollView
         className="flex-1 bg-background"
+        keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-4 px-5 pb-24 pt-4"
         showsVerticalScrollIndicator={false}
         refreshControl={

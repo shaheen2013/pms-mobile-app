@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react-native";
 import { router } from "expo-router";
 import type { PropsWithChildren } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import DashboardScreen from "@/app/(app)/home";
 import AttentionScreen from "@/app/attention/index";
@@ -274,7 +275,16 @@ function Wrapper({ children }: PropsWithChildren) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
 }
 
 describe("Unit overview Attention flow", () => {
@@ -353,9 +363,9 @@ describe("Unit overview Attention flow", () => {
 
   test("AttentionScreen renders tabs, routes tasks safely, and routes alerts to milestone/hours", async () => {
     const screen = await render(<AttentionScreen />, { wrapper: Wrapper });
-    expect(screen.getByText("Overdue 2")).toBeTruthy();
-    expect(screen.getByText("Urgent 1")).toBeTruthy();
-    expect(screen.getByText("Alerts 3")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Overdue.*2/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Urgent.*1/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Alerts.*3/ })).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Fix payment timeout"));
     expect(router.push).toHaveBeenCalledWith({
@@ -382,7 +392,7 @@ describe("Unit overview Attention flow", () => {
 
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await fireEvent.press(screen.getByText("Alerts 3"));
+      await fireEvent.press(screen.getByRole("tab", { name: /Alerts.*3/ }));
       expect(screen.getByText("Payment sandbox key expired")).toBeTruthy();
       expect(errorSpy).not.toHaveBeenCalled();
     } finally {

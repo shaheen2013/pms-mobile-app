@@ -7,6 +7,7 @@ import {
 import {
   approveHoursEntries,
   fetchHoursEntriesPage,
+  fetchHoursQueueCounts,
   fetchHoursQueuesPermissions,
   fetchHoursSummary,
   invoiceHoursEntries,
@@ -34,6 +35,18 @@ export function useHoursPermissions(unitId: number, enabled = true) {
     queryFn: ({ signal }) => fetchHoursQueuesPermissions(unitId, signal),
     enabled: enabled && unitId > 0,
     staleTime: 60_000,
+  });
+}
+
+export function useHoursQueueCounts(
+  unitId: number,
+  filters: HoursFilters = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...qk.hours(unitId), "queue-counts", filters],
+    queryFn: ({ signal }) => fetchHoursQueueCounts(unitId, filters, signal),
+    enabled: enabled && unitId > 0,
   });
 }
 

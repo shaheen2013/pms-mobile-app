@@ -165,12 +165,23 @@ export function useNotificationPreferenceModules(enabled = true) {
   });
 }
 
+const PREF_SAVE_BATCH_SIZE = 6;
+
 export function useSaveNotificationPreferences() {
   const type = useAuthStore((s) => s.userType);
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (inputs: SaveNotificationPreferenceInput[]) =>
-      Promise.all(inputs.map((input) => saveNotificationPreference(input, type))),
+    mutationFn: async (inputs: SaveNotificationPreferenceInput[]) => {
+      const results: unknown[] = [];
+      for (let i = 0; i < inputs.length; i += PREF_SAVE_BATCH_SIZE) {
+        const batch = inputs.slice(i, i + PREF_SAVE_BATCH_SIZE);
+        const batchResults = await Promise.all(
+          batch.map((input) => saveNotificationPreference(input, type)),
+        );
+        results.push(...batchResults);
+      }
+      return results;
+    },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.notifications.modules });
     },

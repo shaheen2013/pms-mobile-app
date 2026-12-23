@@ -95,9 +95,12 @@ interface MilestoneCardModel {
 }
 
 export default function ProjectDetailScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projectId, unitId: paramUnitId } = useLocalSearchParams<{
+    projectId?: string;
+    unitId?: string;
+  }>();
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
-  const parsedUnitId = Number(selectedWorkspace.id);
+  const parsedUnitId = Number(paramUnitId ?? selectedWorkspace.id);
   const parsedProjectId = Number(projectId);
   const [tab, setTab] = useState<ProjectTab>("milestones");
   const insets = useSafeAreaInsets();

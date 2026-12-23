@@ -1,4 +1,4 @@
-import { useState, type PropsWithChildren } from "react";
+import { useState, type PropsWithChildren, type ReactNode } from "react";
 import { View } from "react-native";
 import {
   AlertTriangle,
@@ -181,6 +181,7 @@ export function ConfirmAction({
   triggerSize = "sm",
   triggerClassName,
   triggerTextClassName,
+  triggerIcon,
   children,
 }: PropsWithChildren<{
   title: string;
@@ -193,6 +194,7 @@ export function ConfirmAction({
   triggerSize?: "sm" | "default" | "icon";
   triggerClassName?: string;
   triggerTextClassName?: string;
+  triggerIcon?: ReactNode;
 }>) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -211,6 +213,10 @@ export function ConfirmAction({
     }
   }
 
+  const content = children ?? title;
+  const isPrimitiveChild =
+    typeof content === "string" || typeof content === "number";
+
   return (
     <Dialog
       open={open}
@@ -225,9 +231,21 @@ export function ConfirmAction({
         <Button
           variant={triggerVariant}
           size={triggerSize}
+          accessibilityLabel={isPrimitiveChild ? String(content) : title}
           className={triggerClassName}
         >
-          <Text className={triggerTextClassName}>{children ?? title}</Text>
+          {triggerIcon || !isPrimitiveChild ? (
+            <View className="flex-row items-center justify-center gap-1.5">
+              {triggerIcon}
+              {isPrimitiveChild ? (
+                <Text className={triggerTextClassName}>{content}</Text>
+              ) : (
+                content
+              )}
+            </View>
+          ) : (
+            <Text className={triggerTextClassName}>{content}</Text>
+          )}
         </Button>
       </DialogTrigger>
       <ConfirmAlertContent

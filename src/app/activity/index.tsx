@@ -9,11 +9,16 @@ import { useUnitActivityLogs } from "@/lib/api/hooks/use-workspace-tools";
 import { useAuthStore } from "@/store/use-auth-store";
 
 export default function UnitActivityScreen() {
-  const [actor, setActor] = useState<string>();
-  const [action, setAction] = useState<string>();
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const parsedProjectId = projectId ? Number(projectId) : undefined;
+  const scopeKey = `${unitId}:${parsedProjectId ?? ""}`;
+  const [actorFilter, setActorFilter] = useState<{ scope: string; value?: string }>({ scope: scopeKey });
+  const [actionFilter, setActionFilter] = useState<{ scope: string; value?: string }>({ scope: scopeKey });
+  const actor = actorFilter.scope === scopeKey ? actorFilter.value : undefined;
+  const action = actionFilter.scope === scopeKey ? actionFilter.value : undefined;
+  const setActor = (value?: string) => setActorFilter({ scope: scopeKey, value });
+  const setAction = (value?: string) => setActionFilter({ scope: scopeKey, value });
   const activity = useUnitActivityLogs(unitId, parsedProjectId);
 
   const items = useMemo(

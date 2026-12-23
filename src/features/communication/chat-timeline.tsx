@@ -371,11 +371,13 @@ export function ChatTimeline({
     const client = getCommunicationClient();
     const timers = setInterval(
       () =>
-        setTyping((old) =>
-          Object.fromEntries(
-            Object.entries(old).filter(([, item]) => item.until > Date.now()),
-          ),
-        ),
+        setTyping((old) => {
+          const entries = Object.entries(old);
+          if (entries.length === 0) return old;
+          const now = Date.now();
+          if (!entries.some(([, item]) => item.until <= now)) return old;
+          return Object.fromEntries(entries.filter(([, item]) => item.until > now));
+        }),
       1000,
     );
     const unsubscribe = client?.subscribe((event) => {

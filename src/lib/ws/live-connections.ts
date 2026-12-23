@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useChatStore } from "@/store/use-chat-store";
-import { useAuthStore } from "@/store/use-auth-store";
+import { refreshSessionToken, useAuthStore } from "@/store/use-auth-store";
 import { useNotificationBannerStore } from "@/store/use-notification-banner-store";
 import type { Notification } from "../api/types/notifications";
 import { useCurrentEmployee } from "../api/hooks/use-business-units";
@@ -92,7 +92,7 @@ export function applyMessageEvent(
 
 export function useLiveConnections() {
   const signedIn = useAuthStore((s) => s.signedIn);
-  const token = useAuthStore((s) => s.accessToken);
+  const hasToken = useAuthStore((s) => Boolean(s.accessToken));
   const workspaceId = useAuthStore((s) => s.selectedWorkspace.id);
   const { data: me } = useCurrentEmployee(signedIn);
   const qc = useQueryClient();
@@ -101,13 +101,13 @@ export function useLiveConnections() {
   useEffect(() => { employeeIdRef.current = me?.id; }, [me?.id]);
 
   useEffect(() => {
-    if (!signedIn || !token) return;
+    if (!signedIn || !hasToken) return;
     const getAccessToken = () => useAuthStore.getState().accessToken;
     const currentSession = () => {
       const state = useAuthStore.getState();
       return (
         state.signedIn &&
-        state.accessToken === token &&
+        Boolean(state.accessToken) &&
         state.selectedWorkspace.id === workspaceId
       );
     };
@@ -132,6 +132,7 @@ export function useLiveConnections() {
     const notifications = createReconnectingSocket({
       path: "/ws/notifications/",
       getAccessToken,
+      refreshAccessToken: refreshSessionToken,
       onMessage: (raw) => {
         if (!currentSession()) return;
         let shouldRefresh = true;
@@ -177,6 +178,7 @@ export function useLiveConnections() {
     const slack = createReconnectingSocket({
       path: "/ws/group-messaging/",
       getAccessToken,
+      refreshAccessToken: refreshSessionToken,
       onMessage: (raw) => {
         if (!currentSession()) return;
         try {
@@ -221,6 +223,7 @@ export function useLiveConnections() {
 
     const communication = createCommunicationClient({
       getAccessToken,
+      refreshAccessToken: refreshSessionToken,
       getEmployeeId: () => employeeIdRef.current,
     });
     bindCommunicationClient(communication);
@@ -338,5 +341,5 @@ export function useLiveConnections() {
       bindSlackSocket(null);
       slack.stop();
     };
-  }, [signedIn, token, workspaceId, qc]);
+  }, [signedIn, hasToken, workspaceId, qc]);
 }

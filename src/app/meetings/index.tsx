@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { Calendar, ChevronRight, Search, Sparkles, Video } from "lucide-react-native";
+import { Calendar, ChevronRight, Search, Sparkles, Video, X } from "lucide-react-native";
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Badge } from "@/components/ui/badge";
@@ -22,9 +22,24 @@ export default function MeetingsScreen() {
   }>();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
   const projects = useBusinessUnitProjects(unitId);
-  const [selectedProject, setSelectedProject] = useState<string>();
+  const [selectedProjectState, setSelectedProjectState] = useState<{
+    unitId: number;
+    id?: string;
+  }>({ unitId });
+  const selectedProject =
+    selectedProjectState.unitId === unitId
+      ? selectedProjectState.id
+      : undefined;
+  const setSelectedProject = (id?: string) =>
+    setSelectedProjectState({ unitId, id });
+
+  const validSelected =
+    selectedProject &&
+    projects.data?.some((p) => String(p.id) === selectedProject)
+      ? selectedProject
+      : undefined;
   const resolvedProjectId = Number(
-    selectedProject ?? initialProjectId ?? projects.data?.[0]?.id ?? 0,
+    validSelected ?? initialProjectId ?? projects.data?.[0]?.id ?? 0,
   );
   const [search, setSearch] = useState("");
   const meetings = useProjectMeetings(
@@ -62,6 +77,16 @@ export default function MeetingsScreen() {
           onChangeText={setSearch}
           className="h-12 flex-1 border-0 bg-transparent px-2 shadow-none"
         />
+        {search.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => setSearch("")}
+            className="size-6 items-center justify-center rounded-full bg-secondary"
+          >
+            <Icon as={X} size={12} className="text-muted-foreground" />
+          </Pressable>
+        ) : null}
       </View>
 
       <Select value={projects.data?.find(p => p.id === resolvedProjectId) ? { value: String(resolvedProjectId), label: projects.data.find(p => p.id === resolvedProjectId)!.title } : undefined} onValueChange={option => setSelectedProject(option?.value)}><SelectTrigger accessibilityLabel="Filter meetings by project" className="self-start rounded-full"><SelectValue placeholder="Choose project" /></SelectTrigger><SelectContent>{projects.data?.map(project => <SelectItem key={project.id} value={String(project.id)} label={project.title} />)}</SelectContent></Select>

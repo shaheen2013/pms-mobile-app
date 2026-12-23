@@ -551,6 +551,7 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
     return (
       <ScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         className="max-h-96"
         contentContainerClassName="gap-3 pb-2"
       >
@@ -586,6 +587,7 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
     return (
       <ScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         className="max-h-96"
         contentContainerClassName="gap-3 pb-2"
       >
@@ -626,6 +628,7 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
     return (
       <ScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         className="max-h-96"
         contentContainerClassName="gap-3 pb-2"
       >
@@ -671,6 +674,7 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
       className="max-h-96"
       contentContainerClassName="gap-3 pb-2"
     >

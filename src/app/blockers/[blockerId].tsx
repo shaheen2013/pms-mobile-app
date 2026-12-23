@@ -83,6 +83,7 @@ export default function BlockerDetailScreen() {
         <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
           <ScrollView
             className="flex-1"
+            keyboardShouldPersistTaps="handled"
             contentContainerClassName="gap-4 px-5 pb-10 pt-5"
             refreshControl={
               <RefreshControl

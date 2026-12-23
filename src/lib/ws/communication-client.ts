@@ -38,7 +38,7 @@ type Pending = {
 export function createCommunicationClient(
   options: Pick<
     ReconnectingSocketOptions,
-    "getAccessToken" | "baseUrl" | "WebSocketImpl"
+    "getAccessToken" | "refreshAccessToken" | "baseUrl" | "WebSocketImpl"
   > & { employeeId?: number; getEmployeeId?: () => number | undefined },
 ) {
   const listeners = new Set<(event: CommunicationEvent) => void>();

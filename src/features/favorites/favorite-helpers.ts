@@ -207,6 +207,7 @@ export function resolveFavoriteHref(
       params: {
         channelId: String(channelId),
         ...(item.project_id ? { projectId: String(item.project_id) } : {}),
+        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
       },
     };
   }
@@ -234,7 +235,10 @@ export function resolveFavoriteHref(
     if (!projectId) return null;
     return {
       pathname: "/projects/[projectId]",
-      params: { projectId: String(projectId) },
+      params: {
+        projectId: String(projectId),
+        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
+      },
     };
   }
 
@@ -254,6 +258,7 @@ export function resolveFavoriteHref(
       params: {
         channelId: String(item.channel_id),
         ...(item.project_id ? { projectId: String(item.project_id) } : {}),
+        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
       },
     };
   }
@@ -270,7 +275,10 @@ export function resolveFavoriteHref(
   if (item.project_id) {
     return {
       pathname: "/projects/[projectId]",
-      params: { projectId: String(item.project_id) },
+      params: {
+        projectId: String(item.project_id),
+        ...(item.unit_id ? { unitId: String(item.unit_id) } : {}),
+      },
     };
   }
   return null;

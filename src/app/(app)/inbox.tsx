@@ -355,6 +355,7 @@ function InboxSlackPanel() {
   return (
     <ScrollView
       className="flex-1"
+      keyboardShouldPersistTaps="handled"
       contentContainerClassName={cn(
         "gap-3.5 px-4 pb-10 pt-2",
         showConnectHero && "flex-grow justify-center pb-20",
