@@ -44,6 +44,7 @@ export default function FavoritesScreen() {
   const [renaming, setRenaming] = useState<FavoriteItem | null>(null);
   const [customName, setCustomName] = useState("");
   const [removing, setRemoving] = useState<FavoriteItem | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const favorites = useFavorites(search);
   const renameFavorite = useRenameFavorite();
@@ -228,10 +229,18 @@ export default function FavoritesScreen() {
         ) : null}
 
         <ApiFeedback
-          error={favorites.error ?? removeFavorite.error ?? renameFavorite.error}
+          error={
+            favorites.error ??
+            removeFavorite.error ??
+            renameFavorite.error ??
+            (notice ? new Error(notice) : undefined)
+          }
           loading={favorites.isLoading}
           skeletonVariant="cards"
-          onRetry={() => void favorites.refetch()}
+          onRetry={() => {
+            setNotice(null);
+            void favorites.refetch();
+          }}
         />
 
         {!favorites.isLoading && items.length === 0 ? (
@@ -257,59 +266,74 @@ export default function FavoritesScreen() {
             const meta = favoriteVisualMeta(item.content_type);
 
             return (
-              <Pressable
+              <View
                 key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Open favorite ${displayTitle}`}
-                disabled={!href}
-                onPress={() => {
-                  if (href) router.push(href);
-                }}
-                className="flex-row items-center gap-3 rounded-2xl border border-border/75 bg-card p-3.5 active:bg-secondary/45"
+                className={cn(
+                  "flex-row items-center gap-2 rounded-2xl border border-border/75 bg-card p-3.5",
+                  !href && "opacity-75",
+                )}
               >
-                <View
-                  className={cn(
-                    "size-11 items-center justify-center rounded-xl",
-                    meta.iconBg,
-                  )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open favorite ${displayTitle}`}
+                  onPress={() => {
+                    if (href) {
+                      setNotice(null);
+                      router.push(href);
+                    } else {
+                      setNotice(
+                        `"${displayTitle}" cannot be opened because its link data is missing.`,
+                      );
+                    }
+                  }}
+                  className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-75"
                 >
-                  <Icon as={meta.icon} size={19} className={meta.iconColor} />
-                </View>
-
-                <View className="min-w-0 flex-1 gap-1">
-                  <Text
-                    numberOfLines={1}
-                    className="text-sm font-bold text-foreground"
+                  <View
+                    className={cn(
+                      "size-11 items-center justify-center rounded-xl",
+                      meta.iconBg,
+                    )}
                   >
-                    {displayTitle}
-                  </Text>
-                  <View className="flex-row items-center gap-1.5">
-                    <View className={cn("rounded-full px-2 py-0.5", meta.pillBg)}>
-                      <Text
-                        className={cn("text-micro font-bold", meta.pillText)}
-                      >
-                        {meta.label}
-                      </Text>
-                    </View>
-                    {item.subtitle ? (
-                      <Text
-                        numberOfLines={1}
-                        className="flex-1 text-xs text-muted-foreground"
-                      >
-                        {item.subtitle}
-                      </Text>
-                    ) : null}
+                    <Icon as={meta.icon} size={19} className={meta.iconColor} />
                   </View>
-                </View>
+
+                  <View className="min-w-0 flex-1 gap-1">
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-bold text-foreground"
+                    >
+                      {displayTitle}
+                    </Text>
+                    <View className="flex-row items-center gap-1.5">
+                      <View className={cn("rounded-full px-2 py-0.5", meta.pillBg)}>
+                        <Text
+                          className={cn("text-micro font-bold", meta.pillText)}
+                        >
+                          {meta.label}
+                        </Text>
+                      </View>
+                      {item.subtitle ? (
+                        <Text
+                          numberOfLines={1}
+                          className="flex-1 text-xs text-muted-foreground"
+                        >
+                          {item.subtitle}
+                        </Text>
+                      ) : !href ? (
+                        <Text className="text-xs text-muted-foreground">
+                          Link unavailable
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                </Pressable>
 
                 <View className="flex-row items-center gap-1">
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Rename favorite ${displayTitle}`}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      openRename(item);
-                    }}
+                    hitSlop={4}
+                    onPress={() => openRename(item)}
                     className="size-8 items-center justify-center rounded-full bg-secondary/70 active:bg-secondary"
                   >
                     <Icon
@@ -322,10 +346,8 @@ export default function FavoritesScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Remove favorite ${displayTitle}`}
                     disabled={removeFavorite.isPending}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      setRemoving(item);
-                    }}
+                    hitSlop={4}
+                    onPress={() => setRemoving(item)}
                     className="size-8 items-center justify-center rounded-full bg-pastel-warning/70 active:bg-pastel-warning"
                   >
                     <Icon as={StarOff} size={14} className="text-warning" />
@@ -338,7 +360,7 @@ export default function FavoritesScreen() {
                     />
                   ) : null}
                 </View>
-              </Pressable>
+              </View>
             );
           })}
         </View>

@@ -74,6 +74,7 @@ import {
   useBoardTaskActivity,
   useBoardTaskComments,
   useBoardTaskDetail,
+  useBoardTasks,
   useDeleteBoardTask,
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
@@ -271,7 +272,7 @@ function TaskUnderlineTabs({
 function BoardTaskContent({
   unitId,
   boardId,
-  columnId,
+  columnId: initialColumnId,
   taskId,
 }: {
   unitId: number;
@@ -279,8 +280,21 @@ function BoardTaskContent({
   columnId: number;
   taskId: number;
 }) {
+  const hasExplicitColumnId =
+    Number.isFinite(initialColumnId) && initialColumnId > 0;
   const board = useBoardDetail(unitId, boardId);
   const unitPermissions = useUnitPermissions(unitId);
+  const boardTasksQuery = useBoardTasks(
+    hasExplicitColumnId ? undefined : unitId,
+    hasExplicitColumnId ? undefined : boardId,
+  );
+  const locatedTask = !hasExplicitColumnId
+    ? boardTasksQuery.data?.find((item) => item.id === taskId)
+    : undefined;
+  const columnId = hasExplicitColumnId
+    ? initialColumnId
+    : (locatedTask?.column ?? 0);
+
   const query = useBoardTaskDetail(unitId, boardId, columnId, taskId);
   const columnsQuery = useBoardColumns(unitId, boardId);
   const commentsQuery = useBoardTaskComments(unitId, boardId, columnId, taskId);
@@ -470,7 +484,15 @@ function BoardTaskContent({
     }
   }
 
+  const taskNotFoundError =
+    !hasExplicitColumnId && boardTasksQuery.isSuccess && !locatedTask
+      ? new Error("This task could not be found. It may have been moved or deleted.")
+      : undefined;
+  const isResolvingTask =
+    query.isLoading || (!hasExplicitColumnId && boardTasksQuery.isLoading);
+
   function refresh() {
+    if (!hasExplicitColumnId) void boardTasksQuery.refetch();
     void query.refetch();
     void board.refetch();
     void commentsQuery.refetch();
@@ -589,13 +611,15 @@ function BoardTaskContent({
               <ApiFeedback
                 error={
                   error ??
+                  taskNotFoundError ??
+                  boardTasksQuery.error ??
                   query.error ??
                   board.error ??
                   columnsQuery.error ??
                   update.error ??
                   favorite.error
                 }
-                loading={query.isLoading}
+                loading={isResolvingTask}
                 skeletonVariant="detail"
                 onRetry={refresh}
               />
