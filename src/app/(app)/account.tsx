@@ -2,22 +2,25 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import {
   Bell,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
-  FileText,
-  Folder,
+  Download,
   History,
+  KeyRound,
   Layers,
   Lock,
   LogOut,
   MessageSquare,
   Pencil,
   Plus,
+  Settings,
   ShieldCheck,
   Smile,
   Star,
+  Trash2,
   Users,
   Video,
   type LucideIcon,
@@ -55,6 +58,8 @@ type MenuRow = {
   subtitle?: string;
   meta?: string;
   icon: LucideIcon;
+  iconBg?: string;
+  iconColor?: string;
   onPress: () => void;
 };
 
@@ -82,10 +87,10 @@ function SectionGroup({
   if (rows.length === 0) return null;
   return (
     <View className="gap-1.5">
-      <Text className="px-1 text-xs font-medium text-muted-foreground">
+      <Text className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {title}
       </Text>
-      <Card className="gap-0 overflow-hidden rounded-2xl border border-border/70 bg-card py-0 shadow-none">
+      <Card className="gap-0 overflow-hidden rounded-2xl border border-border/75 bg-card py-0 shadow-none">
         {rows.map((row, index) => (
           <Pressable
             key={row.key}
@@ -93,12 +98,21 @@ function SectionGroup({
             accessibilityLabel={row.label}
             onPress={row.onPress}
             className={cn(
-              "flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50",
+              "flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50",
               index > 0 && "border-t border-border/60",
             )}
           >
-            <View className="size-9 items-center justify-center rounded-xl bg-secondary/75">
-              <Icon as={row.icon} size={17} className="text-foreground" />
+            <View
+              className={cn(
+                "size-9 items-center justify-center rounded-xl",
+                row.iconBg ?? "bg-secondary/75",
+              )}
+            >
+              <Icon
+                as={row.icon}
+                size={17}
+                className={row.iconColor ?? "text-foreground"}
+              />
             </View>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text
@@ -117,9 +131,14 @@ function SectionGroup({
               ) : null}
             </View>
             {row.meta ? (
-              <Text className="text-xs font-medium text-muted-foreground">
-                {row.meta}
-              </Text>
+              <Badge
+                variant="secondary"
+                className="rounded-full border-0 bg-secondary px-2 py-0.5"
+              >
+                <Text className="text-micro font-semibold text-muted-foreground">
+                  {row.meta}
+                </Text>
+              </Badge>
             ) : null}
             <Icon
               as={ChevronRight}
@@ -184,30 +203,25 @@ export default function AccountScreen() {
     {
       key: "favorites",
       label: "Favorites",
+      subtitle: "Your starred projects, boards & channels",
       meta: favoritesCount > 0 ? String(favoritesCount) : undefined,
       icon: Star,
+      iconBg: "bg-pastel-warning",
+      iconColor: "text-warning",
       onPress: () => router.push("/favorites"),
     },
-    {
-      key: "hours",
-      label: "Hours & Billing",
-      icon: Clock,
-      onPress: () => router.push("/hours"),
-    },
-    ...(!isReady || can("pms.view_meeting")
-      ? [
-          {
-            key: "meetings",
-            label: "Meetings",
-            meta: "All projects",
-            icon: Video,
-            onPress: () => router.push("/meetings"),
-          },
-        ]
-      : []),
   ];
 
   const workspaceRows: MenuRow[] = [
+    {
+      key: "hours",
+      label: "Hours & Billing",
+      subtitle: "Logged time, approvals & invoicing",
+      icon: Clock,
+      iconBg: "bg-pastel-info",
+      iconColor: "text-primary",
+      onPress: () => router.push("/hours"),
+    },
     ...(isReady &&
     (can("business_unit.view_businessunitmembership") ||
       can("business_unit.view_businessunitrole") ||
@@ -216,16 +230,35 @@ export default function AccountScreen() {
       ? [
           {
             key: "team",
-            label: "Team, Roles & Clients",
+            label: "Team & Access",
+            subtitle: "Members, roles & client access",
             icon: Users,
+            iconBg: "bg-pastel-planning",
+            iconColor: "text-planning",
             onPress: () => router.push("/team"),
+          },
+        ]
+      : []),
+    ...(!isReady || can("pms.view_meeting")
+      ? [
+          {
+            key: "meetings",
+            label: "Meetings",
+            subtitle: "Notes & AI summaries across projects",
+            icon: Video,
+            iconBg: "bg-pastel-info",
+            iconColor: "text-primary",
+            onPress: () => router.push("/meetings"),
           },
         ]
       : []),
     {
       key: "playbooks",
       label: "Guidance & Playbooks",
-      icon: Folder,
+      subtitle: "Team SOPs, standards & onboarding",
+      icon: BookOpen,
+      iconBg: "bg-pastel-info",
+      iconColor: "text-primary",
       onPress: () => router.push("/playbooks"),
     },
     ...(!isReady || can("pms.view_productcredential")
@@ -233,12 +266,23 @@ export default function AccountScreen() {
           {
             key: "vault",
             label: "Credential Vault",
-            subtitle: "Client access codes. Keep them private.",
-            icon: Lock,
+            subtitle: "Shared secrets & access codes",
+            icon: KeyRound,
+            iconBg: "bg-pastel-warning",
+            iconColor: "text-warning",
             onPress: () => router.push("/vault"),
           },
         ]
       : []),
+    {
+      key: "export-center",
+      label: "Export Center",
+      subtitle: "Download workbooks & past runs",
+      icon: Download,
+      iconBg: "bg-secondary",
+      iconColor: "text-foreground",
+      onPress: () => router.push("/export-center"),
+    },
   ];
 
   const historyRows: MenuRow[] = [
@@ -247,8 +291,10 @@ export default function AccountScreen() {
           {
             key: "activity",
             label: "Activity Logs",
-            meta: "All projects",
+            subtitle: "Workspace audit history",
             icon: History,
+            iconBg: "bg-pastel-success",
+            iconColor: "text-success",
             onPress: () => router.push("/activity"),
           },
         ]
@@ -256,7 +302,10 @@ export default function AccountScreen() {
     {
       key: "trash",
       label: "Trash & Restore",
-      icon: FileText,
+      subtitle: "Recover deleted tasks within 30 days",
+      icon: Trash2,
+      iconBg: "bg-destructive/10",
+      iconColor: "text-destructive",
       onPress: () => router.push("/trash"),
     },
   ];
@@ -265,7 +314,10 @@ export default function AccountScreen() {
     {
       key: "help",
       label: "Help & feedback",
+      subtitle: `App version ${appVersion}`,
       icon: MessageSquare,
+      iconBg: "bg-secondary/75",
+      iconColor: "text-foreground",
       onPress: () => setHelpSheetOpen(true),
     },
   ];
@@ -329,38 +381,48 @@ export default function AccountScreen() {
       </Pressable>
 
       {/* Workspace Card */}
-      <Card className="flex-row items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-none">
-        <View className="size-9 items-center justify-center rounded-xl bg-secondary/75">
-          <Icon as={Layers} size={17} className="text-foreground" />
+      <Card className="flex-row items-center gap-3 rounded-2xl border border-border/75 bg-card px-4 py-3 shadow-none">
+        <View className="size-9 items-center justify-center rounded-xl bg-pastel-info">
+          <Icon as={Layers} size={17} className="text-primary" />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-sm font-semibold text-foreground">
-            Workspace
+          <Text className="text-xs font-medium text-muted-foreground">
+            Active workspace
           </Text>
           <Text
             numberOfLines={1}
-            className="text-xs text-muted-foreground"
+            className="text-sm font-bold text-foreground"
           >
             {selectedWorkspace.name}
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Switch workspace"
-          onPress={() => setWorkspaceSheetOpen(true)}
-          className="flex-row items-center gap-1 rounded-full bg-pastel-info px-3 py-1.5 active:opacity-80"
-        >
-          <Text className="text-xs font-semibold text-primary">Switch</Text>
-          <Icon as={ChevronDown} size={13} className="text-primary" />
-        </Pressable>
+        <View className="flex-row items-center gap-1.5">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Workspace settings"
+            onPress={() => router.push("/settings")}
+            className="size-8 items-center justify-center rounded-full bg-secondary active:bg-secondary/70"
+          >
+            <Icon as={Settings} size={15} className="text-foreground" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch workspace"
+            onPress={() => setWorkspaceSheetOpen(true)}
+            className="flex-row items-center gap-1 rounded-full bg-pastel-info px-3 py-1.5 active:opacity-80"
+          >
+            <Text className="text-xs font-semibold text-primary">Switch</Text>
+            <Icon as={ChevronDown} size={13} className="text-primary" />
+          </Pressable>
+        </View>
       </Card>
 
       {/* Preferences */}
       <View className="gap-1.5">
-        <Text className="px-1 text-xs font-medium text-muted-foreground">
+        <Text className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Preferences
         </Text>
-        <Card className="gap-0 overflow-hidden rounded-2xl border border-border/70 bg-card py-0 shadow-none">
+        <Card className="gap-0 overflow-hidden rounded-2xl border border-border/75 bg-card py-0 shadow-none">
           <View className="flex-row items-center gap-3 px-4 py-3">
             <View className="size-9 items-center justify-center rounded-xl bg-secondary/75">
               <Icon as={Smile} size={17} className="text-foreground" />
@@ -440,8 +502,8 @@ export default function AccountScreen() {
       </View>
 
       <SectionGroup title="Personal" rows={personalRows} />
-      <SectionGroup title="Workspace" rows={workspaceRows} />
-      <SectionGroup title="History" rows={historyRows} />
+      <SectionGroup title="Workspace tools" rows={workspaceRows} />
+      <SectionGroup title="History & recovery" rows={historyRows} />
       <SectionGroup title="Support" rows={supportRows} />
 
       {/* Sign out */}
