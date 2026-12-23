@@ -581,7 +581,7 @@ function ReportBlockerSheetBody({
 
   const q = projectSearch.trim().toLowerCase();
   const matchingProjects = projects.filter((p) =>
-    !q ? true : p.title.toLowerCase().includes(q),
+    !q ? true : (p.title ?? "").toLowerCase().includes(q),
   );
 
   if (projectPickerOpen) {

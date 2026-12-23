@@ -202,7 +202,7 @@ export default function WorkspaceSprintsScreen() {
         case "most_tasks":
           return tasksB - tasksA;
         case "title_asc":
-          return a.sprint.name.localeCompare(b.sprint.name);
+          return (a.sprint.name ?? "").localeCompare(b.sprint.name ?? "");
         default:
           return 0;
       }
@@ -442,7 +442,7 @@ export default function WorkspaceSprintsScreen() {
         </Tabs>
 
         <ScrollView
-          className="flex-1 overflow-hidden"
+          className="flex-1"
           contentContainerClassName="gap-3 px-4 pt-3.5"
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom, 16) + 24,

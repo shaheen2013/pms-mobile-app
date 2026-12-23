@@ -305,7 +305,8 @@ export default function ProjectsListScreen() {
             const cleanDesc = rawProject.description?.trim() || "";
             const hasDistinctDescription =
               Boolean(cleanDesc) &&
-              cleanDesc.toLowerCase() !== project.title.trim().toLowerCase();
+              cleanDesc.toLowerCase() !==
+                (project.title ?? "").trim().toLowerCase();
             const members = rawProject.members ?? [];
 
             return (

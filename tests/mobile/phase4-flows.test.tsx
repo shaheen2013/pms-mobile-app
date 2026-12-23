@@ -23,6 +23,7 @@ import type { PropsWithChildren } from "react";
 import { useState } from "react";
 import { router } from "expo-router";
 import { PortalHost } from "@rn-primitives/portal";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import BoardTaskDetailScreen from "@/app/boards/[boardId]/tasks/[taskId]";
 import TaskDetailScreen from "@/app/tasks/[taskId]";
 import { NotificationList } from "@/features/notifications/notification-list";
@@ -62,10 +63,17 @@ const request = jest.mocked(apiClient.request);
 let client: QueryClient;
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <QueryClientProvider client={client}>
-      {children}
-      <PortalHost />
-    </QueryClientProvider>
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, right: 0, bottom: 0, left: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        {children}
+        <PortalHost />
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }
 beforeEach(() => {
