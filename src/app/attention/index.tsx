@@ -572,7 +572,7 @@ export default function AttentionScreen() {
         </Tabs>
 
         <ScrollView
-          className="flex-1 overflow-hidden"
+          className="flex-1"
           contentContainerClassName="gap-3 px-4 pt-3.5"
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom, 16) + 24,

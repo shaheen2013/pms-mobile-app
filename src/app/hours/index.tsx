@@ -741,6 +741,13 @@ export default function HoursScreen() {
                 : "Return time entries"}
             </DialogTitle>
           </DialogHeader>
+          <ApiFeedback
+            error={
+              actionModal?.kind === "invoice"
+                ? actions.invoice.error
+                : actions.returnEntries.error
+            }
+          />
           <View className="gap-1.5">
             <Text className="text-xs font-semibold text-muted-foreground">
               {actionModal?.kind === "invoice"

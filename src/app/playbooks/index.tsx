@@ -158,6 +158,7 @@ export default function PlaybooksScreen() {
               {selected?.title}
             </DialogTitle>
           </DialogHeader>
+          <ApiFeedback error={markRead.error} />
           <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
             <Text className="text-sm leading-6 text-foreground">
               {(selected?.description

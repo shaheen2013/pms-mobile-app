@@ -87,10 +87,11 @@ export default function FavoritesScreen() {
   function submitRename() {
     if (!renaming) return;
     const next = customName.trim();
+    if (!next) return;
     renameFavorite.mutate(
       {
         id: renaming.id,
-        customName: next === renaming.name ? "" : next,
+        customName: next,
       },
       {
         onSuccess: () => setRenaming(null),
@@ -385,6 +386,7 @@ export default function FavoritesScreen() {
               Set a short label for quick recognition in your favorites list.
             </DialogDescription>
           </DialogHeader>
+          <ApiFeedback error={renameFavorite.error} />
           <Input
             accessibilityLabel="Favorite custom name"
             placeholder={renaming?.name ?? "Custom name"}
@@ -404,7 +406,7 @@ export default function FavoritesScreen() {
             <Button
               variant="navy"
               className="flex-1 rounded-xl"
-              disabled={renameFavorite.isPending}
+              disabled={renameFavorite.isPending || !customName.trim()}
               onPress={submitRename}
             >
               <Text className="text-white">
