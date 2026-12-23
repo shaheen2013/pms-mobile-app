@@ -376,7 +376,9 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     expect(screen.getByText("Dec 19")).toBeTruthy();
 
     // Open Choose sprint sheet and switch to Sprint 776
-    await fireEvent.press(screen.getByLabelText("Choose sprint"));
+    await fireEvent.press(
+      screen.getByLabelText("Change sprint, currently Sprint 1,043"),
+    );
     await screen.findByText("2 total");
     await fireEvent.press(screen.getByText("Sprint 776"));
 

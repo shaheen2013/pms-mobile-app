@@ -1,22 +1,26 @@
 import { useLocalSearchParams } from "expo-router";
 import {
+  Briefcase,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronDown,
   Clock,
+  FolderKanban,
+  Layers,
   Receipt,
+  RotateCcw,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +30,9 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { BoardAvatars } from "@/features/boards/board-ui";
 import {
   useHoursActions,
   useHoursEntries,
@@ -42,8 +48,9 @@ import type {
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
-type HoursTab = "pending" | "approved_unbilled" | "invoiced" | "all";
-type DateRangeKey = "7d" | "10d" | "30d" | "all";
+type HoursTab = "all" | HoursQueue;
+type BillabilityFilter = "all" | HoursBillability;
+type DateRangeKey = "all" | "7d" | "10d" | "30d";
 
 const DATE_RANGES: { key: DateRangeKey; label: string; days?: number }[] = [
   { key: "all", label: "All time" },
@@ -56,6 +63,20 @@ function formatLocalYmd(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function buildDateFilter(
+  range: DateRangeKey,
+): Pick<HoursFilters, "work_date_after" | "work_date_before"> {
+  const config = DATE_RANGES.find((r) => r.key === range);
+  if (!config?.days) return {};
+  const end = new Date();
+  const start = new Date();
+  start.setDate(end.getDate() - (config.days - 1));
+  return {
+    work_date_after: formatLocalYmd(start),
+    work_date_before: formatLocalYmd(end),
+  };
+}
+
 function formatHours(minutes: number): string {
   const rounded = Math.round((minutes / 60) * 10) / 10;
   if (rounded === 0) return "0h";
@@ -63,7 +84,6 @@ function formatHours(minutes: number): string {
 }
 
 function formatEntryDate(entry: HoursEntry): string {
-  // Always anchor on the entry's real work_date so backdated logs never show the wrong day.
   if (/^\d{4}-\d{2}-\d{2}$/.test(entry.work_date)) {
     const [y, m, d] = entry.work_date.split("-").map(Number);
     const workDateLabel = new Date(y, m - 1, d).toLocaleDateString(undefined, {
@@ -103,7 +123,7 @@ function statusPillTone(entry: HoursEntry) {
   }
   if (entry.review_status === "returned") {
     return {
-      bg: "bg-destructive/10",
+      bg: "bg-destructive/12",
       text: "text-destructive",
       label: "Returned",
     };
@@ -116,35 +136,17 @@ function statusPillTone(entry: HoursEntry) {
 }
 
 function resolveHoursTab(raw?: string): HoursTab {
-  if (
-    raw === "pending" ||
-    raw === "approved_unbilled" ||
-    raw === "invoiced" ||
-    raw === "all"
-  ) {
+  if (raw === "pending" || raw === "approved_unbilled" || raw === "invoiced") {
     return raw;
   }
-  return "pending";
-}
-
-function buildDateFilter(
-  range: DateRangeKey,
-): Pick<HoursFilters, "work_date_after" | "work_date_before"> {
-  const config = DATE_RANGES.find((r) => r.key === range);
-  if (!config?.days) return {};
-  const end = new Date();
-  const start = new Date();
-  start.setDate(end.getDate() - (config.days - 1));
-  return {
-    work_date_after: formatLocalYmd(start),
-    work_date_before: formatLocalYmd(end),
-  };
+  return "all";
 }
 
 export default function HoursScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
-  const insets = useSafeAreaInsets();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
+  const insets = useSafeAreaInsets();
+
   const [selectedState, setSelectedState] = useState<{
     unitId: number;
     ids: number[];
@@ -161,11 +163,12 @@ export default function HoursScreen() {
         ids: typeof next === "function" ? next(base) : next,
       };
     });
+
   const [tab, setTab] = useState<HoursTab>(() => resolveHoursTab(params.tab));
+  const [billabilityFilter, setBillabilityFilter] =
+    useState<BillabilityFilter>("all");
   const [dateRange, setDateRange] = useState<DateRangeKey>("all");
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
-  const [billability, setBillability] = useState<"all" | HoursBillability>("all");
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [actionModal, setActionModal] = useState<
     | { kind: "return"; entryIds: number[]; clearSelection?: boolean }
@@ -179,9 +182,11 @@ export default function HoursScreen() {
   const summaryFilters = useMemo<HoursFilters>(
     () => ({
       ...dateFilter,
-      ...(billability !== "all" ? { billability } : {}),
+      ...(billabilityFilter !== "all"
+        ? { billability: billabilityFilter }
+        : {}),
     }),
-    [dateFilter, billability],
+    [dateFilter, billabilityFilter],
   );
   const countFilters = useMemo<HoursFilters>(
     () => ({
@@ -193,7 +198,7 @@ export default function HoursScreen() {
   const filters = useMemo<HoursFilters>(
     () => ({
       ...countFilters,
-      ...(tab !== "all" ? { queue: tab as HoursQueue } : {}),
+      ...(tab !== "all" ? { queue: tab } : {}),
     }),
     [countFilters, tab],
   );
@@ -212,6 +217,11 @@ export default function HoursScreen() {
   );
 
   const totals = summary.data?.totals;
+  const totalCount = queueCounts.data?.all;
+  const pendingCount = queueCounts.data?.pending;
+  const approvedCount = queueCounts.data?.approved_unbilled;
+  const invoicedCount = queueCounts.data?.invoiced;
+
   const selectedEntries = entries.filter(
     (entry) => selected.includes(entry.id) && entry.review_status === "pending",
   );
@@ -223,149 +233,301 @@ export default function HoursScreen() {
   const activeRangeLabel =
     DATE_RANGES.find((r) => r.key === dateRange)?.label ?? "All time";
 
-  const queueTabs: { key: HoursTab; label: string; count?: number }[] = [
-    { key: "pending", label: "Pending", count: queueCounts.data?.pending },
-    {
-      key: "approved_unbilled",
-      label: "Approved",
-      count: queueCounts.data?.approved_unbilled,
-    },
-    { key: "invoiced", label: "Invoiced", count: queueCounts.data?.invoiced },
-    { key: "all", label: "All", count: queueCounts.data?.all },
-  ];
-
-  function toggleSelected(entryId: number) {
-    setSelected((prev) =>
-      prev.includes(entryId)
-        ? prev.filter((id) => id !== entryId)
-        : [...prev, entryId],
-    );
-  }
-
   return (
     <FeatureScreen
       title="Hours & Billing"
       subtitle="Logged hours, review queues & billing"
     >
-      <ScrollView
-        className="flex-1 bg-background"
-        contentContainerClassName="gap-3 px-4 pb-8 pt-4"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={
-              summary.isRefetching ||
-              queueCounts.isRefetching ||
-              entriesQuery.isRefetching
-            }
-            onRefresh={() => {
-              void summary.refetch();
-              void queueCounts.refetch();
-              void entriesQuery.refetch();
-            }}
-          />
-        }
-      >
-        {/* Summary KPI Strip */}
-        <Card className="flex-row items-center rounded-2xl border-border/75 bg-card px-4 py-3 shadow-none">
-          <View className="flex-1 gap-0.5">
-            <Text className="text-xs font-medium text-muted-foreground">
-              Total
-            </Text>
-            <Text className="text-xl font-bold tracking-tight text-foreground">
-              {totals ? formatHours(totals.actual_minutes) : "—"}
-            </Text>
-          </View>
-          <View className="h-9 w-px bg-border/60" />
-          <View className="flex-1 gap-0.5 pl-4">
-            <Text className="text-xs font-medium text-muted-foreground">
-              Billable
-            </Text>
-            <Text className="text-xl font-bold tracking-tight text-success">
-              {totals ? formatHours(totals.billable_minutes) : "—"}
-            </Text>
-          </View>
-          <View className="h-9 w-px bg-border/60" />
-          <View className="flex-1 gap-0.5 pl-4">
-            <Text className="text-xs font-medium text-muted-foreground">
-              Non-billable
-            </Text>
-            <Text className="text-xl font-bold tracking-tight text-foreground">
-              {totals ? formatHours(totals.non_billable_minutes) : "—"}
-            </Text>
-          </View>
-        </Card>
+      <View className="flex-1 bg-background">
+        {/* Sticky Flush Underline Mother Tab Bar */}
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v as HoursTab);
+            setSelected([]);
+          }}
+        >
+          <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
+            {(
+              [
+                { key: "all" as const, label: "All", count: totalCount },
+                {
+                  key: "pending" as const,
+                  label: "Pending",
+                  count: pendingCount,
+                },
+                {
+                  key: "approved_unbilled" as const,
+                  label: "Approved",
+                  count: approvedCount,
+                },
+                {
+                  key: "invoiced" as const,
+                  label: "Invoiced",
+                  count: invoicedCount,
+                },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.key;
+              return (
+                <TabsTrigger
+                  key={item.key}
+                  value={item.key}
+                  className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
+                >
+                  <View className="flex-row items-center justify-center gap-1">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        active
+                          ? "text-xs font-bold text-foreground"
+                          : "text-xs font-medium text-muted-foreground"
+                      }
+                    >
+                      {item.label}
+                    </Text>
+                    {item.count !== undefined ? (
+                      <View
+                        className={cn(
+                          "min-w-4.5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
+                          active ? "bg-pastel-info" : "bg-muted",
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "text-micro font-bold leading-none",
+                            active ? "text-primary" : "text-muted-foreground",
+                          )}
+                        >
+                          {item.count > 99 ? "99+" : item.count}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  {active ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+                    />
+                  ) : null}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
 
-        {/* Date Range Pill */}
-        <View className="flex-row items-center">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Date range: ${activeRangeLabel}`}
-            onPress={() => setDateSheetOpen(true)}
-            className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 active:bg-secondary/60"
-          >
-            <Icon as={Calendar} size={13} className="text-muted-foreground" />
-            <Text className="text-xs font-semibold text-foreground">
-              {activeRangeLabel}
-            </Text>
-            <Icon as={ChevronDown} size={13} className="text-muted-foreground" />
-          </Pressable>
-        </View>
-
-        {/* Unified Segmented Queue Pill Bar (all 4 live counts visible) */}
-        <View className="flex-row items-center rounded-full border border-border/50 bg-secondary/75 p-1">
-          {queueTabs.map((item) => {
-            const active = tab === item.key;
-            return (
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-3.5 px-4 pt-3.5"
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+          }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={
+                summary.isRefetching ||
+                queueCounts.isRefetching ||
+                entriesQuery.isRefetching
+              }
+              onRefresh={() => {
+                void summary.refetch();
+                void queueCounts.refetch();
+                void entriesQuery.refetch();
+              }}
+            />
+          }
+        >
+          {/* Interactive Radio-Tile Summary KPI Cards */}
+          {totals ? (
+            <View className="flex-row gap-2.5">
+              {/* 1. Total */}
               <Pressable
-                key={item.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: billabilityFilter === "all" }}
                 onPress={() => {
-                  setTab(item.key);
+                  setBillabilityFilter("all");
                   setSelected([]);
                 }}
                 className={cn(
-                  "flex-1 flex-row items-center justify-center gap-1 rounded-full px-1.5 py-2",
-                  active && "bg-brand-navy",
+                  "flex-1 justify-between rounded-2xl border p-3 shadow-xs shadow-black/5",
+                  billabilityFilter === "all"
+                    ? "border-primary/50 bg-pastel-info/45"
+                    : "border-border/80 bg-card",
                 )}
               >
-                <Text
-                  numberOfLines={1}
-                  className={cn(
-                    "text-caption font-semibold",
-                    active ? "text-white" : "text-foreground/80",
-                  )}
-                >
-                  {item.label}
-                </Text>
-                {item.count !== undefined ? (
-                  <Text
-                    numberOfLines={1}
+                <View className="flex-row items-center justify-between">
+                  <View className="size-7 items-center justify-center rounded-lg bg-pastel-info">
+                    <Icon as={Clock} size={14} className="text-primary" />
+                  </View>
+                  <View
                     className={cn(
-                      "text-micro font-semibold",
-                      active ? "text-white/80" : "text-muted-foreground",
+                      "size-4 items-center justify-center rounded-full border",
+                      billabilityFilter === "all"
+                        ? "border-primary bg-primary"
+                        : "border-border",
                     )}
                   >
-                    {item.count}
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
+                    {billabilityFilter === "all" ? (
+                      <View className="size-1.5 rounded-full bg-white" />
+                    ) : null}
+                  </View>
+                </View>
 
-        {/* Pill Search Bar + Circular Filter Button */}
-        <View className="flex-row items-center gap-2">
-          <View className="flex-1 flex-row items-center rounded-full border border-border/80 bg-card px-3.5">
-            <Icon as={Search} size={16} className="text-muted-foreground" />
+                <View className="mt-2.5 gap-0.5">
+                  <Text
+                    numberOfLines={1}
+                    className="text-lg font-bold tracking-tight text-foreground"
+                  >
+                    {formatHours(totals.actual_minutes)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-micro font-medium text-muted-foreground"
+                  >
+                    Total · {totals.worked_days}d
+                  </Text>
+                </View>
+              </Pressable>
+
+              {/* 2. Billable */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: billabilityFilter === "billable",
+                }}
+                onPress={() => {
+                  setBillabilityFilter((prev) =>
+                    prev === "billable" ? "all" : "billable",
+                  );
+                  setSelected([]);
+                }}
+                className={cn(
+                  "flex-1 justify-between rounded-2xl border p-3 shadow-xs shadow-black/5",
+                  billabilityFilter === "billable"
+                    ? "border-success/50 bg-pastel-success/45"
+                    : "border-border/80 bg-card",
+                )}
+              >
+                <View className="flex-row items-center justify-between">
+                  <View className="size-7 items-center justify-center rounded-lg bg-pastel-success">
+                    <Icon as={Briefcase} size={14} className="text-success" />
+                  </View>
+                  <View
+                    className={cn(
+                      "size-4 items-center justify-center rounded-full border",
+                      billabilityFilter === "billable"
+                        ? "border-success bg-success"
+                        : "border-border",
+                    )}
+                  >
+                    {billabilityFilter === "billable" ? (
+                      <View className="size-1.5 rounded-full bg-white" />
+                    ) : null}
+                  </View>
+                </View>
+
+                <View className="mt-2.5 gap-0.5">
+                  <Text
+                    numberOfLines={1}
+                    className="text-lg font-bold tracking-tight text-foreground"
+                  >
+                    {formatHours(totals.billable_minutes)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-micro font-medium text-muted-foreground"
+                  >
+                    Billable
+                  </Text>
+                </View>
+              </Pressable>
+
+              {/* 3. Non-billable */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: billabilityFilter === "non_billable",
+                }}
+                onPress={() => {
+                  setBillabilityFilter((prev) =>
+                    prev === "non_billable" ? "all" : "non_billable",
+                  );
+                  setSelected([]);
+                }}
+                className={cn(
+                  "flex-1 justify-between rounded-2xl border p-3 shadow-xs shadow-black/5",
+                  billabilityFilter === "non_billable"
+                    ? "border-warning/50 bg-pastel-warning/45"
+                    : "border-border/80 bg-card",
+                )}
+              >
+                <View className="flex-row items-center justify-between">
+                  <View className="size-7 items-center justify-center rounded-lg bg-pastel-warning">
+                    <Icon as={Layers} size={14} className="text-warning" />
+                  </View>
+                  <View
+                    className={cn(
+                      "size-4 items-center justify-center rounded-full border",
+                      billabilityFilter === "non_billable"
+                        ? "border-warning bg-warning"
+                        : "border-border",
+                    )}
+                  >
+                    {billabilityFilter === "non_billable" ? (
+                      <View className="size-1.5 rounded-full bg-white" />
+                    ) : null}
+                  </View>
+                </View>
+
+                <View className="mt-2.5 gap-0.5">
+                  <Text
+                    numberOfLines={1}
+                    className="text-lg font-bold tracking-tight text-foreground"
+                  >
+                    {formatHours(totals.non_billable_minutes)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-micro font-medium text-muted-foreground"
+                  >
+                    Non-billable
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* Date Range Selector Pill */}
+          <View className="flex-row items-center">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Date range: ${activeRangeLabel}`}
+              onPress={() => setDateSheetOpen(true)}
+              className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 active:bg-secondary/60"
+            >
+              <Icon as={Calendar} size={13} className="text-muted-foreground" />
+              <Text className="text-xs font-semibold text-foreground">
+                {activeRangeLabel}
+              </Text>
+              <Icon
+                as={ChevronDown}
+                size={13}
+                className="text-muted-foreground"
+              />
+            </Pressable>
+          </View>
+
+          {/* Consistent Search Input with Clear Button */}
+          <View className="h-11 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card px-3.5">
+            <Icon as={Search} size={15} className="text-muted-foreground" />
             <Input
               accessibilityLabel="Search time entries"
-              placeholder="Search person, project or note"
+              placeholder="Search by person, project, or note..."
               value={search}
               onChangeText={setSearch}
-              className="h-11 flex-1 border-0 bg-transparent px-2 text-sm shadow-none"
+              className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
             />
             {search.length > 0 ? (
               <Pressable
@@ -378,256 +540,352 @@ export default function HoursScreen() {
               </Pressable>
             ) : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Filter billability"
-            onPress={() => setFilterSheetOpen(true)}
-            className={cn(
-              "size-11 items-center justify-center rounded-full border active:bg-secondary/70",
-              billability !== "all"
-                ? "border-primary bg-pastel-info/55"
-                : "border-border/80 bg-card",
-            )}
-          >
-            <Icon
-              as={SlidersHorizontal}
-              size={17}
-              className={
-                billability !== "all" ? "text-primary" : "text-foreground"
-              }
-            />
-          </Pressable>
-        </View>
 
-        {billability !== "all" ? (
-          <View className="flex-row items-center">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setBillability("all")}
-              className="flex-row items-center gap-1.5 rounded-full bg-pastel-info px-3 py-1"
-            >
-              <Text className="text-xs font-semibold text-primary">
-                {billability === "billable"
-                  ? "Billable only"
-                  : "Non-billable only"}
-              </Text>
-              <Icon as={X} size={12} className="text-primary" />
-            </Pressable>
-          </View>
-        ) : null}
-
-        <ApiFeedback
-          error={
-            entriesQuery.error ??
-            summary.error ??
-            queueCounts.error ??
-            actions.approve.error ??
-            actions.returnEntries.error ??
-            actions.invoice.error
-          }
-          loading={entriesQuery.isLoading || summary.isLoading}
-          skeletonVariant="cards"
-        />
-
-        {!entriesQuery.isLoading && entries.length === 0 ? (
-          <EmptyState
-            icon={Clock}
-            title="No time entries found"
-            description="Try switching review queues, date range, or clearing your search."
+          <ApiFeedback
+            error={
+              entriesQuery.error ??
+              summary.error ??
+              queueCounts.error ??
+              actions.approve.error ??
+              actions.returnEntries.error ??
+              actions.invoice.error
+            }
+            loading={entriesQuery.isLoading || summary.isLoading}
+            skeletonVariant="cards"
           />
-        ) : null}
 
-        {/* Time Entry Cards */}
-        <View className="gap-2.5">
-          {entries.map((entry) => {
-            const pill = statusPillTone(entry);
-            const selectable = canReview && entry.review_status === "pending";
-            const isSelected = selectable && selected.includes(entry.id);
-            const canMarkInvoiced =
-              canInvoice &&
-              entry.review_status === "approved" &&
-              entry.billing_status === "unbilled" &&
-              entry.billability === "billable";
-            const subtitle = [
-              entry.milestone?.name || entry.project?.name,
-              entry.work_item?.title || entry.work_note,
-            ]
-              .filter(Boolean)
-              .join(" · ");
+          {!entriesQuery.isLoading && entries.length === 0 ? (
+            <EmptyState
+              icon={Clock}
+              title="No time entries found"
+              description="Try switching review queues, date range, or clearing your search."
+            />
+          ) : null}
 
-            return (
-              <Pressable
-                key={entry.id}
-                accessibilityRole={selectable ? "checkbox" : "button"}
-                accessibilityState={
-                  selectable ? { checked: isSelected } : undefined
-                }
-                accessibilityLabel={
-                  selectable
-                    ? `Select time entry ${entry.id}`
-                    : `${entry.person?.full_name ?? "Member"} ${formatHours(entry.minutes)}`
-                }
-                disabled={!selectable}
-                onPress={() => {
-                  if (selectable) toggleSelected(entry.id);
-                }}
-                className={cn(
-                  "rounded-2xl border bg-card px-3.5 py-3",
-                  isSelected
-                    ? "border-primary bg-pastel-info/15"
-                    : "border-border/75",
-                )}
-              >
-                <View className="flex-row items-start gap-3">
-                  {selectable ? (
-                    <View
-                      className={cn(
-                        "mt-0.5 size-6 items-center justify-center rounded-full border",
-                        isSelected
-                          ? "border-primary bg-primary"
-                          : "border-border bg-card",
-                      )}
-                    >
-                      {isSelected ? (
-                        <Icon as={Check} size={13} className="text-white" />
-                      ) : null}
+          {/* 2-Band Time Entry Cards */}
+          <View className="gap-3">
+            {entries.map((entry) => {
+              const pill = statusPillTone(entry);
+              const isSelected = selected.includes(entry.id);
+              const isPendingReview =
+                canReview && entry.review_status === "pending";
+              const isInvoiceable =
+                canInvoice &&
+                entry.review_status === "approved" &&
+                entry.billing_status === "unbilled" &&
+                entry.billability === "billable";
+
+              const personName = entry.person?.full_name ?? "Member";
+              const personObj = entry.person
+                ? {
+                    id: entry.person.id ?? entry.id,
+                    name: personName,
+                    image:
+                      (
+                        entry.person as {
+                          image?: string | null;
+                          avatar_url?: string | null;
+                        }
+                      ).image ??
+                      (entry.person as { avatar_url?: string | null })
+                        .avatar_url ??
+                      null,
+                  }
+                : null;
+
+              const rawWorkTitle = entry.work_item?.title?.trim();
+              const hasRealWorkItem =
+                Boolean(rawWorkTitle) &&
+                rawWorkTitle?.toLowerCase() !== "time entry";
+              const cleanNote = entry.work_note?.trim() || "";
+
+              const primaryHeadline = hasRealWorkItem
+                ? `${entry.work_item?.key ? `${entry.work_item.key} · ` : ""}${rawWorkTitle}`
+                : cleanNote || "Logged work session";
+
+              const secondaryNote =
+                hasRealWorkItem &&
+                cleanNote &&
+                cleanNote.toLowerCase() !== rawWorkTitle?.toLowerCase()
+                  ? cleanNote
+                  : null;
+
+              const projectBreadcrumb = [
+                entry.project?.name ?? "Project",
+                entry.milestone?.name,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+
+              const toggleSelect = () => {
+                if (!isPendingReview) return;
+                setSelected((previous) =>
+                  previous.includes(entry.id)
+                    ? previous.filter((id) => id !== entry.id)
+                    : [...previous, entry.id],
+                );
+              };
+
+              return (
+                <Pressable
+                  key={entry.id}
+                  accessibilityRole={isPendingReview ? "checkbox" : undefined}
+                  accessibilityState={
+                    isPendingReview ? { checked: isSelected } : undefined
+                  }
+                  disabled={!isPendingReview}
+                  onPress={toggleSelect}
+                  className={cn(
+                    "overflow-hidden rounded-2xl border bg-card shadow-xs shadow-black/5",
+                    isSelected
+                      ? "border-primary bg-pastel-info/20"
+                      : "border-border/80",
+                    isPendingReview && "active:opacity-95",
+                  )}
+                >
+                  {/* Top Band: Selection + Title-First Headline + Status Pill + Project Breadcrumb */}
+                  <View className="gap-2 px-4 pb-3 pt-3.5">
+                    <View className="flex-row items-start justify-between gap-2.5">
+                      <View className="min-w-0 flex-1 flex-row items-start gap-2.5">
+                        {isPendingReview ? (
+                          <Checkbox
+                            accessibilityLabel={`Select time entry ${entry.id}`}
+                            checked={isSelected}
+                            onCheckedChange={toggleSelect}
+                            className="mt-0.5 size-5 rounded-full"
+                          />
+                        ) : null}
+
+                        <Text
+                          numberOfLines={2}
+                          className="flex-1 text-subhead font-bold leading-5 text-foreground"
+                        >
+                          {primaryHeadline}
+                        </Text>
+                      </View>
+
+                      <View
+                        className={cn(
+                          "overflow-hidden rounded-[999px] px-2.5 py-0.5",
+                          pill.bg,
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "bg-transparent text-micro font-semibold",
+                            pill.text,
+                          )}
+                        >
+                          {pill.label}
+                        </Text>
+                      </View>
                     </View>
-                  ) : null}
 
-                  <View className="min-w-0 flex-1 gap-1">
-                    <View className="flex-row items-start justify-between gap-2">
+                    {secondaryNote ? (
                       <Text
                         numberOfLines={2}
-                        className="flex-1 text-subhead font-bold leading-5 text-foreground"
+                        className="text-xs leading-4 text-muted-foreground"
                       >
-                        {entry.person?.full_name ?? "Member"}
-                      </Text>
-                      <Text className="text-subhead font-bold text-brand-navy dark:text-primary">
-                        {formatHours(entry.minutes)}
-                      </Text>
-                    </View>
-
-                    {subtitle ? (
-                      <Text
-                        numberOfLines={1}
-                        className="text-xs text-muted-foreground"
-                      >
-                        {subtitle}
+                        {secondaryNote}
                       </Text>
                     ) : null}
 
-                    <View className="mt-1 flex-row items-center justify-between gap-2">
-                      <View className="flex-row flex-wrap items-center gap-2">
-                        <View className="flex-row items-center gap-1">
-                          <Icon
-                            as={Calendar}
-                            size={12}
-                            className="text-muted-foreground"
-                          />
-                          <Text className="text-xs text-muted-foreground">
-                            {formatEntryDate(entry)}
-                          </Text>
-                        </View>
-                        <Badge
-                          variant="secondary"
-                          className={cn(
-                            "rounded-full border-0 px-2.5 py-0.5",
-                            pill.bg,
-                          )}
-                        >
-                          <Text
-                            className={cn("text-micro font-semibold", pill.text)}
-                          >
-                            {pill.label}
-                          </Text>
-                        </Badge>
-                      </View>
-
-                      {canMarkInvoiced ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 gap-1 rounded-full px-2.5"
-                          disabled={actions.invoice.isPending}
-                          onPress={() => {
-                            const defaultRef = `INV-${entry.work_date.replace(/-/g, "")}`;
-                            setActionInput(defaultRef);
-                            setActionInputError(null);
-                            setActionModal({
-                              kind: "invoice",
-                              entryIds: [entry.id],
-                              defaultRef,
-                            });
-                          }}
-                        >
-                          <Icon
-                            as={Receipt}
-                            size={12}
-                            className="text-foreground"
-                          />
-                          <Text className="text-micro font-semibold">
-                            Invoice
-                          </Text>
-                        </Button>
-                      ) : null}
+                    <View className="flex-row items-center gap-1.5">
+                      <Icon
+                        as={FolderKanban}
+                        size={12}
+                        className="text-muted-foreground"
+                      />
+                      <Text
+                        numberOfLines={1}
+                        className="flex-1 text-xs text-muted-foreground"
+                      >
+                        {projectBreadcrumb}
+                      </Text>
                     </View>
                   </View>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
 
-        <LoadMore {...entriesQuery} />
-      </ScrollView>
+                  {/* Tinted Footer Strip: Hours + Billability + Date on Left, Person Avatar on Right */}
+                  <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
+                    <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+                      <View className="flex-row items-center gap-1 overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
+                        <Icon as={Clock} size={11} className="text-primary" />
+                        <Text className="bg-transparent text-micro font-bold text-primary">
+                          {formatHours(entry.minutes)}
+                        </Text>
+                      </View>
 
-      {/* Sticky Bulk Action Bar */}
-      {canReview && selectedIds.length > 0 ? (
-        <View
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-          className="flex-row items-center gap-3 border-t border-border/75 bg-card px-4 pt-3"
-        >
-          <View className="flex-1">
-            <Text className="text-sm font-bold text-foreground">
-              {selectedIds.length} selected
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              {formatHours(selectedMinutes)}
-            </Text>
+                      <View
+                        className={cn(
+                          "overflow-hidden rounded-[999px] px-2 py-0.5",
+                          entry.billability === "billable"
+                            ? "bg-pastel-success"
+                            : "bg-muted",
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "bg-transparent text-micro font-semibold",
+                            entry.billability === "billable"
+                              ? "text-success"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {entry.billability === "billable"
+                            ? "Billable"
+                            : "Non-billable"}
+                        </Text>
+                      </View>
+
+                      <Text
+                        numberOfLines={1}
+                        className="text-micro font-medium text-muted-foreground"
+                      >
+                        {formatEntryDate(entry)}
+                      </Text>
+                    </View>
+
+                    {personObj ? (
+                      <View className="flex-row items-center gap-1.5 pl-1">
+                        <BoardAvatars people={[personObj]} max={1} />
+                        <Text
+                          numberOfLines={1}
+                          className="max-w-24 text-micro font-semibold text-foreground"
+                        >
+                          {personName.split(" ")[0]}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Action Row (Pending Review or Ready to Invoice) */}
+                  {isPendingReview ? (
+                    <View className="flex-row gap-2 border-t border-border/50 bg-card px-4 py-2.5">
+                      <Button
+                        variant="navy"
+                        size="sm"
+                        className="h-9 flex-1 rounded-xl"
+                        disabled={actions.approve.isPending}
+                        onPress={() => actions.approve.mutate([entry.id])}
+                      >
+                        <Icon
+                          as={CheckCircle2}
+                          size={14}
+                          className="text-white"
+                        />
+                        <Text className="text-xs font-semibold text-white">
+                          Approve
+                        </Text>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 flex-1 gap-1.5 rounded-xl border-border/80"
+                        disabled={actions.returnEntries.isPending}
+                        onPress={() => {
+                          setActionInput("");
+                          setActionInputError(null);
+                          setActionModal({
+                            kind: "return",
+                            entryIds: [entry.id],
+                          });
+                        }}
+                      >
+                        <Icon
+                          as={RotateCcw}
+                          size={13}
+                          className="text-foreground"
+                        />
+                        <Text className="text-xs font-semibold text-foreground">
+                          Return
+                        </Text>
+                      </Button>
+                    </View>
+                  ) : isInvoiceable ? (
+                    <View className="flex-row border-t border-border/50 bg-card px-4 py-2.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 flex-1 gap-1.5 rounded-xl border-border/80"
+                        disabled={actions.invoice.isPending}
+                        onPress={() => {
+                          const defaultRef = `INV-${entry.work_date.slice(0, 10).replace(/-/g, "")}`;
+                          setActionInput(defaultRef);
+                          setActionInputError(null);
+                          setActionModal({
+                            kind: "invoice",
+                            entryIds: [entry.id],
+                            defaultRef,
+                          });
+                        }}
+                      >
+                        <Icon
+                          as={Receipt}
+                          size={13}
+                          className="text-foreground"
+                        />
+                        <Text className="text-xs font-semibold text-foreground">
+                          Mark invoiced
+                        </Text>
+                      </Button>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
-          <Button
-            variant="outline"
-            className="h-10 rounded-full px-5"
-            disabled={actions.returnEntries.isPending}
-            onPress={() => {
-              setActionInput("");
-              setActionInputError(null);
-              setActionModal({
-                kind: "return",
-                entryIds: selectedIds,
-                clearSelection: true,
-              });
-            }}
+
+          <LoadMore {...entriesQuery} />
+        </ScrollView>
+
+        {/* Safe-Area Sticky Bulk Action Bar */}
+        {canReview && selectedIds.length > 0 ? (
+          <View
+            style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            className="flex-row items-center gap-3 border-t border-border/75 bg-card px-4 pt-3"
           >
-            <Text className="text-sm font-semibold">Return</Text>
-          </Button>
-          <Button
-            variant="navy"
-            className="h-10 gap-1.5 rounded-full px-5"
-            disabled={
-              actions.approve.isPending || actions.returnEntries.isPending
-            }
-            onPress={() =>
-              actions.approve.mutate(selectedIds, {
-                onSuccess: () => setSelected([]),
-              })
-            }
-          >
-            <Icon as={Check} size={15} className="text-white" />
-            <Text className="text-sm font-semibold text-white">Approve</Text>
-          </Button>
-        </View>
-      ) : null}
+            <View className="flex-1">
+              <Text className="text-sm font-bold text-foreground">
+                {selectedIds.length} selected
+              </Text>
+              <Text className="text-xs text-muted-foreground">
+                {formatHours(selectedMinutes)}
+              </Text>
+            </View>
+            <Button
+              variant="outline"
+              className="h-10 rounded-full px-5"
+              disabled={actions.returnEntries.isPending}
+              onPress={() => {
+                setActionInput("");
+                setActionInputError(null);
+                setActionModal({
+                  kind: "return",
+                  entryIds: selectedIds,
+                  clearSelection: true,
+                });
+              }}
+            >
+              <Text className="text-sm font-semibold">Return</Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="h-10 gap-1.5 rounded-full px-5"
+              disabled={
+                actions.approve.isPending || actions.returnEntries.isPending
+              }
+              onPress={() =>
+                actions.approve.mutate(selectedIds, {
+                  onSuccess: () => setSelected([]),
+                })
+              }
+            >
+              <Icon as={Check} size={15} className="text-white" />
+              <Text className="text-sm font-semibold text-white">Approve</Text>
+            </Button>
+          </View>
+        ) : null}
+      </View>
 
       {/* Date Range Sheet */}
       <Dialog open={dateSheetOpen} onOpenChange={setDateSheetOpen}>
@@ -646,57 +904,6 @@ export default function HoursScreen() {
                     setDateRange(item.key);
                     setSelected([]);
                     setDateSheetOpen(false);
-                  }}
-                  className={cn(
-                    "flex-row items-center justify-between px-4 py-3.5 active:bg-secondary/60",
-                    idx > 0 && "border-t border-border/60",
-                  )}
-                >
-                  <Text
-                    className={cn(
-                      "text-sm",
-                      active
-                        ? "font-bold text-primary"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    {item.label}
-                  </Text>
-                  {active ? (
-                    <Icon as={Check} size={16} className="text-primary" />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </DialogContent>
-      </Dialog>
-
-      {/* Billability Filter Sheet */}
-      <Dialog open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-4">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-lg font-bold">
-              Filter entries
-            </DialogTitle>
-          </DialogHeader>
-          <View className="overflow-hidden rounded-2xl border border-border/80 bg-card">
-            {(
-              [
-                { key: "all", label: "All entries" },
-                { key: "billable", label: "Billable only" },
-                { key: "non_billable", label: "Non-billable only" },
-              ] as const
-            ).map((item, idx) => {
-              const active = billability === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setBillability(item.key);
-                    setSelected([]);
-                    setFilterSheetOpen(false);
                   }}
                   className={cn(
                     "flex-row items-center justify-between px-4 py-3.5 active:bg-secondary/60",

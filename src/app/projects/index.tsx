@@ -1,219 +1,501 @@
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
   AlertCircle,
-  ArrowLeft,
-  ChevronRight,
+  ArrowDownAZ,
+  Check,
+  ChevronDown,
   FolderKanban,
+  ListFilter,
   Search,
   Star,
+  X,
 } from "lucide-react-native";
-import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useMemo, useState } from "react";
+import {
+  LayoutAnimation,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FeatureScreen } from "@/components/layout/feature-screen";
 import { CardListSkeleton } from "@/components/ui/app-skeletons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  SheetScrollView,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { BoardAvatars } from "@/features/boards/board-ui";
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
+
+type ProjectSortKey = "default" | "title_asc" | "favorites_first";
+
+const SORT_OPTIONS: {
+  key: ProjectSortKey;
+  label: string;
+  description: string;
+  icon: typeof ListFilter;
+}[] = [
+  {
+    key: "default",
+    label: "Default order",
+    description: "Workspace project sequence",
+    icon: ListFilter,
+  },
+  {
+    key: "title_asc",
+    label: "Title (A → Z)",
+    description: "Alphabetical order by project name",
+    icon: ArrowDownAZ,
+  },
+  {
+    key: "favorites_first",
+    label: "Favorites first",
+    description: "Starred projects pinned to the top",
+    icon: Star,
+  },
+];
 
 export default function ProjectsListScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
+  const insets = useSafeAreaInsets();
 
   const { data, isLoading, isRefetching, isError, error, refetch } =
     useBusinessUnitProjects(unitId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"active" | "all">("active");
+  const [sortBy, setSortBy] = useState<ProjectSortKey>("default");
+  const [sortSheetOpen, setSortSheetOpen] = useState(false);
 
-  const projects = (data ?? []).filter((p) => {
-    if (filter === "active" && !p.active) return false;
+  const allProjects = useMemo(() => data ?? [], [data]);
+  const activeCount = useMemo(
+    () => allProjects.filter((p) => p.active).length,
+    [allProjects],
+  );
+  const totalCount = allProjects.length;
+
+  const projects = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      (p.title ?? "").toLowerCase().includes(q) ||
-      (p.description ?? "").toLowerCase().includes(q)
-    );
-  });
+    const filtered = allProjects.filter((p) => {
+      if (filter === "active" && !p.active) return false;
+      if (!q) return true;
+      return (
+        (p.title ?? "").toLowerCase().includes(q) ||
+        (p.description ?? "").toLowerCase().includes(q)
+      );
+    });
+
+    if (sortBy === "default") return filtered;
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "favorites_first") {
+        if (Boolean(a.is_favorite) !== Boolean(b.is_favorite)) {
+          return a.is_favorite ? -1 : 1;
+        }
+      }
+      return (a.title ?? "").localeCompare(b.title ?? "");
+    });
+  }, [allProjects, filter, search, sortBy]);
+
+  const activeSortOption =
+    SORT_OPTIONS.find((opt) => opt.key === sortBy) ?? SORT_OPTIONS[0];
 
   return (
-    <View className="flex-1 bg-muted dark:bg-background">
-      <StatusBar style="light" />
-      <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
-        <SafeAreaView
-          edges={["top"]}
-          className="flex-row items-center gap-3 px-4 py-3"
+    <FeatureScreen
+      title="Projects"
+      subtitle={`${selectedWorkspace.name} · ${activeCount} active`}
+    >
+      <View className="flex-1 bg-background">
+        {/* Sticky Flush Underline Mother Tab Bar */}
+        <Tabs
+          value={filter}
+          onValueChange={(next) =>
+            setFilter(next === "all" ? "all" : "active")
+          }
         >
-          <Button
-            variant="navyGhost"
-            size="icon"
-            className="size-10"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-          >
-            <Icon as={ArrowLeft} size={20} className="text-white" />
-          </Button>
-          <View className="flex-1">
-            <Text className="text-base font-bold text-white">Projects</Text>
-            <Text className="text-xs text-blue-200">
-              {selectedWorkspace.name}
-            </Text>
-          </View>
-        </SafeAreaView>
-
-        <View className="flex-1 overflow-hidden rounded-t-2xl bg-background">
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="gap-4 px-5 pb-10 pt-5"
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              <RefreshControl
-                refreshing={isRefetching}
-                onRefresh={() => void refetch()}
-              />
-            }
-          >
-            <View className="border-input bg-card h-12 flex-row items-center rounded-xl border px-3.5">
-              <Icon
-                as={Search}
-                size={18}
-                className="text-muted-foreground mr-2.5"
-              />
-              <Input
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search projects..."
-                className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
-              />
-            </View>
-
-            <Tabs
-              value={filter}
-              onValueChange={(next) =>
-                setFilter(next === "all" ? "all" : "active")
-              }
-            >
-              <TabsList className="w-full">
-                <TabsTrigger value="active" className="flex-1">
-                  <Text>Active</Text>
-                </TabsTrigger>
-                <TabsTrigger value="all" className="flex-1">
-                  <Text>All Projects</Text>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            {isError ? (
-              <Card className="rounded-2xl border-destructive/30 bg-destructive/5 py-0 shadow-none">
-                <CardContent className="gap-3 p-4">
-                  <View className="flex-row items-center gap-2">
-                    <Icon
-                      as={AlertCircle}
-                      size={18}
-                      className="text-destructive"
-                    />
-                    <Text className="flex-1 text-sm text-destructive">
-                      {getApiErrorMessage(error, "Unable to load projects.")}
-                    </Text>
-                  </View>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => void refetch()}
-                  >
-                    <Text>Retry</Text>
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : null}
-
-            {isLoading && !data ? <CardListSkeleton count={3} /> : null}
-
-            {projects.map((project) => (
-              <Card
-                key={project.id}
-                className="rounded-2xl border-border/70 py-0 shadow-none"
-              >
-                <Button
-                  variant="ghost"
-                  className="h-auto justify-start gap-3 rounded-2xl p-4"
-                  onPress={() => router.push(`/projects/${project.id}`)}
+          <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
+            {(
+              [
+                {
+                  key: "active" as const,
+                  label: "Active",
+                  count: data ? activeCount : undefined,
+                },
+                {
+                  key: "all" as const,
+                  label: "All Projects",
+                  count: data ? totalCount : undefined,
+                },
+              ] as const
+            ).map((item) => {
+              const active = filter === item.key;
+              return (
+                <TabsTrigger
+                  key={item.key}
+                  value={item.key}
+                  className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
                 >
-                  <View className="size-10 items-center justify-center rounded-xl bg-primary/10">
-                    <Icon as={FolderKanban} size={20} className="text-primary" />
-                  </View>
-                  <View className="flex-1 gap-1">
-                    <View className="flex-row items-center gap-2">
-                      <Text
-                        className="flex-1 text-sm font-semibold"
-                        numberOfLines={1}
-                      >
-                        {project.title}
-                      </Text>
-                      {project.is_favorite ? (
-                        <Icon as={Star} size={14} className="text-warning" />
-                      ) : null}
-                    </View>
-                    <View className="flex-row items-center gap-2">
-                      <Badge
-                        variant="secondary"
-                        className={
-                          project.active
-                            ? "border-0 bg-success/12 px-2 py-0.5"
-                            : "border-0 bg-muted px-2 py-0.5"
-                        }
+                  <View className="flex-row items-center justify-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        active
+                          ? "text-sm font-bold text-foreground"
+                          : "text-sm font-medium text-muted-foreground"
+                      }
+                    >
+                      {item.label}
+                    </Text>
+                    {item.count !== undefined ? (
+                      <View
+                        className={cn(
+                          "min-w-5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
+                          active ? "bg-pastel-info" : "bg-muted",
+                        )}
                       >
                         <Text
-                          className={
-                            project.active
-                              ? "text-micro font-semibold text-success"
-                              : "text-micro font-medium text-muted-foreground"
-                          }
+                          className={cn(
+                            "text-micro font-bold leading-none",
+                            active ? "text-primary" : "text-muted-foreground",
+                          )}
                         >
-                          {project.active ? "Active" : "Inactive"}
+                          {item.count > 99 ? "99+" : item.count}
                         </Text>
-                      </Badge>
-                      {project.description ? (
-                        <Text
-                          className="flex-1 text-xs text-muted-foreground"
-                          numberOfLines={1}
-                        >
-                          {project.description}
-                        </Text>
-                      ) : null}
-                    </View>
+                      </View>
+                    ) : null}
                   </View>
+                  {active ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+                    />
+                  ) : null}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
+
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-3 px-4 pt-3.5"
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+          }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => void refetch()}
+            />
+          }
+        >
+          {/* Consistent Search Input with Clear Button */}
+          <View className="h-11 flex-row items-center gap-2 rounded-2xl border border-border/80 bg-card px-3.5">
+            <Icon as={Search} size={15} className="text-muted-foreground" />
+            <Input
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search projects..."
+              accessibilityLabel="Search projects"
+              className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+              returnKeyType="search"
+            />
+            {search.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear project search"
+                onPress={() => setSearch("")}
+                className="size-6 items-center justify-center rounded-full bg-secondary"
+              >
+                <Icon as={X} size={12} className="text-muted-foreground" />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {/* Result Count & Sort Trigger Row */}
+          {allProjects.length > 0 ? (
+            <View className="flex-row items-center justify-between px-0.5">
+              <Text className="text-xs font-medium text-muted-foreground">
+                Showing {projects.length}{" "}
+                {projects.length === 1 ? "project" : "projects"}
+              </Text>
+
+              {projects.length > 1 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open project sort options"
+                  onPress={() => setSortSheetOpen(true)}
+                  className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 active:bg-secondary/50"
+                >
                   <Icon
-                    as={ChevronRight}
-                    size={18}
+                    as={activeSortOption.icon}
+                    size={12}
+                    className="text-primary"
+                  />
+                  <Text className="text-micro font-semibold text-foreground">
+                    {activeSortOption.label}
+                  </Text>
+                  <Icon
+                    as={ChevronDown}
+                    size={12}
                     className="text-muted-foreground"
                   />
-                </Button>
-              </Card>
-            ))}
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
-            {!isLoading && !isError && projects.length === 0 ? (
-              <Card className="rounded-2xl py-0 shadow-none">
-                <CardContent className="items-center p-6">
-                  <Text className="text-sm text-muted-foreground">
-                    No matching projects found.
+          {isError ? (
+            <View className="gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
+              <View className="flex-row items-center gap-2">
+                <Icon
+                  as={AlertCircle}
+                  size={18}
+                  className="text-destructive"
+                />
+                <Text className="flex-1 text-sm text-destructive">
+                  {getApiErrorMessage(error, "Unable to load projects.")}
+                </Text>
+              </View>
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start rounded-xl bg-card"
+                onPress={() => void refetch()}
+              >
+                <Text>Retry</Text>
+              </Button>
+            </View>
+          ) : null}
+
+          {isLoading && !data ? <CardListSkeleton count={3} /> : null}
+
+          {/* Unified 2-Band Project Cards */}
+          {projects.map((project) => {
+            const rawProject = project as typeof project & {
+              members?: {
+                id: number;
+                full_name?: string;
+                name?: string;
+                image?: string | null;
+                avatar_url?: string | null;
+              }[];
+              milestones_count?: number;
+              progress_percent?: number;
+            };
+            const cleanDesc = rawProject.description?.trim() || "";
+            const hasDistinctDescription =
+              Boolean(cleanDesc) &&
+              cleanDesc.toLowerCase() !== project.title.trim().toLowerCase();
+            const members = rawProject.members ?? [];
+
+            return (
+              <Pressable
+                key={project.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open project ${project.title}`}
+                onPress={() => router.push(`/projects/${project.id}`)}
+                className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
+              >
+                {/* Top Band: Folder Squircle + Title + Star + Status Pill + Distinct Description */}
+                <View className="gap-2.5 px-4 pb-3 pt-3.5">
+                  <View className="flex-row items-center gap-3">
+                    <View className="size-10 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                      <Icon
+                        as={FolderKanban}
+                        size={19}
+                        className="text-primary"
+                      />
+                    </View>
+
+                    <View className="min-w-0 flex-1 gap-1">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                          <Text
+                            className="shrink text-subhead font-bold text-foreground"
+                            numberOfLines={1}
+                          >
+                            {project.title}
+                          </Text>
+                          {project.is_favorite ? (
+                            <Icon
+                              as={Star}
+                              size={13}
+                              className="shrink-0 text-amber-500"
+                              fill="#f59e0b"
+                            />
+                          ) : null}
+                        </View>
+
+                        <View
+                          className={cn(
+                            "shrink-0 overflow-hidden rounded-[999px] px-2.5 py-0.5",
+                            project.active ? "bg-pastel-success" : "bg-muted",
+                          )}
+                        >
+                          <Text
+                            className={cn(
+                              "bg-transparent text-micro font-semibold",
+                              project.active
+                                ? "text-success"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {project.active ? "Active" : "Inactive"}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {hasDistinctDescription ? (
+                        <Text
+                          className="text-xs leading-4 text-muted-foreground"
+                          numberOfLines={2}
+                        >
+                          {cleanDesc}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+
+                {/* Tinted Footer Strip: Workspace & Milestone Info on Left, Team Avatars on Right */}
+                <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
+                  <Text
+                    numberOfLines={1}
+                    className="text-micro font-medium text-muted-foreground"
+                  >
+                    {selectedWorkspace.name}
+                    {typeof rawProject.milestones_count === "number"
+                      ? ` · ${rawProject.milestones_count} milestones`
+                      : ""}
                   </Text>
-                </CardContent>
-              </Card>
-            ) : null}
-          </ScrollView>
-        </View>
+
+                  {members.length > 0 ? (
+                    <BoardAvatars people={members} max={3} />
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+
+          {!isLoading && !isError && projects.length === 0 ? (
+            <EmptyState
+              icon={FolderKanban}
+              title="No projects found"
+              description={
+                search.trim()
+                  ? "Try clearing your search or switching to All Projects."
+                  : filter === "active"
+                    ? "There are no active projects in this workspace right now."
+                    : "No projects have been created in this workspace yet."
+              }
+            />
+          ) : null}
+        </ScrollView>
       </View>
-    </View>
+
+      {/* Bottom Sheet for Project Sorting Options */}
+      <Dialog open={sortSheetOpen} onOpenChange={setSortSheetOpen}>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+            <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+              Sort projects
+            </DialogTitle>
+            <Text className="text-xs text-muted-foreground">
+              Choose how projects are ordered
+            </Text>
+          </DialogHeader>
+
+          <SheetScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-1.5 pb-2"
+          >
+            {SORT_OPTIONS.map((option) => {
+              const selected = sortBy === option.key;
+              return (
+                <Pressable
+                  key={option.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    LayoutAnimation.configureNext(
+                      LayoutAnimation.Presets.easeInEaseOut,
+                    );
+                    setSortBy(option.key);
+                    setSortSheetOpen(false);
+                  }}
+                  className={cn(
+                    "flex-row items-center gap-3 rounded-2xl border px-3.5 py-3 active:bg-secondary/40",
+                    selected
+                      ? "border-primary/45 bg-pastel-info/45"
+                      : "border-border/75 bg-card",
+                  )}
+                >
+                  <View
+                    className={cn(
+                      "size-9 items-center justify-center rounded-xl",
+                      selected ? "bg-brand-navy" : "bg-muted/70",
+                    )}
+                  >
+                    <Icon
+                      as={option.icon}
+                      size={16}
+                      className={
+                        selected ? "text-white" : "text-muted-foreground"
+                      }
+                    />
+                  </View>
+
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <Text
+                      className={cn(
+                        "text-sm",
+                        selected
+                          ? "font-bold text-primary"
+                          : "font-semibold text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-micro text-muted-foreground"
+                    >
+                      {option.description}
+                    </Text>
+                  </View>
+
+                  {selected ? (
+                    <View className="size-6 items-center justify-center rounded-full bg-pastel-info">
+                      <Icon as={Check} size={13} className="text-primary" />
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </SheetScrollView>
+        </DialogContent>
+      </Dialog>
+    </FeatureScreen>
   );
 }

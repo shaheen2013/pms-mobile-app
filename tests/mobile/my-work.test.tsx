@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { cleanup, fireEvent, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { PropsWithChildren } from "react";
 import MyWorkScreen from "@/app/(app)/my-work";
 import { apiClient } from "@/lib/api/authenticated-client";
@@ -29,7 +30,16 @@ const request = jest.mocked(apiClient.request);
 let client: QueryClient;
 
 function Wrapper({ children }: PropsWithChildren) {
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, right: 0, bottom: 0, left: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
 }
 
 function dateKey(date: Date): string {
@@ -120,12 +130,12 @@ describe("My Work task list", () => {
       }),
     ]);
 
-    expect(await view.findByText("Overdue · 1")).toBeTruthy();
+    expect(await view.findByText("Overdue")).toBeTruthy();
     expect(view.getByText("3d overdue")).toBeTruthy();
-    expect(view.getByText("Today · 1")).toBeTruthy();
+    expect(view.getAllByText("Today").length).toBeGreaterThan(0);
     expect(view.getByText("1/4")).toBeTruthy();
-    expect(view.getByText("2")).toBeTruthy();
-    expect(view.getByText("Completed")).toBeTruthy();
+    expect(view.getAllByText("2").length).toBeGreaterThan(0);
+    expect(view.getAllByText("Completed").length).toBeGreaterThan(0);
     expect(view.queryByText("Completed task")).toBeNull();
 
     await fireEvent.press(view.getByRole("button", { name: /Completed/ }));
@@ -144,7 +154,7 @@ describe("My Work task list", () => {
     expect(view.queryByText("API documentation")).toBeNull();
 
     await fireEvent.changeText(view.getByLabelText("Search my tasks"), "");
-    await fireEvent.press(view.getByLabelText("Toggle task filters"));
+    await fireEvent.press(view.getByLabelText("Toggle priority filters"));
     await fireEvent.press(view.getByLabelText("Filter priority High"));
     expect(view.getByText("Wireframes")).toBeTruthy();
     expect(view.queryByText("API documentation")).toBeNull();

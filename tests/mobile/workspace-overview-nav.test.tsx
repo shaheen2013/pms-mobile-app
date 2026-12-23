@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { PropsWithChildren } from "react";
 
 import DashboardScreen from "@/app/(app)/home";
@@ -226,7 +227,16 @@ function Wrapper({ children }: PropsWithChildren) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, right: 0, bottom: 0, left: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
 }
 
 describe("Workspace Overview card navigation and screens", () => {
@@ -262,8 +272,10 @@ describe("Workspace Overview card navigation and screens", () => {
 
   test("WorkspaceSprintsScreen lists running/all sprints and opens milestone with sprintId", async () => {
     const screen = await render(<WorkspaceSprintsScreen />, { wrapper: Wrapper });
-    expect(screen.getByText("Running 1")).toBeTruthy();
-    expect(screen.getByText("All 2")).toBeTruthy();
+    expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+    expect(screen.getByText("All")).toBeTruthy();
+    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
+    expect(screen.getByText("2")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Sprint 9 — Payments"));
     expect(router.push).toHaveBeenCalledWith({
@@ -277,14 +289,16 @@ describe("Workspace Overview card navigation and screens", () => {
       },
     });
 
-    await fireEvent.press(screen.getByText("All 2"));
+    await fireEvent.press(screen.getByText("All"));
     expect(screen.getByText("Sprint 4 — Onboarding")).toBeTruthy();
   });
 
   test("WorkspaceTasksScreen lists in-progress/all tasks and navigates safely", async () => {
     const screen = await render(<WorkspaceTasksScreen />, { wrapper: Wrapper });
-    expect(screen.getByText("In Progress 1")).toBeTruthy();
-    expect(screen.getByText("All 2")).toBeTruthy();
+    expect(screen.getAllByText("In Progress").length).toBeGreaterThan(0);
+    expect(screen.getByText("All")).toBeTruthy();
+    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
+    expect(screen.getByText("2")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Refactor checkout webhook"));
     expect(router.push).toHaveBeenCalledWith({
@@ -298,7 +312,7 @@ describe("Workspace Overview card navigation and screens", () => {
       },
     });
 
-    await fireEvent.press(screen.getByText("All 2"));
+    await fireEvent.press(screen.getByText("All"));
     await fireEvent.press(screen.getByText("Audit invoice exports"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/milestones/[milestoneId]",
