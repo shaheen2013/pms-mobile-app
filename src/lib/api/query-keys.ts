@@ -107,6 +107,7 @@ export const qk = {
   },
 
   hours: (unitId: number) => ["hours", unitId] as const,
+  exports: (unitId: number) => ["exports", unitId] as const,
 
   notifications: {
     all: ["notifications"] as const,

@@ -141,6 +141,8 @@ function RootNavigator() {
           <Stack.Screen name="activity/index" />
           <Stack.Screen name="meetings/index" />
           <Stack.Screen name="meetings/[meetingId]" />
+          <Stack.Screen name="export-center/index" />
+          <Stack.Screen name="settings/index" />
         </Stack.Protected>
       </Stack>
       <NotificationBanner />

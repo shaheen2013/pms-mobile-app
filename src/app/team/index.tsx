@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import {
   ChevronRight,
   Crown,
@@ -65,10 +66,21 @@ function initialsFor(name: string): string {
     .join("");
 }
 
+function resolveTeamTab(raw?: string): TeamTab {
+  if (raw === "members" || raw === "roles" || raw === "clients") {
+    return raw;
+  }
+  return "members";
+}
+
 export default function TeamScreen() {
+  const params = useLocalSearchParams<{ tab?: string }>();
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const unitId = Number(selectedWorkspace.id);
-  const [tab, setTab] = useState<TeamTab>("members");
+  const [tabState, setTabState] = useState<{
+    param?: string;
+    value?: TeamTab;
+  }>({});
   const [search, setSearch] = useState("");
   const [selectedMember, setSelectedMember] = useState<UnitMembership | null>(
     null,
@@ -87,6 +99,33 @@ export default function TeamScreen() {
     !isReady ||
     can("pms.view_clientuser") ||
     can("pms.view_onboardclientuser");
+
+  const requestedTab =
+    tabState.param === params.tab && tabState.value
+      ? tabState.value
+      : resolveTeamTab(params.tab);
+  const tab: TeamTab =
+    requestedTab === "members" && !canMembers
+      ? canRoles
+        ? "roles"
+        : canClients
+          ? "clients"
+          : "members"
+      : requestedTab === "roles" && !canRoles
+        ? canMembers
+          ? "members"
+          : canClients
+            ? "clients"
+            : "roles"
+        : requestedTab === "clients" && !canClients
+          ? canMembers
+            ? "members"
+            : canRoles
+              ? "roles"
+              : "clients"
+          : requestedTab;
+  const setTab = (next: TeamTab) =>
+    setTabState({ param: params.tab, value: next });
 
   const memberships = useUnitMemberships(
     unitId,

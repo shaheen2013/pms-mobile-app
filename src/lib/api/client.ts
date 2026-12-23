@@ -24,6 +24,7 @@ export type RequestOptions = {
   body?: unknown;
   signal?: AbortSignal;
   timeoutMs?: number;
+  accept?: string;
 };
 
 function parseFieldErrors(details: unknown): DrfFieldErrors | null {
@@ -130,7 +131,9 @@ export function createApiClient({
           else query.set(name, value.map(scalar).join(({ csv: ',', ssv: ' ', tsv: '\t', pipes: '|' })[format] ?? ','));
         } else query.set(name, scalar(value as Scalar));
       }
-      const headers: Record<string, string> = { Accept: 'application/json' };
+      const headers: Record<string, string> = {
+        Accept: options.accept ?? 'application/json',
+      };
       const token = getAccessToken();
       if (token) {
         if (/[\r\n]/.test(token)) throw new ApiError('configuration');

@@ -16,7 +16,7 @@ import {
   Package,
   Settings,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Animated,
   Easing,
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -49,7 +50,8 @@ const WORKSPACE_SUB_OPTIONS = [
     icon: CreditCard,
     iconBg: "bg-pastel-info",
     iconColor: "text-primary",
-    route: "/billing",
+    route: "/hours",
+    permission: undefined,
   },
   {
     key: "boards",
@@ -58,6 +60,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-pastel-warning",
     iconColor: "text-warning",
     route: "/boards",
+    permission: undefined,
   },
   {
     key: "products",
@@ -65,7 +68,8 @@ const WORKSPACE_SUB_OPTIONS = [
     icon: Package,
     iconBg: "bg-pastel-planning",
     iconColor: "text-planning",
-    route: "/products",
+    route: "/projects",
+    permission: "pms.view_project",
   },
   {
     key: "blockers",
@@ -74,6 +78,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-destructive/12",
     iconColor: "text-destructive",
     route: "/blockers",
+    permission: undefined,
   },
   {
     key: "meetings",
@@ -82,6 +87,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-pastel-info",
     iconColor: "text-primary",
     route: "/meetings",
+    permission: "pms.view_meeting",
   },
   {
     key: "activity",
@@ -90,6 +96,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-pastel-success",
     iconColor: "text-success",
     route: "/activity",
+    permission: "pms.view_notification",
   },
   {
     key: "guidance",
@@ -98,6 +105,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-pastel-info",
     iconColor: "text-primary",
     route: "/playbooks",
+    permission: undefined,
   },
   {
     key: "credentials",
@@ -106,6 +114,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-pastel-warning",
     iconColor: "text-warning",
     route: "/vault",
+    permission: "pms.view_productcredential",
   },
   {
     key: "export-center",
@@ -114,6 +123,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-muted",
     iconColor: "text-foreground",
     route: "/export-center",
+    permission: undefined,
   },
   {
     key: "settings",
@@ -122,6 +132,7 @@ const WORKSPACE_SUB_OPTIONS = [
     iconBg: "bg-muted",
     iconColor: "text-muted-foreground",
     route: "/settings",
+    permission: undefined,
   },
 ] as const;
 
@@ -129,6 +140,7 @@ const WORKSPACE_SUB_OPTIONS = [
 export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
   const workspaces = useAuthStore((s) => s.workspaces);
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
+  const fetchWorkspaces = useAuthStore((s) => s.fetchWorkspaces);
   const selectWorkspace = useAuthStore((s) => s.selectWorkspace);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -146,15 +158,39 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
   const [panel1Height, setPanel1Height] = useState(0);
   const [panel2Height, setPanel2Height] = useState(0);
 
-  const slideAnim = useRef(new Animated.Value(0)).current;
+  const inspectingUnitId = inspectingWorkspace
+    ? Number(inspectingWorkspace.id)
+    : 0;
+  const inspectingPerms = useUnitPermissions(
+    Number.isFinite(inspectingUnitId) && inspectingUnitId > 0
+      ? inspectingUnitId
+      : 0,
+  );
+  const visibleSubOptions = WORKSPACE_SUB_OPTIONS.filter(
+    (item) =>
+      !item.permission ||
+      !inspectingPerms.isReady ||
+      inspectingPerms.can(item.permission),
+  );
+  const workspaceList =
+    workspaces.length > 0
+      ? workspaces
+      : selectedWorkspace.id
+        ? [selectedWorkspace]
+        : [];
 
-  useEffect(() => {
-    if (!open) {
+  const [slideAnim] = useState(() => new Animated.Value(0));
+
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      void fetchWorkspaces();
+    } else {
       slideAnim.setValue(0);
       setInspectingWorkspace(null);
       setPanel2Height(0);
     }
-  }, [open, slideAnim]);
+  }
 
   function openSubOptions(ws: { id: string; name: string }) {
     setInspectingWorkspace(ws);
@@ -182,7 +218,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
 
   function handleSelectWorkspace(id: string) {
     selectWorkspace(id);
-    setOpen(false);
+    handleOpenChange(false);
   }
 
   function handleSelectSubOption(route: string) {
@@ -192,7 +228,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
     ) {
       selectWorkspace(inspectingWorkspace.id);
     }
-    setOpen(false);
+    handleOpenChange(false);
     router.push(route as never);
   }
 
@@ -220,7 +256,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Switch workspace"
-        onPress={() => setOpen(true)}
+        onPress={() => handleOpenChange(true)}
         className="h-auto w-full flex-row items-center justify-between bg-muted/40 px-4 py-3 active:bg-muted/70"
       >
         <View className="min-w-0 flex-1 flex-row items-center pr-2">
@@ -245,7 +281,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
       </Pressable>
 
       {/* Bottom Sheet with Synchronized Height & Horizontal Slide */}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           variant="sheet"
           className="overflow-hidden px-5 pt-3"
@@ -297,7 +333,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
                 showsVerticalScrollIndicator={false}
                 contentContainerClassName="gap-2 pb-2"
               >
-                {workspaces.map((ws) => {
+                {workspaceList.map((ws) => {
                   const isActive = ws.id === selectedWorkspace.id;
                   return (
                     <View
@@ -416,7 +452,7 @@ export function WorkspaceSwitcher({ memberCount }: WorkspaceSwitcherProps) {
                   showsVerticalScrollIndicator={false}
                   contentContainerClassName="gap-1.5 pb-2"
                 >
-                  {WORKSPACE_SUB_OPTIONS.map((item) => (
+                  {visibleSubOptions.map((item) => (
                     <Pressable
                       key={item.key}
                       accessibilityRole="button"
