@@ -82,7 +82,7 @@ function getChannelPreview(channel: Channel): {
   const cleanDesc =
     channel.description?.trim() &&
     channel.description.trim().toLowerCase() !==
-      channel.name.trim().toLowerCase()
+      (channel.name ?? "").trim().toLowerCase()
       ? channel.description.trim()
       : null;
 

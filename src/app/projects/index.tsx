@@ -41,7 +41,7 @@ export default function ProjectsListScreen() {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
-      p.title.toLowerCase().includes(q) ||
+      (p.title ?? "").toLowerCase().includes(q) ||
       (p.description ?? "").toLowerCase().includes(q)
     );
   });

@@ -310,6 +310,7 @@ export default function TeamScreen() {
                   const tone = avatarToneFor(item.id);
                   const isYou =
                     Boolean(me.data?.email) &&
+                    Boolean(item.member.email) &&
                     item.member.email.toLowerCase() ===
                       me.data?.email?.toLowerCase();
                   return (

@@ -906,7 +906,7 @@ function BoardWorkspace({
                   member={member}
                   isCurrentUser={
                     Boolean(authEmail) &&
-                    member.user.email.toLowerCase() === authEmail.toLowerCase()
+                    member.user.email?.toLowerCase() === authEmail.toLowerCase()
                   }
                   showDivider={index > 0}
                 />
