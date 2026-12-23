@@ -6,6 +6,7 @@ import * as DialogPrimitive from "@rn-primitives/dialog";
 import { X } from "lucide-react-native";
 import * as React from "react";
 import {
+  PanResponder,
   Platform,
   ScrollView,
   Text,
@@ -20,13 +21,18 @@ import {
   type TargetedEvent,
   type ViewProps,
 } from "react-native";
-import {
+import Animated, {
   Easing,
   FadeIn,
   FadeOut,
   ReduceMotion,
+  runOnJS,
   SlideInDown,
   SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
@@ -41,6 +47,10 @@ const DialogClose = DialogPrimitive.Close;
 
 const FullWindowOverlay =
   Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
+
+const AnimatedDialogContent = Animated.createAnimatedComponent(
+  DialogPrimitive.Content,
+);
 
 interface SheetMetrics {
   sheetMaxHeight: number;
@@ -433,10 +443,62 @@ function DialogSheetContentInner({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   variant: "default" | "sheet";
 }) {
+  const { open, onOpenChange } = DialogPrimitive.useRootContext();
   const { sheetMaxHeight, sheetBottomPadding } = useDialogSheetMetrics();
+  const { height: windowHeight } = useWindowDimensions();
+  const dragY = useSharedValue(0);
+
+  React.useEffect(() => {
+    if (open) {
+      dragY.value = 0;
+    }
+  }, [open, dragY]);
+
+  const animatedSheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
+
+  const panResponder = React.useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: (evt) => {
+          return variant === "sheet" && evt.nativeEvent.locationY <= 44;
+        },
+        onMoveShouldSetPanResponder: (evt, gestureState) => {
+          if (variant !== "sheet") return false;
+          return (
+            evt.nativeEvent.locationY <= 64 &&
+            gestureState.dy > 6 &&
+            Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
+          );
+        },
+        onPanResponderMove: (_evt, gestureState) => {
+          dragY.value = gestureState.dy > 0 ? gestureState.dy : 0;
+        },
+        onPanResponderRelease: (_evt, gestureState) => {
+          if (gestureState.dy > 80 || gestureState.vy > 0.6) {
+            dragY.value = withTiming(
+              windowHeight,
+              { duration: 190, easing: Easing.out(Easing.cubic) },
+              (finished) => {
+                if (finished) {
+                  runOnJS(onOpenChange)(false);
+                }
+              },
+            );
+          } else {
+            dragY.value = withSpring(0, { damping: 18, stiffness: 220 });
+          }
+        },
+        onPanResponderTerminate: () => {
+          dragY.value = withSpring(0, { damping: 18, stiffness: 220 });
+        },
+      }),
+    [dragY, onOpenChange, variant, windowHeight],
+  );
 
   return (
-    <DialogPrimitive.Content
+    <AnimatedDialogContent
       className={cn(
         "bg-background border-border z-50 mx-auto flex w-full flex-col gap-4 border shadow-lg shadow-black/5",
         variant === "sheet"
@@ -459,15 +521,23 @@ function DialogSheetContentInner({
               paddingBottom: sheetBottomPadding,
             }
           : null,
+        variant === "sheet" ? animatedSheetStyle : null,
         style,
       ]}
       {...props}
     >
+      {variant === "sheet" ? (
+        <View
+          {...panResponder.panHandlers}
+          className="absolute inset-x-14 top-0 z-20 h-9 items-center justify-center"
+        />
+      ) : null}
+
       <>{children}</>
       <DialogPrimitive.Close
         className={cn(
           variant === "sheet"
-            ? "absolute right-4 top-5 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
+            ? "absolute right-4 top-5 z-30 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
             : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
           Platform.select({
             web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
@@ -483,9 +553,10 @@ function DialogSheetContentInner({
         />
         <Text className="sr-only">Close</Text>
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </AnimatedDialogContent>
   );
 }
+
 
 function DialogHeader({ className, ...props }: ViewProps) {
   return (

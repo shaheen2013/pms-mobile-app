@@ -2,15 +2,28 @@ import { router } from "expo-router";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   Calendar,
+  Check,
+  ChevronRight,
   CircleCheck,
   FolderKanban,
+  Globe,
   Plus,
   Search,
   X,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  FlatList,
+  LayoutAnimation,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureScreen } from "@/components/layout/feature-screen";
@@ -23,18 +36,12 @@ import {
   DialogHeader,
   DialogTitle,
   SheetScrollView,
+  useDialogSheetMetrics,
   useSheetScroll,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import { BoardAvatars } from "@/features/boards/board-ui";
@@ -98,11 +105,8 @@ export default function BlockersListScreen() {
       ? parsedUnitId
       : undefined;
   const insets = useSafeAreaInsets();
-  const { onInputFocus } = useSheetScroll();
 
   const [view, setView] = useState<BlockerView>("open");
-  const [sectionLimits, setSectionLimits] = useState<Record<string, number>>({});
-
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState<"all" | "sbu" | "product">(
     "all",
@@ -126,6 +130,11 @@ export default function BlockersListScreen() {
 
   const blockers = (blockersQuery.data ?? []) as BlockerRow[];
   const counts = countsQuery.data;
+
+  const canSubmit =
+    title.trim().length > 0 &&
+    needed.trim().length > 0 &&
+    (reportScope === "sbu" || Boolean(projectId));
 
   async function handleCreate() {
     if (!title.trim() || !needed.trim()) {
@@ -155,7 +164,7 @@ export default function BlockersListScreen() {
     }
   }
 
-  function renderBlockerCard(item: BlockerRow, keyPrefix = "") {
+  function renderBlockerCard(item: BlockerRow) {
     const ownerPerson = resolveBlockerOwnerPerson(item.owner);
     const isOpen = item.status === "open";
     const projectTitle = item.project_title || item.project_name || null;
@@ -163,13 +172,13 @@ export default function BlockersListScreen() {
 
     return (
       <Pressable
-        key={`${keyPrefix}${item.id}`}
+        key={String(item.id)}
         accessibilityRole="button"
         accessibilityLabel={`Open blocker ${item.title}`}
         onPress={() => router.push(`/blockers/${item.id}`)}
         className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
       >
-        {/* Top Band: Alert Icon + Title + Single-Layer Status Pill + Context */}
+        {/* Top Band: Alert Icon + Title + Pill Status Badge + Context */}
         <View className="gap-2.5 px-4 pb-3 pt-3.5">
           <View className="flex-row items-start gap-3">
             <View
@@ -196,7 +205,7 @@ export default function BlockersListScreen() {
 
                 <View
                   className={cn(
-                    "rounded-full px-2.5 py-0.5",
+                    "overflow-hidden rounded-[999px] px-2.5 py-0.5",
                     isOpen ? "bg-destructive/12" : "bg-pastel-success",
                   )}
                 >
@@ -275,11 +284,6 @@ export default function BlockersListScreen() {
     );
   }
 
-  const totalCount =
-    typeof counts?.open === "number" && typeof counts?.resolved === "number"
-      ? counts.open + counts.resolved
-      : undefined;
-
   return (
     <FeatureScreen
       title="Blockers"
@@ -308,7 +312,6 @@ export default function BlockersListScreen() {
           <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
             {(
               [
-                
                 { key: "open" as const, label: "Open", count: counts?.open },
                 {
                   key: "resolved" as const,
@@ -320,7 +323,6 @@ export default function BlockersListScreen() {
                   label: "Mine",
                   count: (counts as { mine?: number } | undefined)?.mine,
                 },
-                
               ] as const
             ).map((item) => {
               const selected = view === item.key;
@@ -343,21 +345,20 @@ export default function BlockersListScreen() {
                     </Text>
                     {item.count !== undefined ? (
                       <View
-  className={cn(
-    "min-w-5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
-    selected ? "bg-pastel-info" : "bg-muted",
-  )}
->
-  <Text
-    className={cn(
-      "text-micro font-bold leading-none",
-      selected ? "text-primary" : "text-muted-foreground",
-    )}
-  >
-    {item.count > 99 ? "99+" : item.count}
-  </Text>
-</View>
-
+                        className={cn(
+                          "min-w-5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
+                          selected ? "bg-pastel-info" : "bg-muted",
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "text-micro font-bold leading-none",
+                            selected ? "text-primary" : "text-muted-foreground",
+                          )}
+                        >
+                          {item.count > 99 ? "99+" : item.count}
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
                   {selected ? (
@@ -464,9 +465,6 @@ export default function BlockersListScreen() {
 
           {blockers.map((item) => renderBlockerCard(item))}
 
-
-
-
           {!blockersQuery.isLoading &&
           !blockersQuery.isError &&
           blockers.length === 0 ? (
@@ -485,153 +483,500 @@ export default function BlockersListScreen() {
 
       {/* Report Blocker Bottom Sheet */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent
-          variant="sheet"
-          className="gap-3 px-5 pt-3"
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-        >
-          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-          <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
-            <DialogTitle className="text-lg font-bold tracking-tight">
-              Report blocker
-            </DialogTitle>
-            <Text className="text-xs text-muted-foreground">
-              Flag an issue slowing down your team or product
-            </Text>
-          </DialogHeader>
-
-          <SheetScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-3 pb-2"
-          >
-            <Input
-              value={title}
-              onChangeText={setTitle}
-              onFocus={onInputFocus}
-              placeholder="Blocker title"
-              className="h-11 rounded-xl border-border/80 bg-background"
-            />
-            <Input
-              value={needed}
-              onChangeText={setNeeded}
-              onFocus={onInputFocus}
-              placeholder="What is needed to unblock?"
-              className="h-11 rounded-xl border-border/80 bg-background"
-            />
-            <Input
-              value={description}
-              onChangeText={setDescription}
-              onFocus={onInputFocus}
-              placeholder="Additional details (optional)"
-              className="h-11 rounded-xl border-border/80 bg-background"
-            />
-
-            <View className="gap-1.5">
-              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Scope
-              </Text>
-              <View className="flex-row gap-2">
-                {(
-                  [
-                    { key: "sbu" as const, label: "SBU (Workspace)" },
-                    { key: "product" as const, label: "Product" },
-                  ] as const
-                ).map((value) => {
-                  const selected = reportScope === value.key;
-                  return (
-                    <Pressable
-                      key={value.key}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => setReportScope(value.key)}
-                      className={cn(
-                        "flex-1 items-center justify-center rounded-xl border py-2.5",
-                        selected
-                          ? "border-brand-navy bg-brand-navy"
-                          : "border-border/80 bg-secondary/40",
-                      )}
-                    >
-                      <Text
-                        className={cn(
-                          "text-xs font-semibold",
-                          selected ? "text-white" : "text-foreground",
-                        )}
-                      >
-                        {value.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {reportScope === "product" ? (
-              <Select
-                value={
-                  projectId
-                    ? {
-                        value: String(projectId),
-                        label:
-                          projects.data?.find((p) => p.id === projectId)
-                            ?.title ?? "Project",
-                      }
-                    : undefined
-                }
-                onValueChange={(option) => {
-                  if (option) setProjectId(Number(option.value));
-                }}
-              >
-                <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background">
-                  <SelectValue placeholder="Select project" />
-                </SelectTrigger>
-                <SelectContent>
-                  {projects.data?.map((p) => (
-                    <SelectItem
-                      key={p.id}
-                      value={String(p.id)}
-                      label={p.title}
-                    />
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-
-            {formError ? (
-              <View className="flex-row items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2">
-                <Icon as={AlertCircle} size={14} className="text-destructive" />
-                <Text className="flex-1 text-xs font-medium text-destructive">
-                  {formError}
-                </Text>
-              </View>
-            ) : null}
-          </SheetScrollView>
-
-          <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
-            <Button
-              variant="outline"
-              disabled={createBlockerMutation.isPending}
-              className="h-11 rounded-xl border-border/80 px-4"
-              onPress={() => setCreateOpen(false)}
-            >
-              <Text className="text-sm font-semibold text-muted-foreground">
-                Cancel
-              </Text>
-            </Button>
-            <Button
-              variant="navy"
-              className="h-11 flex-1 rounded-xl"
-              disabled={createBlockerMutation.isPending}
-              onPress={() => void handleCreate()}
-            >
-              <Text className="text-sm font-semibold text-white">
-                {createBlockerMutation.isPending
-                  ? "Submitting..."
-                  : "Submit blocker"}
-              </Text>
-            </Button>
-          </View>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <ReportBlockerSheetBody
+            open={createOpen}
+            title={title}
+            setTitle={setTitle}
+            needed={needed}
+            setNeeded={setNeeded}
+            description={description}
+            setDescription={setDescription}
+            reportScope={reportScope}
+            onToggleScope={(nextScope) => {
+              LayoutAnimation.configureNext(
+                LayoutAnimation.Presets.easeInEaseOut,
+              );
+              setReportScope(nextScope);
+            }}
+            projectId={projectId}
+            setProjectId={setProjectId}
+            projects={projects.data ?? []}
+            formError={formError}
+            canSubmit={canSubmit}
+            pending={createBlockerMutation.isPending}
+            onClose={() => setCreateOpen(false)}
+            onSubmit={() => void handleCreate()}
+          />
         </DialogContent>
       </Dialog>
     </FeatureScreen>
   );
 }
+
+function ReportBlockerSheetBody({
+  open,
+  title,
+  setTitle,
+  needed,
+  setNeeded,
+  description,
+  setDescription,
+  reportScope,
+  onToggleScope,
+  projectId,
+  setProjectId,
+  projects,
+  formError,
+  canSubmit,
+  pending,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  title: string;
+  setTitle: (v: string) => void;
+  needed: string;
+  setNeeded: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  reportScope: "sbu" | "product";
+  onToggleScope: (scope: "sbu" | "product") => void;
+  projectId?: number;
+  setProjectId: (id: number) => void;
+  projects: Array<{ id: number; title: string }>;
+  formError: string | null;
+  canSubmit: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: () => void;
+}) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
+  const { onInputFocus } = useSheetScroll();
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [projectSearch, setProjectSearch] = useState("");
+  const slideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!open) {
+      slideAnim.setValue(0);
+      setProjectPickerOpen(false);
+      setProjectSearch("");
+    }
+  }, [open, slideAnim]);
+
+  function openProjectPicker() {
+    setProjectSearch("");
+    slideAnim.setValue(320);
+    setProjectPickerOpen(true);
+    Animated.timing(slideAnim, {
+      toValue: 0,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }
+
+  function closeProjectPicker() {
+    Animated.timing(slideAnim, {
+      toValue: 320,
+      duration: 200,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setProjectPickerOpen(false);
+    });
+  }
+
+  const q = projectSearch.trim().toLowerCase();
+  const matchingProjects = projects.filter((p) =>
+    !q ? true : p.title.toLowerCase().includes(q),
+  );
+
+  if (projectPickerOpen) {
+    return (
+      <Animated.View
+        style={{ transform: [{ translateX: slideAnim }], flexShrink: 1 }}
+        className="shrink gap-3"
+      >
+        <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+        <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+          <View className="flex-row items-center gap-2.5">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to blocker form"
+              hitSlop={8}
+              onPress={closeProjectPicker}
+              className="size-8 items-center justify-center rounded-full bg-muted/70 active:bg-muted"
+            >
+              <Icon as={ArrowLeft} size={16} className="text-foreground" />
+            </Pressable>
+            <View className="min-w-0 flex-1">
+              <DialogTitle className="text-base font-bold tracking-tight text-foreground">
+                Select project
+              </DialogTitle>
+              <Text className="text-micro text-muted-foreground">
+                {projects.length} projects in workspace
+              </Text>
+            </View>
+          </View>
+        </DialogHeader>
+
+        <View className="h-10 flex-row items-center gap-2 rounded-xl border border-border/80 bg-card px-3">
+          <Icon as={Search} size={14} className="text-muted-foreground" />
+          <Input
+            placeholder="Search projects..."
+            value={projectSearch}
+            onChangeText={setProjectSearch}
+            className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-xs shadow-none sm:h-full"
+          />
+          {projectSearch.length > 0 ? (
+            <Pressable
+              onPress={() => setProjectSearch("")}
+              className="size-5 items-center justify-center rounded-full bg-secondary"
+            >
+              <Icon as={X} size={11} className="text-muted-foreground" />
+            </Pressable>
+          ) : null}
+        </View>
+
+        <FlatList
+          data={matchingProjects}
+          keyExtractor={(p) => String(p.id)}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={12}
+          maxToRenderPerBatch={15}
+          contentContainerClassName="gap-1.5 pb-2"
+          ListEmptyComponent={
+            <Text className="py-6 text-center text-xs text-muted-foreground">
+              No matching projects found.
+            </Text>
+          }
+          renderItem={({ item: p }) => {
+            const isSelected = p.id === projectId;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => {
+                  setProjectId(p.id);
+                  closeProjectPicker();
+                }}
+                className={cn(
+                  "flex-row items-center gap-3 rounded-2xl border px-3.5 py-2.5 active:bg-secondary/40",
+                  isSelected
+                    ? "border-planning/40 bg-pastel-planning/45"
+                    : "border-border/70 bg-card",
+                )}
+              >
+                <View
+                  className={cn(
+                    "size-9 items-center justify-center rounded-xl",
+                    isSelected ? "bg-pastel-planning" : "bg-muted/70",
+                  )}
+                >
+                  <Icon
+                    as={FolderKanban}
+                    size={16}
+                    className={
+                      isSelected ? "text-planning" : "text-muted-foreground"
+                    }
+                  />
+                </View>
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "flex-1 text-sm",
+                    isSelected
+                      ? "font-bold text-planning"
+                      : "font-semibold text-foreground",
+                  )}
+                >
+                  {p.title}
+                </Text>
+                {isSelected ? (
+                  <View className="size-6 items-center justify-center rounded-full bg-pastel-planning">
+                    <Icon as={Check} size={13} className="text-planning" />
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          }}
+        />
+      </Animated.View>
+    );
+  }
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+        <View className="flex-row items-center gap-3">
+          <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
+            <Icon as={AlertTriangle} size={18} className="text-white" />
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+              Report blocker
+            </DialogTitle>
+            {!isKeyboardVisible ? (
+              <Text
+                numberOfLines={1}
+                className="text-xs text-muted-foreground"
+              >
+                Flag a team or product blocker
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </DialogHeader>
+
+      <SheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3 px-0.5 pb-2"
+      >
+        {/* Blocker Title */}
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Blocker title
+          </Text>
+          <Input
+            maxLength={120}
+            accessibilityLabel="Blocker title"
+            value={title}
+            onChangeText={setTitle}
+            onFocus={onInputFocus}
+            placeholder="e.g. Waiting on payment gateway keys"
+            className="h-11 rounded-xl border-border/80 bg-background px-3.5"
+          />
+        </View>
+
+        {/* What is Needed + Toggleable Quick-Fill Chips */}
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            What is needed to unblock?
+          </Text>
+          <Input
+            maxLength={200}
+            accessibilityLabel="What is needed to unblock"
+            value={needed}
+            onChangeText={setNeeded}
+            onFocus={onInputFocus}
+            placeholder="e.g. DevOps approval or staging access"
+            className="h-11 rounded-xl border-border/80 bg-background px-3.5"
+          />
+          <View className="flex-row flex-wrap gap-1.5 pt-0.5">
+            {(
+              [
+                "Approval",
+                "API / Backend",
+                "Design review",
+                "Access / Credentials",
+              ] as const
+            ).map((preset) => {
+              const active = needed.trim() === preset;
+              return (
+                <Pressable
+                  key={preset}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setNeeded(active ? "" : preset)}
+                  className={cn(
+                    "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                    active
+                      ? "border-pastel-info-border bg-pastel-info"
+                      : "border-border/70 bg-secondary/50 active:bg-secondary",
+                  )}
+                >
+                  <Text
+                    className={cn(
+                      "text-micro font-semibold",
+                      active ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
+                    {active ? `✓ ${preset}` : `+ ${preset}`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Scope Selector */}
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Scope
+          </Text>
+          <View className="flex-row gap-2">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: reportScope === "sbu" }}
+              onPress={() => onToggleScope("sbu")}
+              className={cn(
+                "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                reportScope === "sbu"
+                  ? "border-pastel-info-border bg-pastel-info"
+                  : "border-border/80 bg-secondary/40",
+              )}
+            >
+              <Icon
+                as={Globe}
+                size={15}
+                className={
+                  reportScope === "sbu"
+                    ? "text-primary"
+                    : "text-muted-foreground"
+                }
+              />
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  reportScope === "sbu" ? "text-primary" : "text-foreground",
+                )}
+              >
+                SBU (Workspace)
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: reportScope === "product" }}
+              onPress={() => onToggleScope("product")}
+              className={cn(
+                "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5",
+                reportScope === "product"
+                  ? "border-planning/40 bg-pastel-planning"
+                  : "border-border/80 bg-secondary/40",
+              )}
+            >
+              <Icon
+                as={FolderKanban}
+                size={15}
+                className={
+                  reportScope === "product"
+                    ? "text-planning"
+                    : "text-muted-foreground"
+                }
+              />
+              <Text
+                className={cn(
+                  "text-xs font-semibold",
+                  reportScope === "product"
+                    ? "text-planning"
+                    : "text-foreground",
+                )}
+              >
+                Product
+              </Text>
+            </Pressable>
+          </View>
+          <Text className="text-micro text-muted-foreground">
+            {reportScope === "sbu"
+              ? "Affects the entire workspace across teams."
+              : "Tied to a specific product or project."}
+          </Text>
+        </View>
+
+        {/* Project Selector Trigger */}
+        {reportScope === "product" ? (
+          <View className="gap-1.5">
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Project
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={openProjectPicker}
+              className="h-11 flex-row items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-3.5 active:bg-secondary/40"
+            >
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                <Icon
+                  as={FolderKanban}
+                  size={15}
+                  className={
+                    projectId ? "text-planning" : "text-muted-foreground"
+                  }
+                />
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "flex-1 text-sm",
+                    projectId
+                      ? "font-semibold text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {projectId
+                    ? (projects.find((p) => p.id === projectId)?.title ??
+                      "Selected project")
+                    : "Choose a project..."}
+                </Text>
+              </View>
+              <Icon
+                as={ChevronRight}
+                size={16}
+                className="text-muted-foreground"
+              />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Multi-line Additional Details */}
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Additional details
+          </Text>
+          <Input
+            multiline
+            numberOfLines={3}
+            textAlignVertical="top"
+            maxLength={500}
+            accessibilityLabel="Additional details"
+            value={description}
+            onChangeText={setDescription}
+            onFocus={onInputFocus}
+            placeholder="Context, impact, or steps already tried (optional)"
+            className="min-h-[84px] rounded-xl border-border/80 bg-background px-3.5 py-2.5"
+          />
+        </View>
+
+        {formError ? (
+          <View className="flex-row items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2.5">
+            <Icon as={AlertCircle} size={15} className="text-destructive" />
+            <Text className="flex-1 text-xs font-medium text-destructive">
+              {formError}
+            </Text>
+          </View>
+        ) : null}
+      </SheetScrollView>
+
+      <View
+        style={{ paddingBottom: isKeyboardVisible ? 48 : 0 }}
+        className="flex-row gap-2.5 border-t border-border/70 pt-3"
+      >
+        <Button
+          variant="outline"
+          disabled={pending}
+          className="h-11 rounded-xl border-border/80 px-4"
+          onPress={onClose}
+        >
+          <Text className="text-sm font-semibold text-muted-foreground">
+            Cancel
+          </Text>
+        </Button>
+        <Button
+          variant="navy"
+          className={cn("h-11 flex-1 rounded-xl", !canSubmit && "opacity-50")}
+          disabled={!canSubmit || pending}
+          onPress={onSubmit}
+        >
+          <Icon as={Plus} size={16} className="text-white" />
+          <Text className="text-sm font-semibold text-white">
+            {pending ? "Submitting..." : "Submit blocker"}
+          </Text>
+        </Button>
+      </View>
+    </>
+  );
+}
+

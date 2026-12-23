@@ -33,27 +33,34 @@ function TabsList({
 
 function TabsTrigger({
   className,
+  android_ripple,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   const { value } = TabsPrimitive.useRootContext();
   const active = props.value === value;
+  const isUnderline =
+    typeof className === "string" && className.includes("bg-transparent");
+
   return (
     <TextClassContext.Provider
       value={cn(
         "text-xs font-medium text-muted-foreground",
-        active && "font-semibold text-white",
+        active && (isUnderline ? "font-bold text-foreground" : "font-semibold text-white"),
       )}
     >
       <TabsPrimitive.Trigger
+        android_ripple={android_ripple ?? { color: "transparent" }}
         className={cn(
           "flex h-full flex-row items-center justify-center gap-1.5 rounded-xl border border-transparent px-3 py-0 shadow-none",
           Platform.select({
             web: "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring inline-flex cursor-default whitespace-nowrap transition-[color,background-color,box-shadow] focus-visible:outline-1 focus-visible:ring-[3px] disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           }),
           props.disabled && "opacity-50",
-          active
-            ? "border-brand-navy/20 bg-brand-navy shadow-xs shadow-black/10 active:bg-brand-navy/90"
-            : "bg-transparent active:bg-muted/70",
+          isUnderline
+            ? "bg-transparent active:bg-transparent active:opacity-75"
+            : active
+              ? "border-brand-navy/20 bg-brand-navy shadow-xs shadow-black/10 active:bg-brand-navy/90"
+              : "bg-transparent active:bg-muted/70",
           className,
         )}
         {...props}
