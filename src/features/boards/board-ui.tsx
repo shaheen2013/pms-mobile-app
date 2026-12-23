@@ -10,13 +10,11 @@ export function BoardAvatars({
   people,
   max = 4,
 }: {
-  people: Array<
-    Partial<BoardPerson> & {
-      id: number | string;
-      name?: string | null;
-      avatar_url?: string | null;
-    }
-  >;
+  people: (Partial<BoardPerson> & {
+    id: number | string;
+    name?: string | null;
+    avatar_url?: string | null;
+  })[];
   max?: number;
 }) {
   return (

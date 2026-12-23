@@ -273,6 +273,8 @@ export interface ExportRun {
   error: string | null;
   size_bytes: number | null;
   exporter: string | null;
+  exporter_id: number | null;
+  exporter_email: string | null;
   regenerated: boolean;
   created_at: string;
 }
@@ -332,6 +334,14 @@ function toExportRun(run: RawExportRun): ExportRun {
       typeof run.exporter === "string"
         ? run.exporter || null
         : (run.exporter?.name ?? run.exporter?.email ?? null),
+    exporter_id:
+      run.exporter && typeof run.exporter === "object"
+        ? (run.exporter.id ?? null)
+        : null,
+    exporter_email:
+      run.exporter && typeof run.exporter === "object"
+        ? (run.exporter.email ?? null)
+        : null,
     regenerated: run.source_run != null,
     created_at: run.created_at,
   };
@@ -359,6 +369,21 @@ export async function fetchExportHistoryPage(
     ...page,
     results: page.results.map(toExportRun),
   };
+}
+
+function parseContentDispositionFilename(headers: Headers | null): string | null {
+  const raw = headers?.get("content-disposition") ?? "";
+  if (!raw) return null;
+  const utf8 = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/i.exec(raw);
+  if (utf8?.[1]) {
+    try {
+      return decodeURIComponent(utf8[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      /* Fallback to ASCII filename below. */
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";\r\n]+)"?/i.exec(raw);
+  return plain?.[1]?.trim() || null;
 }
 
 export async function createProductExport(
@@ -397,11 +422,15 @@ export async function createProductExport(
     }
   }
 
+  let responseHeaders: Headers | null = null;
   const result = await client.request(EXPORT_OPERATIONS.create, {
     path: { unitId },
     body,
     accept: "*/*",
     timeoutMs: 60_000,
+    onResponseHeaders: (headers) => {
+      responseHeaders = headers;
+    },
   });
 
   const safeSlug =
@@ -409,7 +438,9 @@ export async function createProductExport(
       .trim()
       .replace(/[^a-zA-Z0-9_-]+/g, "_")
       .replace(/^_+|_+$/g, "") || "Product";
-  const fileName = `${safeSlug}_Export.${input.format}`;
+  const fileName =
+    parseContentDispositionFilename(responseHeaders) ??
+    `${safeSlug}_Export.${input.format}`;
 
   if (result instanceof Blob || typeof result === "string") {
     await shareDownloadedFile(result, fileName, mimeForFormat(input.format));
@@ -423,16 +454,23 @@ export async function regenerateExportRun(
   run: Pick<ExportRun, "id" | "file_name" | "format">,
   client: ApiRequestClient = apiClient,
 ): Promise<{ fileName: string; shared: boolean }> {
+  let responseHeaders: Headers | null = null;
   const result = await client.request(EXPORT_OPERATIONS.regenerate, {
     path: { unitId, runId: run.id },
     body: {},
     accept: "*/*",
     timeoutMs: 60_000,
+    onResponseHeaders: (headers) => {
+      responseHeaders = headers;
+    },
   });
 
+  const fileName =
+    parseContentDispositionFilename(responseHeaders) ?? run.file_name;
+
   if (result instanceof Blob || typeof result === "string") {
-    await shareDownloadedFile(result, run.file_name, mimeForFormat(run.format));
-    return { fileName: run.file_name, shared: true };
+    await shareDownloadedFile(result, fileName, mimeForFormat(run.format));
+    return { fileName, shared: true };
   }
-  return { fileName: run.file_name, shared: false };
+  return { fileName, shared: false };
 }

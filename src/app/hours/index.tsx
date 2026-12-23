@@ -145,7 +145,22 @@ export default function HoursScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
   const unitId = Number(useAuthStore((s) => s.selectedWorkspace.id));
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selectedState, setSelectedState] = useState<{
+    unitId: number;
+    ids: number[];
+  }>({ unitId, ids: [] });
+  const selected = useMemo(
+    () => (selectedState.unitId === unitId ? selectedState.ids : []),
+    [selectedState, unitId],
+  );
+  const setSelected = (next: number[] | ((prev: number[]) => number[])) =>
+    setSelectedState((prev) => {
+      const base = prev.unitId === unitId ? prev.ids : [];
+      return {
+        unitId,
+        ids: typeof next === "function" ? next(base) : next,
+      };
+    });
   const [tab, setTab] = useState<HoursTab>(() => resolveHoursTab(params.tab));
   const [dateRange, setDateRange] = useState<DateRangeKey>("all");
   const [dateSheetOpen, setDateSheetOpen] = useState(false);

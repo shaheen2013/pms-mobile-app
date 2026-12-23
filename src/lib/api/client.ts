@@ -25,6 +25,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
   accept?: string;
+  onResponseHeaders?: (headers: Headers) => void;
 };
 
 function parseFieldErrors(details: unknown): DrfFieldErrors | null {
@@ -169,6 +170,7 @@ export function createApiClient({
           method: operation.method, headers, body, signal: controller.signal,
         });
         const contentType = response.headers.get('content-type') ?? '';
+        options.onResponseHeaders?.(response.headers);
         let result: unknown;
         if (response.status !== 204 && operation.method !== 'HEAD') {
           if (/\bjson\b/.test(contentType)) {

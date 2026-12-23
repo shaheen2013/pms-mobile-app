@@ -255,10 +255,12 @@ export default function TrashScreen() {
                       triggerSize="sm"
                       triggerClassName="h-8 rounded-full border-0 bg-pastel-info px-3"
                       triggerTextClassName="text-xs font-semibold text-primary"
+                      triggerIcon={
+                        <Icon as={RotateCcw} size={12} className="text-primary" />
+                      }
                       onConfirm={() => restore.mutateAsync(item.id)}
                     >
-                      <Icon as={RotateCcw} size={12} className="text-primary" />
-                      {" "}Restore
+                      Restore
                     </ConfirmAction>
 
                     <Pressable
@@ -351,13 +353,15 @@ export default function TrashScreen() {
                 triggerVariant="secondary"
                 triggerClassName="h-11 w-full rounded-xl bg-brand-navy active:opacity-90"
                 triggerTextClassName="text-sm font-semibold text-white"
+                triggerIcon={
+                  <Icon as={RotateCcw} size={14} className="text-white" />
+                }
                 onConfirm={async () => {
                   await restore.mutateAsync(selectedItem.id);
                   setSelectedItem(null);
                 }}
               >
-                <Icon as={RotateCcw} size={14} className="text-white" />
-                {" "}Restore task
+                Restore task
               </ConfirmAction>
             </View>
           ) : null}

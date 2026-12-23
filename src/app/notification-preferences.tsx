@@ -152,9 +152,10 @@ export default function NotificationPreferencesScreen() {
 
   function flipChannel(channelKey: string) {
     if (!allEvents.length) return;
-    const allOn = allEvents.every((ev) => isEventChannelOn(ev, channelKey));
+    // Match the chip's active state (`activeCount > 0`): tapping an active chip turns it off cleanly.
+    const anyOn = allEvents.some((ev) => isEventChannelOn(ev, channelKey));
     save.mutate(
-      allEvents.map((ev) => buildChannelSaveInput(ev, channelKey, !allOn)),
+      allEvents.map((ev) => buildChannelSaveInput(ev, channelKey, !anyOn)),
     );
   }
 

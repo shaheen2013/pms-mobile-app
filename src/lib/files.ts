@@ -1,5 +1,32 @@
 import { Platform } from "react-native";
 
+const BASE64_CHARS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function decodeBase64(input: string): Uint8Array {
+  const clean = input.replace(/[\r\n\s=]+/g, "");
+  const outLength = Math.floor((clean.length * 3) / 4);
+  const bytes = new Uint8Array(outLength);
+  let byteIdx = 0;
+
+  for (let i = 0; i < clean.length; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(clean[i] ?? "");
+    const c2 = BASE64_CHARS.indexOf(clean[i + 1] ?? "");
+    const c3 = i + 2 < clean.length ? BASE64_CHARS.indexOf(clean[i + 2]) : -1;
+    const c4 = i + 3 < clean.length ? BASE64_CHARS.indexOf(clean[i + 3]) : -1;
+    if (c1 < 0 || c2 < 0) break;
+
+    bytes[byteIdx++] = (c1 << 2) | (c2 >> 4);
+    if (c3 >= 0 && byteIdx < outLength) {
+      bytes[byteIdx++] = ((c2 & 0x0f) << 4) | (c3 >> 2);
+    }
+    if (c4 >= 0 && byteIdx < outLength) {
+      bytes[byteIdx++] = ((c3 & 0x03) << 6) | c4;
+    }
+  }
+  return byteIdx === bytes.length ? bytes : bytes.subarray(0, byteIdx);
+}
+
 async function toBytes(data: Blob | string): Promise<Uint8Array> {
   if (typeof data === "string") {
     if (typeof TextEncoder !== "undefined") {
@@ -16,7 +43,7 @@ async function toBytes(data: Blob | string): Promise<Uint8Array> {
     return new Uint8Array(await data.arrayBuffer());
   }
 
-  // Fallback for RN Hermes runtimes where Blob.prototype.arrayBuffer may be missing.
+  // Pure-JS base64 fallback for Hermes runtimes without Blob.prototype.arrayBuffer or globalThis.atob.
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Unable to read downloaded file."));
@@ -29,12 +56,7 @@ async function toBytes(data: Blob | string): Promise<Uint8Array> {
   const base64 = dataUrl.includes(",")
     ? dataUrl.slice(dataUrl.indexOf(",") + 1)
     : dataUrl;
-  const binary = globalThis.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
+  return decodeBase64(base64);
 }
 
 export async function shareDownloadedFile(

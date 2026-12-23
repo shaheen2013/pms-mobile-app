@@ -32,12 +32,16 @@ import {
   type ExportStatus,
   type ProductExportSection,
 } from "@/lib/api/exports";
-import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
+import {
+  useBusinessUnitProjects,
+  useCurrentEmployee,
+} from "@/lib/api/hooks/use-business-units";
 import {
   useCreateProductExport,
   useExportHistory,
   useRegenerateExportRun,
 } from "@/lib/api/hooks/use-exports";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -150,6 +154,35 @@ export default function ExportCenterScreen() {
   const historyQuery = useExportHistory(unitId);
   const createExport = useCreateProductExport(unitId);
   const regenerate = useRegenerateExportRun(unitId);
+  const me = useCurrentEmployee();
+  const perms = useUnitPermissions(unitId);
+
+  function canRegenerateRun(run: {
+    exporter_id: number | null;
+    exporter_email: string | null;
+    exporter: string | null;
+  }): boolean {
+    if (perms.isSuperuser) return true;
+    // When exporter metadata is missing, allow the attempt and let the server decide.
+    if (!run.exporter_id && !run.exporter_email && !run.exporter) return true;
+    if (!me.data?.id && !me.data?.email) return true;
+    if (run.exporter_id && run.exporter_id === me.data.id) return true;
+    if (
+      run.exporter_email &&
+      me.data.email &&
+      run.exporter_email.toLowerCase() === me.data.email.toLowerCase()
+    ) {
+      return true;
+    }
+    if (
+      run.exporter &&
+      (run.exporter.toLowerCase() === me.data.full_name?.toLowerCase() ||
+        run.exporter.toLowerCase() === me.data.email?.toLowerCase())
+    ) {
+      return true;
+    }
+    return false;
+  }
 
   const selectableProjects = useMemo(() => {
     const list = projectsQuery.data ?? [];
@@ -596,35 +629,46 @@ export default function ExportCenterScreen() {
                           ) : null}
                         </View>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 gap-1 rounded-full border-0 bg-pastel-info px-3"
-                          disabled={regenerate.isPending}
-                          onPress={() => {
-                            setSuccessMessage(null);
-                            setRegeneratingId(run.id);
-                            regenerate.mutate(run, {
-                              onSuccess: (res) => {
-                                setSuccessMessage(
-                                  res.shared
-                                    ? `Regenerated ${res.fileName}.`
-                                    : "Regeneration started.",
-                                );
-                              },
-                              onSettled: () => setRegeneratingId(null),
-                            });
-                          }}
-                        >
-                          <Icon
-                            as={RotateCcw}
-                            size={12}
-                            className="text-primary"
-                          />
-                          <Text className="text-xs font-semibold text-primary">
-                            {isRegenerating ? "Working..." : "Regenerate"}
-                          </Text>
-                        </Button>
+                        {canRegenerateRun(run) ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 rounded-full border-0 bg-pastel-info px-3"
+                            disabled={regenerate.isPending}
+                            onPress={() => {
+                              setSuccessMessage(null);
+                              setRegeneratingId(run.id);
+                              regenerate.mutate(run, {
+                                onSuccess: (res) => {
+                                  setSuccessMessage(
+                                    res.shared
+                                      ? `Regenerated ${res.fileName}.`
+                                      : "Regeneration started.",
+                                  );
+                                },
+                                onSettled: () => setRegeneratingId(null),
+                              });
+                            }}
+                          >
+                            <Icon
+                              as={RotateCcw}
+                              size={12}
+                              className="text-primary"
+                            />
+                            <Text className="text-xs font-semibold text-primary">
+                              {isRegenerating ? "Working..." : "Regenerate"}
+                            </Text>
+                          </Button>
+                        ) : (
+                          <Badge
+                            variant="secondary"
+                            className="rounded-full border-0 bg-muted px-2.5 py-1"
+                          >
+                            <Text className="text-micro font-medium text-muted-foreground">
+                              Owner only
+                            </Text>
+                          </Badge>
+                        )}
                       </View>
                     </View>
                   );

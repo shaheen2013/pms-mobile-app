@@ -101,7 +101,6 @@ export default function BlockersListScreen() {
   const { onInputFocus } = useSheetScroll();
 
   const [view, setView] = useState<BlockerView>("open");
-  const [sectionLimits, setSectionLimits] = useState<Record<string, number>>({});
 
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState<"all" | "sbu" | "product">(
@@ -274,11 +273,6 @@ export default function BlockersListScreen() {
       </Pressable>
     );
   }
-
-  const totalCount =
-    typeof counts?.open === "number" && typeof counts?.resolved === "number"
-      ? counts.open + counts.resolved
-      : undefined;
 
   return (
     <FeatureScreen

@@ -809,6 +809,7 @@ function BoardWorkspace({
           </DialogHeader>
           <ScrollView
             style={{ maxHeight: Math.max(260, height * 0.62) }}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerClassName="gap-3 py-1"
             {...activityScroll.scrollViewProps}
@@ -886,6 +887,7 @@ function BoardWorkspace({
           </DialogHeader>
           <ScrollView
             style={{ maxHeight: Math.max(280, height * 0.64) }}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerClassName="gap-3.5 py-3.5"
           >

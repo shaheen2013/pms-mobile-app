@@ -2,13 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import {
   AlertTriangle,
   Calendar,
-  ChevronRight,
   CircleCheck,
   Clock,
   Flame,
   FolderKanban,
   ShieldAlert,
-  User,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";

@@ -7,6 +7,7 @@ export type SocketStatus = "connecting" | "open" | "closed" | "paused" | "error"
 export type ReconnectingSocketOptions = {
   path: string;
   getAccessToken: () => string | null | undefined;
+  refreshAccessToken?: () => Promise<string | null | undefined>;
   baseUrl?: string;
   onMessage: (data: string) => void;
   onStatusChange?: (status: SocketStatus) => void;
@@ -56,6 +57,7 @@ export function createReconnectingSocket(
   const {
     path,
     getAccessToken,
+    refreshAccessToken,
     baseUrl = getApiBaseUrl(),
     onMessage,
     onStatusChange,
@@ -68,6 +70,7 @@ export function createReconnectingSocket(
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let attempt = 0;
+  let authRefreshAttempted = false;
   let appState: string = AppState.currentState ?? "active";
   const isForeground = (state: string) => state === "active" || state === "unknown";
 
@@ -107,6 +110,7 @@ export function createReconnectingSocket(
 
     ws.onopen = () => {
       attempt = 0;
+      authRefreshAttempted = false;
       onStatusChange?.("open");
     };
 
@@ -118,10 +122,27 @@ export function createReconnectingSocket(
       onStatusChange?.("error");
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (socket === ws) socket = null;
       onStatusChange?.("closed");
       if (stopped || !isForeground(appState)) return;
+      const closeCode = (event as { code?: number } | undefined)?.code;
+      const isAuthClose =
+        closeCode === 4001 || closeCode === 4003 || closeCode === 1008;
+      if (isAuthClose && refreshAccessToken && !authRefreshAttempted) {
+        authRefreshAttempted = true;
+        void refreshAccessToken()
+          .then((nextToken) => {
+            if (!stopped && isForeground(appState) && nextToken) {
+              attempt = 0;
+              connect();
+            }
+          })
+          .catch(() => {
+            /* Stop tight reconnect loop when auth refresh fails. */
+          });
+        return;
+      }
       const delay = computeReconnectDelay(attempt, baseDelayMs, maxDelayMs);
       attempt += 1;
       reconnectTimer = setTimeout(connect, delay);
