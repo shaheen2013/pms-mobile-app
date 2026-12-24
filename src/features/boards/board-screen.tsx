@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -5,6 +6,8 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Crown,
   Eye,
   Globe,
@@ -23,20 +26,26 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
+  LayoutAnimation,
+  Pressable,
   RefreshControl,
   ScrollView,
   SectionList,
   View,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   CardListSkeleton,
   KanbanBoardSkeleton,
 } from "@/components/ui/app-skeletons";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
@@ -45,6 +54,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   FilterChipGroup,
   FilterSelect,
@@ -61,7 +71,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   BoardKanban,
   BoardTaskCardView,
@@ -70,14 +79,13 @@ import { BoardSettings } from "@/features/boards/board-settings";
 import { BoardAvatars } from "@/features/boards/board-ui";
 import { applyOptimisticMove } from "@/features/boards/kanban-dnd";
 import {
+  BOARD_CATEGORIES,
+  DONE_COLUMN_CATEGORY,
   canEditBoardTasks,
   canManageBoard,
   doneAccessProblem,
   doneRuleProblem,
-  BOARD_CATEGORIES,
-  DONE_COLUMN_CATEGORY,
 } from "@/features/boards/permissions";
-import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import {
   useBoardActivity,
   useBoardFavorite,
@@ -85,6 +93,8 @@ import {
   useTransferBoard,
 } from "@/features/boards/queries";
 import { BoardTaskForm } from "@/features/boards/task-form";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { apiClient } from "@/lib/api/authenticated-client";
 import {
   useBoardColumns,
   useBoardDetail,
@@ -94,10 +104,52 @@ import {
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { qk } from "@/lib/api/query-keys";
 import type { BoardMember, BoardRole, BoardTask } from "@/lib/api/types";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
+
+function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
+  const raw = (
+    task as BoardTask & {
+      tags?: Array<
+        | string
+        | {
+            id?: number | string;
+            tag?: string;
+            name?: string;
+            title?: string;
+            label?: string;
+          }
+      >;
+    }
+  ).tags;
+  if (!Array.isArray(raw)) return [];
+  const results: { key: string; label: string }[] = [];
+  for (const item of raw) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      const label = item.trim();
+      if (label) results.push({ key: label.toLowerCase(), label });
+      continue;
+    }
+    if (typeof item === "object") {
+      const label = (
+        item.tag ??
+        item.name ??
+        item.title ??
+        item.label ??
+        ""
+      ).trim();
+      if (label) {
+        results.push({ key: label.toLowerCase(), label });
+      }
+    }
+  }
+  return results;
+}
 
 export default function BoardKanbanScreen() {
   const { boardId, unitId } = useLocalSearchParams<{
@@ -122,6 +174,7 @@ function BoardWorkspace({
   unitId: number;
   boardId: number;
 }) {
+  const insets = useSafeAreaInsets();
   const boardQuery = useBoardDetail(unitId, boardId);
   const columnsQuery = useBoardColumns(unitId, boardId);
   const tasksQuery = useBoardTasks(unitId, boardId);
@@ -142,12 +195,16 @@ function BoardWorkspace({
   const favorite = useBoardFavorite(unitId);
   const transfer = useTransferBoard(unitId, boardId);
   const [view, setView] = useState<"board" | "list">("board");
+  const [collapsedColumns, setCollapsedColumns] = useState<
+    Record<number, boolean>
+  >({});
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [meOnly, setMeOnly] = useState(false);
   const [priority, setPriority] = useState("all");
   const [category, setCategory] = useState("all");
   const [assignee, setAssignee] = useState("all");
+  const [selectedTag, setSelectedTag] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -188,6 +245,133 @@ function BoardWorkspace({
       optimisticMove.position,
     ).sort((a, b) => a.position - b.position);
   }, [optimisticMove, rawTasks, useOptimistic]);
+
+  // Fetch tags strictly scoped to THIS board
+  const boardTagsQuery = useQuery({
+    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
+    enabled:
+      Number.isFinite(unitId) &&
+      unitId > 0 &&
+      Number.isFinite(boardId) &&
+      boardId > 0,
+    queryFn: async ({ signal }) => {
+      const paths = [
+        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
+        `/business-unit/${unitId}/${boardId}/tags/`,
+      ];
+      for (const path of paths) {
+        try {
+          const res = await apiClient.request(
+            { method: "GET", path },
+            { signal },
+          );
+          const list = Array.isArray(res)
+            ? res
+            : ((res as { results?: unknown[]; tags?: unknown[] })?.results ??
+              (res as { tags?: unknown[] })?.tags ??
+              []);
+          const parsed: { value: string; label: string }[] = [];
+          const seen = new Set<string>();
+          for (const item of list) {
+            if (!item || typeof item !== "object") continue;
+            const obj = item as { tag?: string; name?: string; label?: string };
+            const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
+            if (label && !seen.has(label.toLowerCase())) {
+              seen.add(label.toLowerCase());
+              parsed.push({ value: label.toLowerCase(), label });
+            }
+          }
+          if (parsed.length > 0) return parsed;
+        } catch {
+          // Try next endpoint
+        }
+      }
+
+      // Fallback: collect tags ONLY from tasks belonging to this specific board
+      try {
+        const overviewRes = await apiClient.request(
+          {
+            method: "GET",
+            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
+          },
+          { signal },
+        );
+        const taskList = Array.isArray(overviewRes)
+          ? overviewRes
+          : ((overviewRes as { results?: unknown[] })?.results ?? []);
+        const parsed: { value: string; label: string }[] = [];
+        const seen = new Set<string>();
+        for (const t of taskList) {
+          if (!t || typeof t !== "object") continue;
+          const taskObj = t as {
+            board?: number | { id?: number };
+            board_id?: number;
+            tags?: unknown;
+          };
+          const taskBoardId =
+            typeof taskObj.board === "object"
+              ? Number(taskObj.board?.id)
+              : Number(taskObj.board ?? taskObj.board_id);
+          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) continue;
+          const rawTags = Array.isArray(taskObj.tags) ? taskObj.tags : [];
+          for (const item of rawTags) {
+            const label =
+              typeof item === "string"
+                ? item.trim()
+                : item && typeof item === "object"
+                  ? (
+                      (item as { tag?: string; name?: string; label?: string })
+                        .tag ??
+                      (item as { name?: string }).name ??
+                      (item as { label?: string }).label ??
+                      ""
+                    ).trim()
+                  : "";
+            if (label && !seen.has(label.toLowerCase())) {
+              seen.add(label.toLowerCase());
+              parsed.push({ value: label.toLowerCase(), label });
+            }
+          }
+        }
+        return parsed;
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  // Unique tags scoped strictly to THIS board
+  const boardTagOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const opt of boardTagsQuery.data ?? []) {
+      map.set(opt.value, opt.label);
+    }
+    const rawBoardTags = (
+      board as
+        | (typeof board & { tags?: unknown[]; available_tags?: unknown[] })
+        | undefined
+    )?.tags;
+    if (Array.isArray(rawBoardTags)) {
+      for (const item of rawBoardTags) {
+        if (typeof item === "string" && item.trim()) {
+          map.set(item.trim().toLowerCase(), item.trim());
+        } else if (item && typeof item === "object") {
+          const obj = item as { tag?: string; name?: string; label?: string };
+          const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
+          if (label) map.set(label.toLowerCase(), label);
+        }
+      }
+    }
+    for (const task of tasks) {
+      for (const tag of extractTaskTags(task)) {
+        if (!map.has(tag.key)) {
+          map.set(tag.key, tag.label);
+        }
+      }
+    }
+    return [...map.entries()].map(([value, label]) => ({ value, label }));
+  }, [boardTagsQuery.data, board, tasks]);
+
   const members = board?.members ?? [];
   const canEdit = canEditBoardTasks(board?.my_role);
   const canManage = canManageBoard(board?.my_role);
@@ -201,22 +385,81 @@ function BoardWorkspace({
         (member) => member.user.email?.trim().toLowerCase() === myEmail,
       )?.id
     : undefined;
-  const visible = tasks.filter(
-    (task) =>
-      !task.parent &&
-      task.title.toLowerCase().includes(search.trim().toLowerCase()) &&
-      (priority === "all" ||
-        (task.priority === "normal" ? "low" : task.priority) === priority) &&
-      (category === "all" ||
-        columns.find((column) => column.id === task.column)?.category ===
-          Number(category)) &&
-      (!meOnly ||
-        (myMembership !== undefined &&
-          task.assignee_ids.includes(myMembership))) &&
-      (meOnly ||
-        assignee === "all" ||
-        task.assignee_ids.includes(Number(assignee))),
+
+  const visible = tasks.filter((task) => {
+    if (task.parent) return false;
+    if (!task.title.toLowerCase().includes(search.trim().toLowerCase())) {
+      return false;
+    }
+    if (
+      priority !== "all" &&
+      (task.priority === "normal" ? "low" : task.priority) !== priority
+    ) {
+      return false;
+    }
+    if (
+      category !== "all" &&
+      columns.find((column) => column.id === task.column)?.category !==
+        Number(category)
+    ) {
+      return false;
+    }
+    if (
+      meOnly &&
+      (myMembership === undefined || !task.assignee_ids.includes(myMembership))
+    ) {
+      return false;
+    }
+    if (
+      !meOnly &&
+      assignee !== "all" &&
+      !task.assignee_ids.includes(Number(assignee))
+    ) {
+      return false;
+    }
+    if (selectedTag !== "all") {
+      const taskTags = extractTaskTags(task);
+      if (!taskTags.some((t) => t.key === selectedTag)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const hasActiveFilters = Boolean(
+    search ||
+      category !== "all" ||
+      priority !== "all" ||
+      meOnly ||
+      assignee !== "all" ||
+      selectedTag !== "all",
   );
+
+  // Build collapsible list sections (hides empty columns while filtering)
+  const listSections = useMemo(() => {
+    const built = columns.map((column) => {
+      const matchingTasks = visible.filter((task) => task.column === column.id);
+      const isCollapsed = Boolean(collapsedColumns[column.id]);
+      return {
+        ...column,
+        totalMatching: matchingTasks.length,
+        isCollapsed,
+        data: isCollapsed ? [] : matchingTasks,
+      };
+    });
+    return hasActiveFilters
+      ? built.filter((sec) => sec.totalMatching > 0)
+      : built;
+  }, [columns, visible, collapsedColumns, hasActiveFilters]);
+
+  function toggleColumnCollapsed(columnId: number) {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setCollapsedColumns((prev) => ({
+      ...prev,
+      [columnId]: !prev[columnId],
+    }));
+  }
+
   const done = tasks.filter(
     (task) =>
       !task.parent &&
@@ -228,6 +471,7 @@ function BoardWorkspace({
     category !== "all",
     priority !== "all",
     assignee !== "all",
+    selectedTag !== "all",
   ].filter(Boolean).length;
   const pending = update.isPending || deleteTask.isPending;
   const actionTask = tasks.find((task) => task.id === taskActionsId);
@@ -241,6 +485,7 @@ function BoardWorkspace({
     void boardQuery.refetch();
     void columnsQuery.refetch();
     void tasksQuery.refetch();
+    void boardTagsQuery.refetch();
   }
   function openTask(task: BoardTask) {
     router.push({
@@ -566,6 +811,7 @@ function BoardWorkspace({
               </Button>
             ) : null}
           </View>
+
           {boardQuery.isLoading || tasksQuery.isLoading ? null : view === "board" ? (
             <BoardKanban
               columns={columns}
@@ -576,13 +822,7 @@ function BoardWorkspace({
               canEdit={canEdit}
               pending={pending}
               refreshing={tasksQuery.isRefetching}
-              hasActiveFilters={Boolean(
-                search ||
-                  category !== "all" ||
-                  priority !== "all" ||
-                  meOnly ||
-                  assignee !== "all",
-              )}
+              hasActiveFilters={hasActiveFilters}
               onRefresh={refresh}
               onOpenTask={openTask}
               onTaskActions={(item) => {
@@ -594,17 +834,29 @@ function BoardWorkspace({
             />
           ) : (
             <SectionList
-              sections={columns.map((column) => ({
-                ...column,
-                data: visible.filter((task) => task.column === column.id),
-              }))}
+              sections={listSections}
               keyExtractor={(task) => String(task.id)}
-              contentContainerClassName="gap-3 p-4 pb-8"
+              contentContainerClassName="gap-2.5 px-4 pt-3.5"
+              contentContainerStyle={{
+                paddingBottom: Math.max(insets.bottom, 16) + 28,
+              }}
               stickySectionHeadersEnabled={false}
+              showsVerticalScrollIndicator={false}
               refreshControl={
                 <RefreshControl
                   refreshing={tasksQuery.isRefetching}
                   onRefresh={refresh}
+                />
+              }
+              ListEmptyComponent={
+                <EmptyState
+                  icon={List}
+                  title="No matching tasks"
+                  description={
+                    hasActiveFilters
+                      ? "Try clearing your search or filters to see all tasks."
+                      : "Create a column or add a task to get started."
+                  }
                 />
               }
               renderItem={({ item, section }) => (
@@ -621,38 +873,72 @@ function BoardWorkspace({
                 />
               )}
               renderSectionHeader={({ section: column }) => (
-                <View className="flex-row items-center gap-2 py-2">
-                  <View
-                    style={{ backgroundColor: column.color }}
-                    className="size-2.5 rounded-full"
-                  />
-                  <Text className="flex-1 font-semibold">{column.name}</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {column.data.length}
-                  </Text>
+                <View className="mt-1 flex-row items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 shadow-xs shadow-black/5">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${column.isCollapsed ? "Expand" : "Collapse"} ${column.name}`}
+                    onPress={() => toggleColumnCollapsed(column.id)}
+                    className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75"
+                  >
+                    <View className="size-6 items-center justify-center rounded-full bg-secondary">
+                      <Icon
+                        as={column.isCollapsed ? ChevronRight : ChevronDown}
+                        size={14}
+                        className="text-muted-foreground"
+                      />
+                    </View>
+                    <View
+                      style={{ backgroundColor: column.color ?? "#94a3b8" }}
+                      className="size-2.5 shrink-0 rounded-full"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      className="shrink text-sm font-bold text-foreground"
+                    >
+                      {column.name}
+                    </Text>
+                    <View className="min-w-5 items-center justify-center overflow-hidden rounded-[999px] bg-muted px-2 py-0.5">
+                      <Text className="text-micro font-bold text-muted-foreground">
+                        {column.totalMatching}
+                      </Text>
+                    </View>
+                  </Pressable>
+
                   {canEdit ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
+                    <Pressable
+                      accessibilityRole="button"
                       accessibilityLabel={`Add task to ${column.name}`}
                       onPress={() => setCreateColumn(column.id)}
+                      className="h-7 flex-row items-center gap-1 overflow-hidden rounded-full bg-pastel-info px-2.5 active:opacity-80"
                     >
-                      <Icon as={Plus} size={17} />
-                    </Button>
+                      <Icon as={Plus} size={12} className="text-primary" />
+                      <Text className="text-micro font-bold text-primary">
+                        Add
+                      </Text>
+                    </Pressable>
                   ) : null}
                 </View>
               )}
               renderSectionFooter={({ section }) =>
-                !section.data.length ? (
-                  <Text className="p-3 text-xs text-muted-foreground">
-                    No matching tasks
-                  </Text>
+                !section.isCollapsed && section.totalMatching === 0 ? (
+                  <Pressable
+                    disabled={!canEdit}
+                    onPress={() => canEdit && setCreateColumn(section.id)}
+                    className="items-center justify-center rounded-2xl border border-dashed border-border/80 bg-card/50 px-4 py-3.5 active:bg-secondary/40"
+                  >
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      {canEdit
+                        ? `No tasks in ${section.name} · Tap + Add`
+                        : `No tasks in ${section.name}`}
+                    </Text>
+                  </Pressable>
                 ) : null
               }
             />
           )}
         </View>
       </View>
+
       <Dialog
         open={!!actionTask}
         onOpenChange={(open) => {
@@ -751,6 +1037,7 @@ function BoardWorkspace({
           ) : null}
         </DialogContent>
       </Dialog>
+
       <FilterSheet
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
@@ -760,6 +1047,7 @@ function BoardWorkspace({
           setCategory("all");
           setPriority("all");
           setAssignee("all");
+          setSelectedTag("all");
           setMeOnly(false);
           setSearch("");
         }}
@@ -785,6 +1073,25 @@ function BoardWorkspace({
           ]}
           onChange={setPriority}
         />
+        {boardTagOptions.length > 0 ? (
+          <FilterChipGroup
+            label="Tag"
+            value={selectedTag}
+            options={boardTagOptions}
+            onChange={setSelectedTag}
+          />
+        ) : (
+          <View className="gap-1.5">
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Tag
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              {boardTagsQuery.isLoading
+                ? "Loading board tags..."
+                : "No tags added to this board yet."}
+            </Text>
+          </View>
+        )}
         <FilterSelect
           label="Assignee"
           accessibilityLabel="Assignee"
@@ -799,6 +1106,7 @@ function BoardWorkspace({
           }}
         />
       </FilterSheet>
+
       <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
         <DialogContent variant="sheet" className="gap-3 px-5 pb-5 pt-2.5">
           <View className="mx-auto h-1 w-10 rounded-full bg-border" />
@@ -829,6 +1137,7 @@ function BoardWorkspace({
           </ScrollView>
         </DialogContent>
       </Dialog>
+
       <Dialog open={membersOpen} onOpenChange={setMembersOpen}>
         <DialogContent
           variant="sheet"
@@ -1077,6 +1386,7 @@ function BoardWorkspace({
           </ScrollView>
         </DialogContent>
       </Dialog>
+
       {createColumn !== undefined ? (
         <BoardTaskForm
           unitId={unitId}

@@ -12,10 +12,8 @@ import {
   UserPlus,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { LayoutAnimation, Pressable, View } from "react-native";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { resolveMediaUrl } from "@/lib/api/config";
@@ -30,6 +28,13 @@ export interface ActivityActorGroup {
   items: SprintTaskActivity[];
 }
 
+interface CollapsedActivityRow {
+  key: string;
+  text: string;
+  time: string;
+  count: number;
+}
+
 function actorInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -38,7 +43,7 @@ function actorInitials(name: string): string {
 }
 
 function cleanActivityText(entry: SprintTaskActivity): string {
-  return (
+  const raw = (
     entry.description ??
     entry.message ??
     entry.action ??
@@ -46,6 +51,9 @@ function cleanActivityText(entry: SprintTaskActivity): string {
   )
     .replace(/\*\*/g, "")
     .trim();
+  if (!raw) return "Updated";
+  const normalized = raw.toLowerCase() === "update" ? "Updated item" : raw;
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 }
 
 function formatActivityTime(createdAt?: string | null): string {
@@ -128,6 +136,32 @@ function activityVisual(text: string) {
 }
 
 /**
+ * Collapses consecutive identical actions within the same relative time label
+ * so repetitive moves/comments don't flood the timeline.
+ */
+function collapseConsecutiveRows(
+  entries: readonly SprintTaskActivity[],
+): CollapsedActivityRow[] {
+  const rows: CollapsedActivityRow[] = [];
+  for (const entry of entries) {
+    const text = cleanActivityText(entry);
+    const time = formatActivityTime(entry.created_at);
+    const prev = rows[rows.length - 1];
+    if (prev && prev.text === text && prev.time === time) {
+      prev.count += 1;
+    } else {
+      rows.push({
+        key: String(entry.id),
+        text,
+        time,
+        count: 1,
+      });
+    }
+  }
+  return rows;
+}
+
+/**
  * Groups activity entries by actor while preserving the chronological order
  * in which each person last acted.
  */
@@ -193,7 +227,7 @@ export function ActivityGroupList({
   if (groups.length === 0) {
     if (!showEmpty) return null;
     return (
-      <Card className="items-center gap-2 rounded-2xl border-dashed border-border/80 p-6 shadow-none">
+      <View className="items-center gap-2 rounded-2xl border border-dashed border-border/80 bg-card p-6">
         <View className="size-10 items-center justify-center rounded-full bg-pastel-info">
           <Icon as={Activity} size={18} className="text-primary" />
         </View>
@@ -203,7 +237,7 @@ export function ActivityGroupList({
         <Text className="text-center text-xs text-muted-foreground">
           {emptyText}
         </Text>
-      </Card>
+      </View>
     );
   }
 
@@ -214,29 +248,32 @@ export function ActivityGroupList({
         const avatarUri = resolveMediaUrl(group.actorImage);
         const latestText = cleanActivityText(group.items[0]);
         const latestTime = formatActivityTime(group.latestAt);
+        const collapsedRows = collapseConsecutiveRows(group.items);
 
         return (
-          <Card
+          <View
             key={group.key}
-            className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-xs"
+            className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5"
           >
-            <Button
-              variant="ghost"
+            <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded }}
               accessibilityLabel={`${group.actorName}, ${group.items.length} ${group.items.length === 1 ? "activity" : "activities"}`}
-              className="h-auto w-full flex-row items-center justify-between gap-3 rounded-none px-3.5 py-3"
-              onPress={() =>
+              className="flex-row items-center justify-between gap-3 px-4 py-3.5 active:bg-secondary/40"
+              onPress={() => {
+                LayoutAnimation.configureNext(
+                  LayoutAnimation.Presets.easeInEaseOut,
+                );
                 setToggled((prev) => ({
                   ...prev,
                   [group.key]: !expanded,
-                }))
-              }
+                }));
+              }}
             >
-              <View className="flex-1 flex-row items-center gap-3">
+              <View className="min-w-0 flex-1 flex-row items-center gap-3">
                 <Avatar
                   alt={group.actorName}
-                  className="size-9 border border-pastel-info-border"
+                  className="size-10 border border-pastel-info-border"
                 >
                   {avatarUri ? (
                     <AvatarImage source={{ uri: avatarUri }} />
@@ -247,16 +284,16 @@ export function ActivityGroupList({
                     </Text>
                   </AvatarFallback>
                 </Avatar>
-                <View className="flex-1 gap-0.5">
+                <View className="min-w-0 flex-1 gap-0.5">
                   <View className="flex-row items-center gap-2">
                     <Text
                       numberOfLines={1}
-                      className="shrink text-sm font-semibold text-foreground"
+                      className="shrink text-sm font-bold text-foreground"
                     >
                       {group.actorName}
                     </Text>
-                    <View className="rounded-xl bg-pastel-info px-2 py-0.5">
-                      <Text className="text-micro font-bold leading-none text-primary">
+                    <View className="min-w-5 items-center justify-center overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
+                      <Text className="bg-transparent text-micro font-bold leading-none text-primary">
                         {group.items.length}
                       </Text>
                     </View>
@@ -272,10 +309,9 @@ export function ActivityGroupList({
                 </View>
               </View>
               <View
-                key={`${group.key}-${expanded ? "open" : "closed"}`}
                 className={cn(
-                  "size-8 items-center justify-center rounded-xl",
-                  expanded ? "bg-pastel-info" : "bg-muted/70",
+                  "size-8 shrink-0 items-center justify-center rounded-full",
+                  expanded ? "bg-pastel-info" : "bg-secondary/80",
                 )}
               >
                 <Icon
@@ -286,18 +322,16 @@ export function ActivityGroupList({
                   }
                 />
               </View>
-            </Button>
+            </Pressable>
 
             {expanded ? (
-              <View className="border-t border-border/60 bg-secondary/35 px-3.5 py-3">
-                {group.items.map((entry, idx) => {
-                  const text = cleanActivityText(entry);
-                  const visual = activityVisual(text);
-                  const isLast = idx === group.items.length - 1;
-                  const time = formatActivityTime(entry.created_at);
+              <View className="border-t border-border/50 bg-muted/35 px-4 py-3.5">
+                {collapsedRows.map((row, idx) => {
+                  const visual = activityVisual(row.text);
+                  const isLast = idx === collapsedRows.length - 1;
 
                   return (
-                    <View key={entry.id} className="flex-row gap-3">
+                    <View key={row.key} className="flex-row gap-3">
                       <View className="items-center">
                         <View
                           className={cn(
@@ -316,12 +350,21 @@ export function ActivityGroupList({
                         ) : null}
                       </View>
                       <View className={cn("flex-1 gap-0.5", !isLast && "pb-3")}>
-                        <Text className="text-sm leading-5 text-foreground">
-                          {text}
-                        </Text>
-                        {time ? (
+                        <View className="flex-row items-center gap-2">
+                          <Text className="shrink text-sm font-medium leading-5 text-foreground">
+                            {row.text}
+                          </Text>
+                          {row.count > 1 ? (
+                            <View className="overflow-hidden rounded-[999px] bg-card px-2 py-0.5 border border-border/70">
+                              <Text className="bg-transparent text-micro font-bold text-primary">
+                                ×{row.count}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        {row.time ? (
                           <Text className="text-micro text-muted-foreground">
-                            {time}
+                            {row.time}
                           </Text>
                         ) : null}
                       </View>
@@ -330,7 +373,7 @@ export function ActivityGroupList({
                 })}
               </View>
             ) : null}
-          </Card>
+          </View>
         );
       })}
     </View>

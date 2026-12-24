@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -9,12 +10,15 @@ import {
   Flag,
   MoreVertical,
   PencilLine,
+  Plus,
   Share2,
   Star,
+  Tag,
   Trash2,
   Users,
+  X,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -41,8 +45,6 @@ import {
   DialogHeader,
   DialogTitle,
   SheetScrollView,
-  useDialogSheetMetrics,
-  useSheetScroll,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -66,6 +68,7 @@ import {
   useInfiniteScroll,
   useScrollLoadMoreContainer,
 } from "@/hooks/use-infinite-scroll";
+import { apiClient } from "@/lib/api/authenticated-client";
 import { messageText } from "@/lib/api/communication";
 import {
   useBoardColumns,
@@ -79,6 +82,7 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { qk } from "@/lib/api/query-keys";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -87,6 +91,7 @@ type TaskSheet =
   | null
   | "edit"
   | "status"
+  | "tags"
   | "assignees"
   | "schedule"
   | "priority"
@@ -94,6 +99,12 @@ type TaskSheet =
   | "more";
 
 type DetailTab = "details" | "comments" | "activity";
+
+interface TaskTagChoice {
+  id?: number;
+  name: string;
+  color?: string | null;
+}
 
 const MONTHS_SHORT = [
   "Jan",
@@ -109,6 +120,60 @@ const MONTHS_SHORT = [
   "Nov",
   "Dec",
 ] as const;
+
+function safeTagKey(name?: string | null): string {
+  return typeof name === "string" ? name.trim().toLowerCase() : "";
+}
+
+function normalizeTagList(raw: unknown): TaskTagChoice[] {
+  const arr = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object"
+      ? ((raw as { results?: unknown[]; tags?: unknown[]; data?: unknown[] })
+          .results ??
+        (raw as { tags?: unknown[] }).tags ??
+        (raw as { data?: unknown[] }).data ??
+        [])
+      : [];
+
+  const result: TaskTagChoice[] = [];
+  const seen = new Set<string>();
+  for (const item of arr) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      const name = item.trim();
+      const key = safeTagKey(name);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        result.push({ name });
+      }
+      continue;
+    }
+    if (typeof item === "object") {
+      const obj = item as {
+        id?: number | string;
+        tag?: string;
+        name?: string;
+        title?: string;
+        label?: string;
+        color?: string | null;
+      };
+      const id = Number(obj.id);
+      const rawName = obj.tag ?? obj.name ?? obj.title ?? obj.label;
+      const name = typeof rawName === "string" ? rawName.trim() : "";
+      const key = safeTagKey(name);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        result.push({
+          id: Number.isFinite(id) && id > 0 ? id : undefined,
+          name,
+          color: typeof obj.color === "string" ? obj.color : null,
+        });
+      }
+    }
+  }
+  return result;
+}
 
 function formatShortDate(iso?: string | null): string | null {
   if (!iso) return null;
@@ -167,7 +232,7 @@ function priorityChipStyle(priority?: BoardPriority) {
   };
 }
 
-export default function BoardTaskDetailScreen() {
+function BoardTaskDetailScreen() {
   const params = useLocalSearchParams<{
     boardId?: string;
     taskId?: string;
@@ -203,12 +268,9 @@ function BoardTaskContent({
     Number.isFinite(initialColumnId) && initialColumnId > 0;
   const board = useBoardDetail(unitId, boardId);
   const unitPermissions = useUnitPermissions(unitId);
-  const boardTasksQuery = useBoardTasks(
-    hasExplicitColumnId ? undefined : unitId,
-    hasExplicitColumnId ? undefined : boardId,
-  );
+  const allBoardTasksQuery = useBoardTasks(unitId, boardId);
   const locatedTask = !hasExplicitColumnId
-    ? boardTasksQuery.data?.find((item) => item.id === taskId)
+    ? allBoardTasksQuery.data?.find((item) => item.id === taskId)
     : undefined;
   const columnId = hasExplicitColumnId
     ? initialColumnId
@@ -228,6 +290,8 @@ function BoardTaskContent({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
+  const [draftTags, setDraftTags] = useState<TaskTagChoice[]>([]);
+  const [manualTagInput, setManualTagInput] = useState("");
   const [draftAssignees, setDraftAssignees] = useState<number[]>([]);
   const [draftStart, setDraftStart] = useState("");
   const [draftDue, setDraftDue] = useState("");
@@ -238,7 +302,118 @@ function BoardTaskContent({
     enabled: tab === "activity",
   });
 
+  const boardTagsQuery = useQuery({
+    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
+    enabled:
+      Number.isFinite(unitId) &&
+      unitId > 0 &&
+      Number.isFinite(boardId) &&
+      boardId > 0,
+    queryFn: async ({ signal }) => {
+      const boardScopedPaths = [
+        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
+        `/business-unit/${unitId}/${boardId}/tags/`,
+        `/pms/${unitId}/boards/${boardId}/tags/`,
+      ];
+      for (const path of boardScopedPaths) {
+        try {
+          const res = await apiClient.request(
+            { method: "GET", path },
+            { signal },
+          );
+          const parsed = normalizeTagList(res);
+          if (parsed.length > 0) return parsed;
+        } catch {
+          // Try next endpoint
+        }
+      }
+
+      try {
+        const overviewRes = await apiClient.request(
+          {
+            method: "GET",
+            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
+          },
+          { signal },
+        );
+        const taskList = Array.isArray(overviewRes)
+          ? overviewRes
+          : ((overviewRes as { results?: unknown[] })?.results ?? []);
+        const extracted: TaskTagChoice[] = [];
+        const seen = new Set<string>();
+        for (const t of taskList) {
+          if (!t || typeof t !== "object") continue;
+          const taskObj = t as {
+            board?: number | { id?: number };
+            board_id?: number;
+            tags?: unknown;
+          };
+          const taskBoardId =
+            typeof taskObj.board === "object"
+              ? Number(taskObj.board?.id)
+              : Number(taskObj.board ?? taskObj.board_id);
+          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) {
+            continue;
+          }
+          for (const tag of normalizeTagList(taskObj.tags)) {
+            const key = safeTagKey(tag.name);
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              extracted.push(tag);
+            }
+          }
+        }
+        return extracted;
+      } catch {
+        return [];
+      }
+    },
+  });
+
   const task = query.data;
+  const taskTags = useMemo(() => {
+    if (!task) return [];
+    const raw = (task as typeof task & { tags?: unknown }).tags;
+    return normalizeTagList(raw);
+  }, [task]);
+
+  const boardTags = useMemo<TaskTagChoice[]>(() => {
+    const map = new Map<string, TaskTagChoice>();
+    const addAll = (list: TaskTagChoice[]) => {
+      for (const t of list) {
+        const key = safeTagKey(t.name);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, t);
+        } else if (!existing.id && t.id) {
+          map.set(key, {
+            ...existing,
+            id: t.id,
+            color: t.color ?? existing.color,
+          });
+        }
+      }
+    };
+
+    if (boardTagsQuery.data?.length) addAll(boardTagsQuery.data);
+    addAll(taskTags);
+
+    const rawBoard = board.data as
+      | (typeof board.data & { tags?: unknown[]; available_tags?: unknown[] })
+      | undefined;
+    if (rawBoard?.tags) addAll(normalizeTagList(rawBoard.tags));
+    if (rawBoard?.available_tags)
+      addAll(normalizeTagList(rawBoard.available_tags));
+
+    for (const item of allBoardTasksQuery.data ?? []) {
+      const rawItem = item as typeof item & { tags?: unknown[] };
+      if (rawItem.tags) addAll(normalizeTagList(rawItem.tags));
+    }
+
+    return [...map.values()];
+  }, [boardTagsQuery.data, taskTags, board.data, allBoardTasksQuery.data]);
+
   const canEdit = canEditBoardTasks(board.data?.my_role);
   const canManage = canManageBoard(board.data?.my_role);
   const columns = columnsQuery.data ?? board.data?.columns ?? [];
@@ -273,6 +448,79 @@ function BoardTaskContent({
     setDraftDescription(messageText(task.description));
     setSheetError(undefined);
     setSheet("edit");
+  }
+
+  function openTagsSheet() {
+    if (!task || !canEdit) return;
+    setDraftTags(taskTags);
+    setManualTagInput("");
+    setSheetError(undefined);
+    setSheet("tags");
+  }
+
+  function toggleDraftTag(choice: TaskTagChoice) {
+    const key = safeTagKey(choice.name);
+    if (!key) return;
+    setDraftTags((prev) =>
+      prev.some((t) => safeTagKey(t.name) === key)
+        ? prev.filter((t) => safeTagKey(t.name) !== key)
+        : [...prev, choice],
+    );
+    setSheetError(undefined);
+  }
+
+  function handleAddManualTag() {
+    const clean = manualTagInput.trim();
+    const key = safeTagKey(clean);
+    if (!key) return;
+    const matched = boardTags.find((t) => safeTagKey(t.name) === key);
+    setDraftTags((prev) =>
+      prev.some((t) => safeTagKey(t.name) === key)
+        ? prev
+        : [...prev, matched ?? { name: clean }],
+    );
+    setManualTagInput("");
+    setSheetError(undefined);
+  }
+
+  async function saveTags() {
+    if (!task) return;
+    const pendingManual = manualTagInput.trim();
+    const pendingKey = safeTagKey(pendingManual);
+    const matchedPending = pendingKey
+      ? boardTags.find((t) => safeTagKey(t.name) === pendingKey)
+      : undefined;
+    const finalTags =
+      pendingKey && !draftTags.some((t) => safeTagKey(t.name) === pendingKey)
+        ? [...draftTags, matchedPending ?? { name: pendingManual }]
+        : draftTags;
+
+    if (finalTags.length === 0) {
+      setSheetError(new Error("Pick or enter at least one tag."));
+      return;
+    }
+
+    const existingIds = finalTags
+      .map((t) => t.id)
+      .filter((id): id is number => typeof id === "number" && id > 0);
+    const manualNames = finalTags.filter((t) => !t.id).map((t) => t.name);
+    const allNames = finalTags.map((t) => t.name);
+
+    setSheetError(undefined);
+    try {
+      await update.mutateAsync({
+        columnId: task.column,
+        taskId: task.id,
+        input: {
+          tags: manualNames.length === 0 ? existingIds : allNames,
+          ...(existingIds.length > 0 ? { tag_ids: existingIds } : {}),
+          ...(manualNames.length > 0 ? { new_tags: manualNames } : {}),
+        } as Parameters<typeof update.mutateAsync>[0]["input"],
+      });
+      setSheet(null);
+    } catch (err) {
+      setSheetError(err);
+    }
   }
 
   async function saveDetails() {
@@ -408,16 +656,16 @@ function BoardTaskContent({
   }
 
   const taskNotFoundError =
-    !hasExplicitColumnId && boardTasksQuery.isSuccess && !locatedTask
+    !hasExplicitColumnId && allBoardTasksQuery.isSuccess && !locatedTask
       ? new Error(
           "This task could not be found. It may have been moved or deleted.",
         )
       : undefined;
   const isResolvingTask =
-    query.isLoading || (!hasExplicitColumnId && boardTasksQuery.isLoading);
+    query.isLoading || (!hasExplicitColumnId && allBoardTasksQuery.isLoading);
 
   function refresh() {
-    if (!hasExplicitColumnId) void boardTasksQuery.refetch();
+    void allBoardTasksQuery.refetch();
     void query.refetch();
     void board.refetch();
     void commentsQuery.refetch();
@@ -446,10 +694,7 @@ function BoardTaskContent({
             <Icon as={ArrowLeft} size={20} className="text-white" />
           </Button>
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text
-              numberOfLines={1}
-              className="text-lg font-bold text-white"
-            >
+            <Text numberOfLines={1} className="text-lg font-bold text-white">
               {board.data?.name ?? "Board"}
               <Text className="text-base font-normal text-blue-200/75">
                 {" / "}
@@ -591,7 +836,7 @@ function BoardTaskContent({
               <ApiFeedback
                 error={
                   taskNotFoundError ??
-                  boardTasksQuery.error ??
+                  allBoardTasksQuery.error ??
                   query.error ??
                   board.error ??
                   columnsQuery.error ??
@@ -605,26 +850,44 @@ function BoardTaskContent({
 
               {task && tab === "details" ? (
                 <View className="gap-3.5">
-                  {/* 2-Band Hero Card: Title + Interactive Pill Controls + Tinted Description Strip */}
+                  {/* 2-Band Hero Card */}
                   <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
-                    {/* Top Band: Task Title & Interactive Pill Triggers */}
                     <View className="gap-3 px-4 pb-3.5 pt-4">
-                      <Pressable
-                        accessibilityRole={canEdit ? "button" : undefined}
-                        accessibilityLabel="Edit card title"
-                        disabled={!canEdit}
-                        onPress={openEditDetailsSheet}
-                        className="active:opacity-75"
-                      >
-                        <Text
-                          role="heading"
-                          aria-level={1}
-                          className="text-lg font-extrabold leading-6 text-foreground"
+                      {/* Title + Edit Trigger */}
+                      <View className="flex-row items-start justify-between gap-2.5">
+                        <Pressable
+                          accessibilityRole={canEdit ? "button" : undefined}
+                          accessibilityLabel="Edit card title"
+                          disabled={!canEdit}
+                          onPress={openEditDetailsSheet}
+                          className="min-w-0 flex-1 active:opacity-75"
                         >
-                          {task.title}
-                        </Text>
-                      </Pressable>
+                          <Text
+                            role="heading"
+                            aria-level={1}
+                            className="text-lg font-extrabold leading-6 text-foreground"
+                          >
+                            {task.title}
+                          </Text>
+                        </Pressable>
 
+                        {canEdit ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Edit card title and description"
+                            onPress={openEditDetailsSheet}
+                            className="size-8 shrink-0 items-center justify-center rounded-full bg-secondary/75 active:bg-secondary"
+                          >
+                            <Icon
+                              as={PencilLine}
+                              size={14}
+                              className="text-foreground"
+                            />
+                          </Pressable>
+                        ) : null}
+                      </View>
+
+                      {/* Interactive Status, Priority, Schedule & Time Pills */}
                       <View className="flex-row flex-wrap items-center gap-2">
                         {/* 1. Status Pill */}
                         <Pressable
@@ -759,82 +1022,146 @@ function BoardTaskContent({
                           />
                         </Pressable>
                       </View>
-                    </View>
 
-                    {/* Tinted Footer Strip: Clean Description on Left, Overlapping Assignees on Right */}
-                    <View className="flex-row items-center justify-between gap-3 border-t border-border/50 bg-muted/35 px-4 py-3">
+                      {/* Board-Scoped Tags Strip */}
+                      {taskTags.length > 0 || canEdit ? (
+                        <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
+                          {taskTags.map((tag) => (
+                            <Pressable
+                              key={tag.name}
+                              accessibilityRole={canEdit ? "button" : undefined}
+                              disabled={!canEdit}
+                              onPress={openTagsSheet}
+                              className="flex-row items-center gap-1.5 overflow-hidden rounded-[999px] border border-border/75 bg-secondary/70 px-2.5 py-1 active:opacity-80"
+                            >
+                              {tag.color ? (
+                                <View
+                                  className="size-2 rounded-full"
+                                  style={{ backgroundColor: tag.color }}
+                                />
+                              ) : (
+                                <Icon
+                                  as={Tag}
+                                  size={10}
+                                  className="text-primary"
+                                />
+                              )}
+                              <Text className="text-micro font-semibold text-foreground">
+                                {tag.name}
+                              </Text>
+                            </Pressable>
+                          ))}
+
+                          {canEdit ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Manage card tags"
+                              onPress={openTagsSheet}
+                              className="flex-row items-center gap-1 overflow-hidden rounded-[999px] bg-pastel-info px-2.5 py-1 active:opacity-80"
+                            >
+                              <Icon
+                                as={Plus}
+                                size={11}
+                                className="text-primary"
+                              />
+                              <Text className="text-micro font-bold text-primary">
+                                {taskTags.length > 0 ? "Tags" : "Add tag"}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      ) : null}
+
+                      {/* Comfortable Full-Width Description Area */}
                       <Pressable
                         accessibilityRole={canEdit ? "button" : undefined}
                         accessibilityLabel="Edit card description"
                         disabled={!canEdit}
                         onPress={openEditDetailsSheet}
-                        className="min-w-0 flex-1 active:opacity-75"
+                        className="rounded-xl border border-border/60 bg-background/70 px-3.5 py-2.5 active:opacity-80"
                       >
                         <Text
+                          selectable
                           className={
                             descriptionBody
-                              ? "text-sm leading-5 text-foreground"
+                              ? "text-sm leading-6 text-foreground"
                               : "text-xs italic leading-5 text-muted-foreground"
                           }
                         >
                           {descriptionBody ||
                             (canEdit
                               ? "Tap to add a description..."
-                              : "No description yet.")}
+                              : "No description provided.")}
                         </Text>
                       </Pressable>
+                    </View>
 
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Edit card assignees"
-                        disabled={!canEdit || update.isPending}
-                        onPress={() => {
-                          setDraftAssignees(task.assignee_ids);
-                          setSheetError(undefined);
-                          setSheet("assignees");
-                        }}
-                        className="shrink-0 flex-row items-center rounded-full border border-border/70 bg-card px-2 py-1 active:bg-secondary/60"
-                      >
+                    {/* Tinted Footer Strip: Assignees Bar */}
+                    <Pressable
+                      accessibilityRole={canEdit ? "button" : undefined}
+                      accessibilityLabel="Edit card assignees"
+                      disabled={!canEdit || update.isPending}
+                      onPress={() => {
+                        setDraftAssignees(task.assignee_ids);
+                        setSheetError(undefined);
+                        setSheet("assignees");
+                      }}
+                      className="flex-row items-center justify-between gap-3 border-t border-border/50 bg-muted/35 px-4 py-2.5 active:bg-secondary/50"
+                    >
+                      <View className="min-w-0 flex-1 flex-row items-center gap-2">
                         {assignedPeople.length > 0 ? (
-                          <View className="flex-row items-center pl-1">
-                            {assignedPeople.slice(0, 3).map((person) => (
-                              <Avatar
-                                key={person.id}
-                                alt={person.full_name}
-                                className="-ml-1.5 size-6 border-2 border-card"
-                              >
-                                {person.image ? (
-                                  <AvatarImage
-                                    source={{ uri: person.image }}
-                                  />
-                                ) : null}
-                                <AvatarFallback className="bg-pastel-info">
-                                  <Text className="text-micro font-bold text-primary">
-                                    {initialsOf(person.full_name)}
-                                  </Text>
-                                </AvatarFallback>
-                              </Avatar>
-                            ))}
-                            {assignedPeople.length > 3 ? (
-                              <Text className="ml-1 text-micro font-bold text-muted-foreground">
-                                +{assignedPeople.length - 3}
-                              </Text>
-                            ) : null}
-                          </View>
+                          <>
+                            <View className="flex-row items-center pl-1.5">
+                              {assignedPeople.slice(0, 4).map((person) => (
+                                <Avatar
+                                  key={person.id}
+                                  alt={person.full_name}
+                                  className="-ml-1.5 size-6 border-2 border-card"
+                                >
+                                  {person.image ? (
+                                    <AvatarImage
+                                      source={{ uri: person.image }}
+                                    />
+                                  ) : null}
+                                  <AvatarFallback className="bg-pastel-info">
+                                    <Text className="text-micro font-bold text-primary">
+                                      {initialsOf(person.full_name)}
+                                    </Text>
+                                  </AvatarFallback>
+                                </Avatar>
+                              ))}
+                            </View>
+                            <Text
+                              numberOfLines={1}
+                              className="flex-1 text-xs font-semibold text-foreground"
+                            >
+                              {assignedPeople.length === 1
+                                ? assignedPeople[0].full_name
+                                : `${assignedPeople[0].full_name.split(" ")[0]} +${assignedPeople.length - 1} assigned`}
+                            </Text>
+                          </>
                         ) : (
-                          <View className="flex-row items-center gap-1 px-1">
+                          <View className="flex-row items-center gap-1.5">
                             <Icon
                               as={Users}
-                              size={12}
+                              size={13}
                               className="text-muted-foreground"
                             />
-                            <Text className="text-micro font-semibold text-muted-foreground">
-                              Assign
+                            <Text className="text-xs font-medium text-muted-foreground">
+                              Unassigned
                             </Text>
                           </View>
                         )}
-                      </Pressable>
-                    </View>
+                      </View>
+
+                      {canEdit ? (
+                        <View className="overflow-hidden rounded-full bg-pastel-info px-3 py-1">
+                          <Text className="text-micro font-bold text-primary">
+                            {assignedPeople.length > 0 ? "Manage" : "Assign"}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
                   </View>
 
                   {/* Collapsible Subtasks Card */}
@@ -891,16 +1218,73 @@ function BoardTaskContent({
           }}
         >
           <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
-            <EditBoardCardSheetBody
-              title={draftTitle}
-              setTitle={setDraftTitle}
-              description={draftDescription}
-              setDescription={setDraftDescription}
-              pending={update.isPending}
-              error={sheetError}
-              onCancel={() => setSheet(null)}
-              onSave={() => void saveDetails()}
-            />
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Edit card details
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Update the title and description for this card
+              </Text>
+            </DialogHeader>
+
+            <SheetScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-3.5 px-0.5 pb-2"
+            >
+              <ApiFeedback error={sheetError} />
+
+              <View className="gap-1.5">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Title
+                </Text>
+                <Input
+                  accessibilityLabel="Card title"
+                  value={draftTitle}
+                  onChangeText={setDraftTitle}
+                  placeholder="Enter card title..."
+                  className="h-11 rounded-xl border-border/80 bg-background px-3.5"
+                />
+              </View>
+
+              <View className="gap-1.5">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Description
+                </Text>
+                <Input
+                  accessibilityLabel="Card description"
+                  value={draftDescription}
+                  onChangeText={setDraftDescription}
+                  placeholder="Add context, links, or notes..."
+                  multiline
+                  textAlignVertical="top"
+                  className="min-h-28 rounded-xl border-border/80 bg-background px-3.5 py-2.5"
+                />
+              </View>
+            </SheetScrollView>
+
+            <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+              <Button
+                variant="outline"
+                className="h-11 rounded-xl border-border/80 px-4"
+                disabled={update.isPending}
+                onPress={() => setSheet(null)}
+              >
+                <Text className="text-sm font-semibold text-muted-foreground">
+                  Cancel
+                </Text>
+              </Button>
+              <Button
+                variant="navy"
+                className="h-11 flex-1 rounded-xl"
+                disabled={update.isPending || !draftTitle.trim()}
+                onPress={() => void saveDetails()}
+              >
+                <Text className="text-sm font-semibold text-white">
+                  {update.isPending ? "Saving..." : "Save changes"}
+                </Text>
+              </Button>
+            </View>
           </DialogContent>
         </Dialog>
       ) : null}
@@ -969,6 +1353,150 @@ function BoardTaskContent({
                 );
               })}
             </SheetScrollView>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {/* Bottom Sheet 1.5: Manage Card Tags (Board-Scoped + Manual Insert) */}
+      {task ? (
+        <Dialog
+          open={sheet === "tags"}
+          onOpenChange={(open) => {
+            if (!open) setSheet(null);
+          }}
+        >
+          <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Card tags
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Pick from this board's tags or add a new tag
+              </Text>
+            </DialogHeader>
+
+            <SheetScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-3.5 px-0.5 pb-2"
+            >
+              <ApiFeedback error={sheetError} />
+
+              {/* Manual Tag Input */}
+              <View className="flex-row items-center gap-2">
+                <View className="h-10 flex-1 flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
+                  <Icon as={Tag} size={14} className="text-muted-foreground" />
+                  <Input
+                    accessibilityLabel="Manual tag name"
+                    placeholder="Enter new tag name..."
+                    value={manualTagInput}
+                    onChangeText={setManualTagInput}
+                    returnKeyType="done"
+                    onSubmitEditing={handleAddManualTag}
+                    className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+                  />
+                </View>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 rounded-xl border-pastel-info-border bg-pastel-info px-3.5"
+                  disabled={!manualTagInput.trim()}
+                  onPress={handleAddManualTag}
+                >
+                  <Text className="text-xs font-bold text-primary">Add</Text>
+                </Button>
+              </View>
+
+              {/* Active Selected Tags */}
+              {draftTags.length > 0 ? (
+                <View className="gap-1.5">
+                  <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
+                    Selected ({draftTags.length})
+                  </Text>
+                  <View className="flex-row flex-wrap gap-1.5">
+                    {draftTags.map((tag) => (
+                      <Pressable
+                        key={tag.name}
+                        accessibilityRole="button"
+                        onPress={() => toggleDraftTag(tag)}
+                        className="flex-row items-center gap-1.5 rounded-full border border-brand-navy bg-brand-navy px-3 py-1.5"
+                      >
+                        <Text className="text-xs font-semibold text-white">
+                          {tag.name}
+                        </Text>
+                        <Icon as={X} size={11} className="text-white" />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Board-Scoped Tags */}
+              {boardTags.length > 0 ? (
+                <View className="gap-1.5">
+                  <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
+                    Board tags
+                  </Text>
+                  <View className="flex-row flex-wrap gap-1.5">
+                    {boardTags
+                      .filter(
+                        (bt) =>
+                          !draftTags.some(
+                            (sel) =>
+                              safeTagKey(sel.name) === safeTagKey(bt.name),
+                          ),
+                      )
+                      .map((tag) => (
+                        <Pressable
+                          key={tag.id ?? tag.name}
+                          accessibilityRole="button"
+                          onPress={() => toggleDraftTag(tag)}
+                          className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 active:bg-secondary/60"
+                        >
+                          {tag.color ? (
+                            <View
+                              className="size-2 rounded-full"
+                              style={{ backgroundColor: tag.color }}
+                            />
+                          ) : (
+                            <Icon
+                              as={Plus}
+                              size={11}
+                              className="text-primary"
+                            />
+                          )}
+                          <Text className="text-xs font-semibold text-foreground">
+                            {tag.name}
+                          </Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                </View>
+              ) : null}
+            </SheetScrollView>
+
+            <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+              <Button
+                variant="outline"
+                className="h-11 rounded-xl border-border/80 px-4"
+                disabled={update.isPending}
+                onPress={() => setSheet(null)}
+              >
+                <Text className="text-sm font-semibold text-muted-foreground">
+                  Cancel
+                </Text>
+              </Button>
+              <Button
+                variant="navy"
+                className="h-11 flex-1 rounded-xl"
+                disabled={update.isPending}
+                onPress={() => void saveTags()}
+              >
+                <Text className="text-sm font-semibold text-white">
+                  {update.isPending ? "Saving..." : "Save tags"}
+                </Text>
+              </Button>
+            </View>
           </DialogContent>
         </Dialog>
       ) : null}
@@ -1179,7 +1707,7 @@ function BoardTaskContent({
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet 6: More Actions (Edit, Share & Delete) */}
+      {/* Bottom Sheet 6: More Actions (Edit, Tags, Share & Delete) */}
       {task ? (
         <Dialog
           open={sheet === "more"}
@@ -1210,6 +1738,22 @@ function BoardTaskContent({
                   <Icon as={PencilLine} size={17} className="text-primary" />
                   <Text className="text-sm font-semibold text-foreground">
                     Edit title & description
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {canEdit ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSheet(null);
+                    openTagsSheet();
+                  }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
+                >
+                  <Icon as={Tag} size={17} className="text-primary" />
+                  <Text className="text-sm font-semibold text-foreground">
+                    Manage tags
                   </Text>
                 </Pressable>
               ) : null}
@@ -1279,101 +1823,9 @@ function BoardTaskContent({
   );
 }
 
-function EditBoardCardSheetBody({
-  title,
-  setTitle,
-  description,
-  setDescription,
-  pending,
-  error,
-  onCancel,
-  onSave,
-}: {
-  title: string;
-  setTitle: (v: string) => void;
-  description: string;
-  setDescription: (v: string) => void;
-  pending: boolean;
-  error: unknown;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  const { isKeyboardVisible } = useDialogSheetMetrics();
-  const { onInputFocus } = useSheetScroll();
-
-  return (
-    <>
-      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
-      <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
-        <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
-          Edit card details
-        </DialogTitle>
-        {!isKeyboardVisible ? (
-          <Text className="text-xs text-muted-foreground">
-            Update the title and description for this card
-          </Text>
-        ) : null}
-      </DialogHeader>
-
-      <SheetScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-3.5 px-0.5 pb-2"
-      >
-        <ApiFeedback error={error} />
-
-        <View className="gap-1.5">
-          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Title
-          </Text>
-          <Input
-            accessibilityLabel="Card title"
-            value={title}
-            onChangeText={setTitle}
-            onFocus={onInputFocus}
-            placeholder="Enter card title..."
-            className="h-11 rounded-xl border-border/80 bg-background px-3.5"
-          />
-        </View>
-
-        <View className="gap-1.5">
-          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Description
-          </Text>
-          <Input
-            accessibilityLabel="Card description"
-            value={description}
-            onChangeText={setDescription}
-            onFocus={onInputFocus}
-            placeholder="Add context, links, or notes..."
-            multiline
-            textAlignVertical="top"
-            className="min-h-28 rounded-xl border-border/80 bg-background px-3.5 py-2.5"
-          />
-        </View>
-      </SheetScrollView>
-
-      <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
-        <Button
-          variant="outline"
-          className="h-11 rounded-xl border-border/80 px-4"
-          disabled={pending}
-          onPress={onCancel}
-        >
-          <Text className="text-sm font-semibold text-muted-foreground">
-            Cancel
-          </Text>
-        </Button>
-        <Button
-          variant="navy"
-          className="h-11 flex-1 rounded-xl"
-          disabled={pending || !title.trim()}
-          onPress={onSave}
-        >
-          <Text className="text-sm font-semibold text-white">
-            {pending ? "Saving..." : "Save changes"}
-          </Text>
-        </Button>
-      </View>
-    </>
-  );
-}
+export {
+  BoardTaskDetailScreen,
+  BoardTaskDetailScreen as BoardTaskScreen,
+  BoardTaskDetailScreen as TaskDetailScreen,
+};
+export default BoardTaskDetailScreen;
