@@ -291,7 +291,7 @@ export default function MyWorkScreen() {
       case "oldest_first":
         return a.id - b.id;
       case "title_asc":
-        return a.title.localeCompare(b.title);
+        return (a.title ?? "").localeCompare(b.title ?? "");
       case "earliest_due":
       default:
         return dueA.localeCompare(dueB);

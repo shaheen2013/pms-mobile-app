@@ -260,7 +260,7 @@ export default function WorkspaceTasksScreen() {
         case "lowest_priority":
           return rankA !== rankB ? rankA - rankB : dueA.localeCompare(dueB);
         case "title_asc":
-          return a.title.localeCompare(b.title);
+          return (a.title ?? "").localeCompare(b.title ?? "");
         default:
           return 0;
       }
@@ -501,7 +501,7 @@ export default function WorkspaceTasksScreen() {
         </Tabs>
 
         <ScrollView
-          className="flex-1 overflow-hidden"
+          className="flex-1"
           contentContainerClassName="gap-3 px-4 pt-3.5"
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom, 16) + 24,
