@@ -1,19 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
+  ArrowLeft,
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronLeft,
   Clock3,
   Flag,
   MoreVertical,
   PencilLine,
   Share2,
   Star,
+  Trash2,
   Users,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -21,33 +22,32 @@ import {
   Share,
   View,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ConfirmAction } from "@/components/ui/confirm-action";
+import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
+  useDialogSheetMetrics,
+  useSheetScroll,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { PriorityPicker } from "@/components/ui/semantic-pills";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 import {
   canEditBoardTasks,
@@ -56,7 +56,6 @@ import {
   doneAccessProblem,
   doneRuleProblem,
 } from "@/features/boards/permissions";
-import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import { useBoardFavorite } from "@/features/boards/queries";
 import { BoardSubtasks } from "@/features/boards/subtasks";
 import { BoardTaskComments } from "@/features/boards/task-comments";
@@ -79,18 +78,22 @@ import {
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
 type TaskSheet =
   | null
+  | "edit"
   | "status"
   | "assignees"
   | "schedule"
   | "priority"
   | "time"
   | "more";
+
+type DetailTab = "details" | "comments" | "activity";
 
 const MONTHS_SHORT = [
   "Jan",
@@ -144,12 +147,24 @@ function initialsOf(name?: string | null): string {
 
 function priorityChipStyle(priority?: BoardPriority) {
   if (priority === "urgent") {
-    return { label: "Urgent", colorClass: "text-destructive" };
+    return {
+      label: "Urgent",
+      bg: "border-destructive/30 bg-destructive/12",
+      text: "text-destructive",
+    };
   }
   if (priority === "high") {
-    return { label: "High", colorClass: "text-warning" };
+    return {
+      label: "High",
+      bg: "border-warning/35 bg-pastel-warning",
+      text: "text-warning",
+    };
   }
-  return { label: "Low", colorClass: "text-primary" };
+  return {
+    label: "Low",
+    bg: "border-pastel-info-border bg-pastel-info",
+    text: "text-primary",
+  };
 }
 
 export default function BoardTaskDetailScreen() {
@@ -172,103 +187,6 @@ export default function BoardTaskDetailScreen() {
   );
 }
 
-const DETAIL_TABS = ["details", "comments", "activity"] as const;
-type DetailTab = (typeof DETAIL_TABS)[number];
-
-function TaskUnderlineTabs({
-  tab,
-  commentCount,
-  onChange,
-}: {
-  tab: DetailTab;
-  commentCount: number;
-  onChange: (next: DetailTab) => void;
-}) {
-  const [barWidth, setBarWidth] = useState(0);
-  const activeIndex = DETAIL_TABS.indexOf(tab);
-  const translateX = useSharedValue(0);
-  const tabWidth = barWidth / 3;
-
-  useEffect(() => {
-    if (tabWidth <= 0) return;
-    const targetX = activeIndex * tabWidth;
-    if (translateX.value === 0 && activeIndex === 0) {
-      translateX.value = withTiming(0, {
-        duration: 120,
-        easing: Easing.out(Easing.cubic),
-      });
-    } else {
-      translateX.value = withSpring(targetX, {
-        damping: 22,
-        stiffness: 260,
-        mass: 0.75,
-      });
-    }
-  }, [activeIndex, tabWidth, translateX]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-    width: tabWidth,
-  }));
-
-  return (
-    <View
-      className="relative border-b border-border/75 bg-card"
-      onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-    >
-      <View className="flex-row">
-        {DETAIL_TABS.map((value) => {
-          const active = tab === value;
-          const label =
-            value === "details"
-              ? "Details"
-              : value === "comments"
-                ? commentCount > 0
-                  ? `Comments (${commentCount})`
-                  : "Comments"
-                : "Activity";
-          return (
-            <Pressable
-              key={value}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => onChange(value)}
-              className="flex-1 items-center justify-center py-3.5"
-            >
-              <Text
-                numberOfLines={1}
-                className={cn(
-                  "text-sm",
-                  active
-                    ? "font-bold text-brand-navy"
-                    : "font-medium text-muted-foreground",
-                )}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {tabWidth > 0 ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            indicatorStyle,
-            {
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              height: 2.5,
-            },
-          ]}
-          className="rounded-full bg-primary"
-        />
-      ) : null}
-    </View>
-  );
-}
-
 function BoardTaskContent({
   unitId,
   boardId,
@@ -280,6 +198,7 @@ function BoardTaskContent({
   columnId: number;
   taskId: number;
 }) {
+  const insets = useSafeAreaInsets();
   const hasExplicitColumnId =
     Number.isFinite(initialColumnId) && initialColumnId > 0;
   const board = useBoardDetail(unitId, boardId);
@@ -306,14 +225,13 @@ function BoardTaskContent({
 
   const [tab, setTab] = useState<DetailTab>("details");
   const [sheet, setSheet] = useState<TaskSheet>(null);
-  const [editingDetails, setEditingDetails] = useState(false);
-  const [title, setTitle] = useState<string>();
-  const [description, setDescription] = useState<string>();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftDescription, setDraftDescription] = useState("");
   const [draftAssignees, setDraftAssignees] = useState<number[]>([]);
   const [draftStart, setDraftStart] = useState("");
   const [draftDue, setDraftDue] = useState("");
   const [sheetError, setSheetError] = useState<unknown>();
-  const [error, setError] = useState<unknown>();
 
   const scrollContainer = useScrollLoadMoreContainer();
   const activityInfinite = useInfiniteScroll(activity, {
@@ -349,25 +267,31 @@ function BoardTaskContent({
     )
     .filter((person): person is BoardPerson => person !== null);
 
+  function openEditDetailsSheet() {
+    if (!task || !canEdit) return;
+    setDraftTitle(task.title);
+    setDraftDescription(messageText(task.description));
+    setSheetError(undefined);
+    setSheet("edit");
+  }
+
   async function saveDetails() {
     if (!task) return;
-    const value = title?.trim() ?? task.title;
+    const value = draftTitle.trim();
     if (!value) {
-      setError(new Error("Enter a task title."));
+      setSheetError(new Error("Enter a card title."));
       return;
     }
-    setError(undefined);
+    setSheetError(undefined);
     try {
       await update.mutateAsync({
         columnId: task.column,
         taskId: task.id,
-        input: { title: value, description: description ?? task.description },
+        input: { title: value, description: draftDescription.trim() },
       });
-      setTitle(undefined);
-      setDescription(undefined);
-      setEditingDetails(false);
+      setSheet(null);
     } catch (err) {
-      setError(err);
+      setSheetError(err);
     }
   }
 
@@ -389,7 +313,6 @@ function BoardTaskContent({
       return;
     }
     setSheetError(undefined);
-    setError(undefined);
     update.mutate(
       {
         columnId: task.column,
@@ -486,7 +409,9 @@ function BoardTaskContent({
 
   const taskNotFoundError =
     !hasExplicitColumnId && boardTasksQuery.isSuccess && !locatedTask
-      ? new Error("This task could not be found. It may have been moved or deleted.")
+      ? new Error(
+          "This task could not be found. It may have been moved or deleted.",
+        )
       : undefined;
   const isResolvingTask =
     query.isLoading || (!hasExplicitColumnId && boardTasksQuery.isLoading);
@@ -500,43 +425,44 @@ function BoardTaskContent({
   }
 
   const pMeta = priorityChipStyle(task?.priority);
+  const descriptionBody = task ? messageText(task.description) : "";
 
   return (
     <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
-        {/* Top Navy Header matching reference screenshot */}
+        {/* Balanced Navy Header */}
         <SafeAreaView
           edges={["top"]}
-          className="flex-row items-center gap-2 px-3 py-2.5"
+          className="flex-row items-center gap-3 px-4 py-3.5"
         >
           <Button
             variant="navyGhost"
             size="icon"
-            className="size-10 border-0 bg-transparent"
+            className="size-10 rounded-full bg-white/15"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
-            <Icon as={ChevronLeft} size={24} className="text-white" />
+            <Icon as={ArrowLeft} size={20} className="text-white" />
           </Button>
-          <View className="min-w-0 flex-1 flex-row items-center">
+          <View className="min-w-0 flex-1 gap-0.5">
             <Text
               numberOfLines={1}
-              className="text-base font-bold text-white"
+              className="text-lg font-bold text-white"
             >
               {board.data?.name ?? "Board"}
-              <Text className="text-base font-normal text-blue-200/70">
+              <Text className="text-base font-normal text-blue-200/75">
                 {" / "}
               </Text>
               {task ? `#${task.id}` : "..."}
             </Text>
           </View>
           {task ? (
-            <View className="flex-row items-center gap-0.5">
+            <View className="flex-row items-center gap-2">
               <Button
                 variant="navyGhost"
                 size="icon"
-                className="size-10 border-0 bg-transparent"
+                className="size-10 rounded-full bg-white/15"
                 accessibilityLabel={
                   task.is_favorite ? "Unstar task" : "Star task"
                 }
@@ -551,51 +477,105 @@ function BoardTaskContent({
               >
                 <Icon
                   as={Star}
-                  size={20}
-                  className="text-white"
-                  fill={task.is_favorite ? "#f59e0b" : "none"}
+                  size={18}
+                  className={task.is_favorite ? "text-amber-300" : "text-white"}
+                  fill={task.is_favorite ? "#fcd34d" : "none"}
                 />
               </Button>
               <Button
                 variant="navyGhost"
                 size="icon"
-                className="size-10 border-0 bg-transparent"
-                accessibilityLabel="Share task"
-                onPress={() => void handleShare()}
-              >
-                <Icon as={Share2} size={19} className="text-white" />
-              </Button>
-              <Button
-                variant="navyGhost"
-                size="icon"
-                className="size-10 border-0 bg-transparent"
+                className="size-10 rounded-full bg-white/15"
                 accessibilityLabel="More task actions"
                 onPress={() => {
                   setSheetError(undefined);
                   setSheet("more");
                 }}
               >
-                <Icon as={MoreVertical} size={20} className="text-white" />
+                <Icon as={MoreVertical} size={18} className="text-white" />
               </Button>
             </View>
           ) : null}
         </SafeAreaView>
 
-        {/* Rounded White Sheet with Underline Tabs at Top */}
-        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-3xl bg-background">
+        {/* Rounded White Sheet with Sticky Flush Underline Mother Tabs */}
+        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-[28px] bg-background">
           {task ? (
-            <TaskUnderlineTabs
-              tab={tab}
-              commentCount={commentCount}
-              onChange={setTab}
-            />
+            <Tabs
+              value={tab}
+              onValueChange={(next) => setTab(next as DetailTab)}
+            >
+              <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
+                {(
+                  [
+                    { key: "details" as const, label: "Details" },
+                    {
+                      key: "comments" as const,
+                      label: "Comments",
+                      count: commentCount > 0 ? commentCount : undefined,
+                    },
+                    { key: "activity" as const, label: "Activity" },
+                  ] as const
+                ).map((item) => {
+                  const active = tab === item.key;
+                  return (
+                    <TabsTrigger
+                      key={item.key}
+                      value={item.key}
+                      className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
+                    >
+                      <View className="flex-row items-center justify-center gap-1.5">
+                        <Text
+                          numberOfLines={1}
+                          className={
+                            active
+                              ? "text-sm font-bold text-foreground"
+                              : "text-sm font-medium text-muted-foreground"
+                          }
+                        >
+                          {item.label}
+                        </Text>
+                        {"count" in item && item.count !== undefined ? (
+                          <View
+                            className={cn(
+                              "min-w-5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
+                              active ? "bg-pastel-info" : "bg-muted",
+                            )}
+                          >
+                            <Text
+                              className={cn(
+                                "text-micro font-bold leading-none",
+                                active
+                                  ? "text-primary"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              {item.count > 99 ? "99+" : item.count}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      {active ? (
+                        <View
+                          pointerEvents="none"
+                          className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+                        />
+                      ) : null}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
+            </Tabs>
           ) : null}
 
           <ScrollLoadMoreProvider register={scrollContainer.register}>
             <ScrollView
               className="flex-1"
               keyboardShouldPersistTaps="handled"
-              contentContainerClassName="gap-4 px-4 pb-12 pt-4"
+              contentContainerClassName="gap-3.5 px-4 pt-3.5"
+              contentContainerStyle={{
+                paddingBottom: Math.max(insets.bottom, 16) + 28,
+              }}
               scrollEventThrottle={32}
               onScroll={(event) => {
                 scrollContainer.handleScroll(event);
@@ -610,7 +590,6 @@ function BoardTaskContent({
             >
               <ApiFeedback
                 error={
-                  error ??
                   taskNotFoundError ??
                   boardTasksQuery.error ??
                   query.error ??
@@ -625,310 +604,240 @@ function BoardTaskContent({
               />
 
               {task && tab === "details" ? (
-                <View className="gap-4">
-                  {/* Hero Task Card: Title + Interactive Chips + Divider + Description */}
-                  <Card className="gap-0 rounded-2xl border-border/75 bg-card p-4 shadow-xs">
-                    {canEdit && editingDetails ? (
-                      <View className="gap-3">
-                        <View className="gap-1.5">
-                          <Text className="text-xs font-semibold text-muted-foreground">
-                            Title
-                          </Text>
-                          <Input
-                            accessibilityLabel="Task title"
-                            value={title ?? task.title}
-                            onChangeText={setTitle}
-                            placeholder="Title"
-                            className="h-11 rounded-xl"
-                          />
-                        </View>
-                        <View className="gap-1.5">
-                          <Text className="text-xs font-semibold text-muted-foreground">
-                            Description
-                          </Text>
-                          <Input
-                            accessibilityLabel="Task description"
-                            value={description ?? messageText(task.description)}
-                            onChangeText={setDescription}
-                            placeholder="Add task details..."
-                            multiline
-                            className="min-h-24 rounded-xl py-2.5"
-                          />
-                        </View>
-                        <View className="flex-row gap-2.5 pt-1">
-                          <Button
-                            variant="outline"
-                            className="flex-1 rounded-xl"
-                            disabled={update.isPending}
-                            onPress={() => {
-                              setTitle(undefined);
-                              setDescription(undefined);
-                              setEditingDetails(false);
-                            }}
-                          >
-                            <Text>Cancel</Text>
-                          </Button>
-                          <Button
-                            variant="navy"
-                            className="flex-1 rounded-xl"
-                            disabled={update.isPending}
-                            onPress={() => void saveDetails()}
-                          >
-                            <Text>
-                              {update.isPending ? "Saving..." : "Save changes"}
-                            </Text>
-                          </Button>
-                        </View>
-                      </View>
-                    ) : (
-                      <>
-                        {/* Title */}
-                        <Pressable
-                          accessibilityRole={canEdit ? "button" : undefined}
-                          accessibilityLabel="Edit task details"
-                          disabled={!canEdit}
-                          onPress={() => setEditingDetails(true)}
-                          className="active:opacity-75"
+                <View className="gap-3.5">
+                  {/* 2-Band Hero Card: Title + Interactive Pill Controls + Tinted Description Strip */}
+                  <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
+                    {/* Top Band: Task Title & Interactive Pill Triggers */}
+                    <View className="gap-3 px-4 pb-3.5 pt-4">
+                      <Pressable
+                        accessibilityRole={canEdit ? "button" : undefined}
+                        accessibilityLabel="Edit card title"
+                        disabled={!canEdit}
+                        onPress={openEditDetailsSheet}
+                        className="active:opacity-75"
+                      >
+                        <Text
+                          role="heading"
+                          aria-level={1}
+                          className="text-lg font-extrabold leading-6 text-foreground"
                         >
-                          <Text
-                            role="heading"
-                            aria-level={1}
-                            className="text-xl font-bold leading-7 text-foreground"
-                          >
-                            {task.title}
+                          {task.title}
+                        </Text>
+                      </Pressable>
+
+                      <View className="flex-row flex-wrap items-center gap-2">
+                        {/* 1. Status Pill */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Move card to column"
+                          disabled={!canEdit || update.isPending}
+                          onPress={() => {
+                            setSheetError(undefined);
+                            setSheet("status");
+                          }}
+                          className="h-8 flex-row items-center gap-1 overflow-hidden rounded-[999px] border border-pastel-info-border bg-pastel-info px-3 active:opacity-80"
+                        >
+                          <Text className="bg-transparent text-xs font-bold text-primary">
+                            {activeColumn?.name ?? "Status"}
                           </Text>
-                        </Pressable>
-
-                        {/* Interactive Metadata Chips */}
-                        <View className="mt-3 flex-row flex-wrap items-center gap-2">
-                          {/* 1. Status Chip */}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Move card to column"
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => {
-                              setSheetError(undefined);
-                              setSheet("status");
-                            }}
-                            className="h-9 flex-row items-center gap-1.5 rounded-xl border border-border/75 bg-muted/65 px-3 active:bg-muted"
-                          >
-                            <View
-                              className="size-2.5 rounded-full"
-                              style={{
-                                backgroundColor:
-                                  activeColumn?.color ?? "#94a3b8",
-                              }}
-                            />
-                            <Text className="text-xs font-semibold text-foreground">
-                              {activeColumn?.name ?? "Status"}
-                            </Text>
-                            {canEdit ? (
-                              <Icon
-                                as={ChevronDown}
-                                size={13}
-                                className="text-muted-foreground"
-                              />
-                            ) : null}
-                          </Pressable>
-
-                          {/* 2. Assignees Chip */}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Edit task assignees"
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => {
-                              setDraftAssignees(task.assignee_ids);
-                              setSheetError(undefined);
-                              setSheet("assignees");
-                            }}
-                            className="h-9 flex-row items-center rounded-xl border border-border/80 bg-card px-2.5 active:bg-muted/50"
-                          >
-                            {assignedPeople.length > 0 ? (
-                              <View className="flex-row items-center">
-                                {assignedPeople.slice(0, 3).map((person, i) => (
-                                  <Avatar
-                                    key={person.id}
-                                    alt={person.full_name}
-                                    className={cn(
-                                      "size-6 border-2 border-card",
-                                      i > 0 && "-ml-1.5",
-                                    )}
-                                  >
-                                    {person.image ? (
-                                      <AvatarImage
-                                        source={{ uri: person.image }}
-                                      />
-                                    ) : null}
-                                    <AvatarFallback className="bg-primary/12">
-                                      <Text className="text-caption font-bold text-primary">
-                                        {initialsOf(person.full_name)}
-                                      </Text>
-                                    </AvatarFallback>
-                                  </Avatar>
-                                ))}
-                                {assignedPeople.length > 3 ? (
-                                  <View className="ml-1 size-6 items-center justify-center rounded-full bg-muted">
-                                    <Text className="text-caption font-bold text-foreground">
-                                      +{assignedPeople.length - 3}
-                                    </Text>
-                                  </View>
-                                ) : null}
-                              </View>
-                            ) : (
-                              <View className="flex-row items-center gap-1.5 px-0.5">
-                                <Icon
-                                  as={Users}
-                                  size={13}
-                                  className="text-muted-foreground"
-                                />
-                                <Text className="text-xs font-medium text-muted-foreground">
-                                  Assign
-                                </Text>
-                              </View>
-                            )}
-                          </Pressable>
-
-                          {/* 3. Date Range Chip */}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Edit task schedule"
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => {
-                              setDraftStart(task.start_date ?? "");
-                              setDraftDue(task.due_date ?? "");
-                              setSheetError(undefined);
-                              setSheet("schedule");
-                            }}
-                            className={cn(
-                              "h-9 flex-row items-center gap-1.5 rounded-xl border px-3 active:bg-muted/50",
-                              taskOverdue
-                                ? "border-destructive/40 bg-destructive/5"
-                                : "border-border/80 bg-card",
-                            )}
-                          >
-                            <Icon
-                              as={CalendarDays}
-                              size={14}
-                              className={
-                                taskOverdue
-                                  ? "text-destructive"
-                                  : "text-foreground/75"
-                              }
-                            />
-                            <Text
-                              className={cn(
-                                "text-xs font-medium",
-                                taskOverdue
-                                  ? "font-semibold text-destructive"
-                                  : "text-foreground",
-                              )}
-                            >
-                              {formatDateRangeLabel(
-                                task.start_date,
-                                task.due_date,
-                              )}
-                            </Text>
-                            {canEdit ? (
-                              <Icon
-                                as={ChevronDown}
-                                size={13}
-                                className="text-muted-foreground"
-                              />
-                            ) : null}
-                          </Pressable>
-
-                          {/* 4. Priority Chip */}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Edit task priority"
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => {
-                              setSheetError(undefined);
-                              setSheet("priority");
-                            }}
-                            className="h-9 flex-row items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 active:bg-muted/50"
-                          >
-                            <Icon
-                              as={Flag}
-                              size={13}
-                              className={pMeta.colorClass}
-                            />
-                            <Text
-                              className={cn(
-                                "text-xs font-semibold",
-                                pMeta.colorClass,
-                              )}
-                            >
-                              {pMeta.label}
-                            </Text>
-                            {canEdit ? (
-                              <Icon
-                                as={ChevronDown}
-                                size={13}
-                                className="text-muted-foreground"
-                              />
-                            ) : null}
-                          </Pressable>
-
-                          {/* 5. Time Logged Chip */}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Log time on task"
-                            onPress={() => {
-                              setSheetError(undefined);
-                              setSheet("time");
-                            }}
-                            className="h-9 flex-row items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3 active:bg-muted/50"
-                          >
-                            <Icon
-                              as={Clock3}
-                              size={14}
-                              className="text-foreground/80"
-                            />
-                            <Text className="text-xs font-medium text-foreground">
-                              {Number(task.tracked_time ?? 0)}m logged
-                            </Text>
+                          {canEdit ? (
                             <Icon
                               as={ChevronDown}
                               size={13}
+                              className="text-primary"
+                            />
+                          ) : null}
+                        </Pressable>
+
+                        {/* 2. Priority Pill */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Edit card priority"
+                          disabled={!canEdit || update.isPending}
+                          onPress={() => {
+                            setSheetError(undefined);
+                            setSheet("priority");
+                          }}
+                          className={cn(
+                            "h-8 flex-row items-center gap-1 overflow-hidden rounded-[999px] border px-3 active:opacity-80",
+                            pMeta.bg,
+                          )}
+                        >
+                          <Icon as={Flag} size={12} className={pMeta.text} />
+                          <Text
+                            className={cn(
+                              "bg-transparent text-xs font-bold",
+                              pMeta.text,
+                            )}
+                          >
+                            {pMeta.label}
+                          </Text>
+                          {canEdit ? (
+                            <Icon
+                              as={ChevronDown}
+                              size={13}
+                              className={pMeta.text}
+                            />
+                          ) : null}
+                        </Pressable>
+
+                        {/* 3. Date Range Pill */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Edit card schedule"
+                          disabled={!canEdit || update.isPending}
+                          onPress={() => {
+                            setDraftStart(task.start_date ?? "");
+                            setDraftDue(task.due_date ?? "");
+                            setSheetError(undefined);
+                            setSheet("schedule");
+                          }}
+                          className={cn(
+                            "h-8 flex-row items-center gap-1.5 overflow-hidden rounded-[999px] border px-3 active:opacity-80",
+                            taskOverdue
+                              ? "border-destructive/30 bg-destructive/12"
+                              : "border-border/80 bg-background",
+                          )}
+                        >
+                          <Icon
+                            as={CalendarDays}
+                            size={12}
+                            className={
+                              taskOverdue
+                                ? "text-destructive"
+                                : "text-muted-foreground"
+                            }
+                          />
+                          <Text
+                            className={cn(
+                              "bg-transparent text-xs font-semibold",
+                              taskOverdue
+                                ? "text-destructive"
+                                : "text-foreground",
+                            )}
+                          >
+                            {formatDateRangeLabel(
+                              task.start_date,
+                              task.due_date,
+                            )}
+                          </Text>
+                          {canEdit ? (
+                            <Icon
+                              as={ChevronDown}
+                              size={13}
+                              className={
+                                taskOverdue
+                                  ? "text-destructive"
+                                  : "text-muted-foreground"
+                              }
+                            />
+                          ) : null}
+                        </Pressable>
+
+                        {/* 4. Time Logged Pill */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Log time on card"
+                          onPress={() => {
+                            setSheetError(undefined);
+                            setSheet("time");
+                          }}
+                          className="h-8 flex-row items-center gap-1.5 overflow-hidden rounded-[999px] border border-border/80 bg-background px-3 active:opacity-80"
+                        >
+                          <Icon
+                            as={Clock3}
+                            size={12}
+                            className="text-muted-foreground"
+                          />
+                          <Text className="text-xs font-semibold text-foreground">
+                            {Number(task.tracked_time ?? 0)}m logged
+                          </Text>
+                          <Icon
+                            as={ChevronDown}
+                            size={13}
+                            className="text-muted-foreground"
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    {/* Tinted Footer Strip: Clean Description on Left, Overlapping Assignees on Right */}
+                    <View className="flex-row items-center justify-between gap-3 border-t border-border/50 bg-muted/35 px-4 py-3">
+                      <Pressable
+                        accessibilityRole={canEdit ? "button" : undefined}
+                        accessibilityLabel="Edit card description"
+                        disabled={!canEdit}
+                        onPress={openEditDetailsSheet}
+                        className="min-w-0 flex-1 active:opacity-75"
+                      >
+                        <Text
+                          className={
+                            descriptionBody
+                              ? "text-sm leading-5 text-foreground"
+                              : "text-xs italic leading-5 text-muted-foreground"
+                          }
+                        >
+                          {descriptionBody ||
+                            (canEdit
+                              ? "Tap to add a description..."
+                              : "No description yet.")}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit card assignees"
+                        disabled={!canEdit || update.isPending}
+                        onPress={() => {
+                          setDraftAssignees(task.assignee_ids);
+                          setSheetError(undefined);
+                          setSheet("assignees");
+                        }}
+                        className="shrink-0 flex-row items-center rounded-full border border-border/70 bg-card px-2 py-1 active:bg-secondary/60"
+                      >
+                        {assignedPeople.length > 0 ? (
+                          <View className="flex-row items-center pl-1">
+                            {assignedPeople.slice(0, 3).map((person) => (
+                              <Avatar
+                                key={person.id}
+                                alt={person.full_name}
+                                className="-ml-1.5 size-6 border-2 border-card"
+                              >
+                                {person.image ? (
+                                  <AvatarImage
+                                    source={{ uri: person.image }}
+                                  />
+                                ) : null}
+                                <AvatarFallback className="bg-pastel-info">
+                                  <Text className="text-micro font-bold text-primary">
+                                    {initialsOf(person.full_name)}
+                                  </Text>
+                                </AvatarFallback>
+                              </Avatar>
+                            ))}
+                            {assignedPeople.length > 3 ? (
+                              <Text className="ml-1 text-micro font-bold text-muted-foreground">
+                                +{assignedPeople.length - 3}
+                              </Text>
+                            ) : null}
+                          </View>
+                        ) : (
+                          <View className="flex-row items-center gap-1 px-1">
+                            <Icon
+                              as={Users}
+                              size={12}
                               className="text-muted-foreground"
                             />
-                          </Pressable>
-                        </View>
+                            <Text className="text-micro font-semibold text-muted-foreground">
+                              Assign
+                            </Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    </View>
+                  </View>
 
-                        {/* Thin Divider */}
-                        <View className="my-4 h-px bg-border/65" />
-
-                        {/* Description Section */}
-                        <Pressable
-                          accessibilityRole={canEdit ? "button" : undefined}
-                          disabled={!canEdit}
-                          onPress={() => {
-                            if (canEdit) setEditingDetails(true);
-                          }}
-                          className="gap-1.5 active:opacity-75"
-                        >
-                          <Text className="text-xs font-medium text-muted-foreground">
-                            Description
-                          </Text>
-                          <Text
-                            className={
-                              messageText(task.description)
-                                ? "text-sm leading-6 text-foreground"
-                                : "text-sm italic leading-6 text-muted-foreground"
-                            }
-                          >
-                            {messageText(task.description) ||
-                              (canEdit
-                                ? "Add a description..."
-                                : "No description yet.")}
-                          </Text>
-                        </Pressable>
-                      </>
-                    )}
-                  </Card>
-
-                  {/* Collapsible Subtasks Card matching reference screenshot */}
+                  {/* Collapsible Subtasks Card */}
                   <BoardSubtasks
                     key={`${task.id}:${task.column}`}
                     unitId={unitId}
@@ -973,7 +882,30 @@ function BoardTaskContent({
         </KeyboardSafeView>
       </View>
 
-      {/* Bottom Sheet: Status / Column Picker */}
+      {/* Bottom Sheet 0: Edit Card Title & Description */}
+      {task ? (
+        <Dialog
+          open={sheet === "edit"}
+          onOpenChange={(open) => {
+            if (!open) setSheet(null);
+          }}
+        >
+          <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+            <EditBoardCardSheetBody
+              title={draftTitle}
+              setTitle={setDraftTitle}
+              description={draftDescription}
+              setDescription={setDraftDescription}
+              pending={update.isPending}
+              error={sheetError}
+              onCancel={() => setSheet(null)}
+              onSave={() => void saveDetails()}
+            />
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {/* Bottom Sheet 1: Status / Column Picker */}
       {task ? (
         <Dialog
           open={sheet === "status"}
@@ -981,31 +913,38 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3">
-            <DialogHeader>
-              <DialogTitle>Move to status</DialogTitle>
-              <DialogDescription>
-                Choose a board column for this task.
-              </DialogDescription>
+          <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Move to status
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Choose a board column for this card
+              </Text>
             </DialogHeader>
             <ApiFeedback error={sheetError} />
-            <View className="gap-2">
+            <SheetScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName="gap-1.5 pb-2"
+            >
               {columns.map((column) => {
                 const selected = column.id === task.column;
                 return (
                   <Pressable
                     key={column.id}
                     accessibilityRole="button"
+                    accessibilityState={{ selected }}
                     disabled={update.isPending}
                     onPress={() => handleMoveColumn(column.id)}
                     className={cn(
-                      "flex-row items-center justify-between rounded-xl border px-3.5 py-3",
+                      "flex-row items-center justify-between rounded-2xl border px-3.5 py-3 active:bg-secondary/40",
                       selected
-                        ? "border-primary bg-pastel-info/55"
-                        : "border-border/75 bg-card active:bg-muted/50",
+                        ? "border-primary/45 bg-pastel-info/45"
+                        : "border-border/75 bg-card",
                     )}
                   >
-                    <View className="flex-row items-center gap-2.5">
+                    <View className="flex-row items-center gap-3">
                       <View
                         className="size-3 rounded-full"
                         style={{ backgroundColor: column.color ?? "#94a3b8" }}
@@ -1015,24 +954,26 @@ function BoardTaskContent({
                           "text-sm",
                           selected
                             ? "font-bold text-primary"
-                            : "font-medium text-foreground",
+                            : "font-semibold text-foreground",
                         )}
                       >
                         {column.name}
                       </Text>
                     </View>
                     {selected ? (
-                      <Icon as={Check} size={16} className="text-primary" />
+                      <View className="size-6 items-center justify-center rounded-full bg-pastel-info">
+                        <Icon as={Check} size={13} className="text-primary" />
+                      </View>
                     ) : null}
                   </Pressable>
                 );
               })}
-            </View>
+            </SheetScrollView>
           </DialogContent>
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet: Assignees */}
+      {/* Bottom Sheet 2: Assignees */}
       {task ? (
         <Dialog
           open={sheet === "assignees"}
@@ -1040,12 +981,15 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3.5">
-            <DialogHeader>
-              <DialogTitle>Assignees</DialogTitle>
-              <DialogDescription>
-                Select board members responsible for this task.
-              </DialogDescription>
+          <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Assignees
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Select board members responsible for this card
+              </Text>
             </DialogHeader>
             <ApiFeedback error={sheetError} />
             <AssigneePicker
@@ -1060,29 +1004,33 @@ function BoardTaskContent({
               meEmail={me.data?.email}
               emptyText="Invite board members to assign tasks."
             />
-            <View className="flex-row gap-2.5 pt-1">
+            <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
               <Button
                 variant="outline"
-                className="flex-1 rounded-xl"
+                className="h-11 rounded-xl border-border/80 px-4"
                 disabled={update.isPending}
                 onPress={() => setSheet(null)}
               >
-                <Text>Cancel</Text>
+                <Text className="text-sm font-semibold text-muted-foreground">
+                  Cancel
+                </Text>
               </Button>
               <Button
                 variant="navy"
-                className="flex-1 rounded-xl"
+                className="h-11 flex-1 rounded-xl"
                 disabled={update.isPending}
                 onPress={handleSaveAssignees}
               >
-                <Text>{update.isPending ? "Saving..." : "Save assignees"}</Text>
+                <Text className="text-sm font-semibold text-white">
+                  {update.isPending ? "Saving..." : "Save assignees"}
+                </Text>
               </Button>
             </View>
           </DialogContent>
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet: Schedule (Start & Due Date) */}
+      {/* Bottom Sheet 3: Schedule (Start & Due Date) */}
       {task ? (
         <Dialog
           open={sheet === "schedule"}
@@ -1090,17 +1038,20 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3.5">
-            <DialogHeader>
-              <DialogTitle>Schedule</DialogTitle>
-              <DialogDescription>
-                Update the start and due dates for this task.
-              </DialogDescription>
+          <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Schedule
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Update the start and due dates for this card
+              </Text>
             </DialogHeader>
             <ApiFeedback error={sheetError} />
             <View className="flex-row gap-2.5">
               <View className="min-w-0 flex-1 gap-1.5">
-                <Text className="text-xs font-semibold text-muted-foreground">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Start date
                 </Text>
                 <DateTimePickerField
@@ -1116,7 +1067,7 @@ function BoardTaskContent({
                 />
               </View>
               <View className="min-w-0 flex-1 gap-1.5">
-                <Text className="text-xs font-semibold text-muted-foreground">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Due date
                 </Text>
                 <DateTimePickerField
@@ -1133,29 +1084,33 @@ function BoardTaskContent({
                 />
               </View>
             </View>
-            <View className="flex-row gap-2.5 pt-1">
+            <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
               <Button
                 variant="outline"
-                className="flex-1 rounded-xl"
+                className="h-11 rounded-xl border-border/80 px-4"
                 disabled={update.isPending}
                 onPress={() => setSheet(null)}
               >
-                <Text>Cancel</Text>
+                <Text className="text-sm font-semibold text-muted-foreground">
+                  Cancel
+                </Text>
               </Button>
               <Button
                 variant="navy"
-                className="flex-1 rounded-xl"
+                className="h-11 flex-1 rounded-xl"
                 disabled={update.isPending}
                 onPress={handleSaveSchedule}
               >
-                <Text>{update.isPending ? "Saving..." : "Save dates"}</Text>
+                <Text className="text-sm font-semibold text-white">
+                  {update.isPending ? "Saving..." : "Save dates"}
+                </Text>
               </Button>
             </View>
           </DialogContent>
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet: Priority */}
+      {/* Bottom Sheet 4: Priority */}
       {task ? (
         <Dialog
           open={sheet === "priority"}
@@ -1163,12 +1118,15 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3.5">
-            <DialogHeader>
-              <DialogTitle>Priority</DialogTitle>
-              <DialogDescription>
-                Tap a priority level to update immediately.
-              </DialogDescription>
+          <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Priority
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Tap a priority level to update immediately
+              </Text>
             </DialogHeader>
             <ApiFeedback error={sheetError} />
             <PriorityPicker
@@ -1183,7 +1141,7 @@ function BoardTaskContent({
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet: Time Tracking */}
+      {/* Bottom Sheet 5: Time Tracking */}
       {task ? (
         <Dialog
           open={sheet === "time"}
@@ -1191,8 +1149,17 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3">
-            <ScrollView
+          <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Log time
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
+                Track time spent on #{task.id}
+              </Text>
+            </DialogHeader>
+            <SheetScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
@@ -1207,12 +1174,12 @@ function BoardTaskContent({
                 doneColumn={activeColumn?.category === DONE_COLUMN_CATEGORY}
                 section="time"
               />
-            </ScrollView>
+            </SheetScrollView>
           </DialogContent>
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet: More Actions (Edit & Delete) */}
+      {/* Bottom Sheet 6: More Actions (Edit, Share & Delete) */}
       {task ? (
         <Dialog
           open={sheet === "more"}
@@ -1220,67 +1187,193 @@ function BoardTaskContent({
             if (!open) setSheet(null);
           }}
         >
-          <DialogContent variant="sheet" className="gap-3">
-            <DialogHeader>
-              <DialogTitle>Task actions</DialogTitle>
-              <DialogDescription>
+          <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                Card actions
+              </DialogTitle>
+              <Text className="text-xs text-muted-foreground">
                 {board.data?.name ?? "Board"} / #{task.id}
-              </DialogDescription>
+              </Text>
             </DialogHeader>
-            <View className="gap-2.5">
+            <View className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/80 bg-card">
               {canEdit ? (
-                <Button
-                  variant="outline"
-                  className="h-11 justify-start gap-2.5 rounded-xl border-border/80 bg-card px-4 shadow-none"
+                <Pressable
+                  accessibilityRole="button"
                   onPress={() => {
                     setSheet(null);
-                    setTab("details");
-                    setEditingDetails(true);
+                    openEditDetailsSheet();
                   }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
                 >
-                  <Icon as={PencilLine} size={16} className="text-primary" />
-                  <Text className="font-semibold text-foreground">
+                  <Icon as={PencilLine} size={17} className="text-primary" />
+                  <Text className="text-sm font-semibold text-foreground">
                     Edit title & description
                   </Text>
-                </Button>
+                </Pressable>
               ) : null}
-              <Button
-                variant="outline"
-                className="h-11 justify-start gap-2.5 rounded-xl border-border/80 bg-card px-4 shadow-none"
+
+              <Pressable
+                accessibilityRole="button"
                 onPress={() => {
                   setSheet(null);
                   void handleShare();
                 }}
+                className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
               >
-                <Icon as={Share2} size={16} className="text-foreground" />
-                <Text className="font-semibold text-foreground">
-                  Share task
+                <Icon as={Share2} size={17} className="text-foreground" />
+                <Text className="text-sm font-semibold text-foreground">
+                  Share card
                 </Text>
-              </Button>
+              </Pressable>
+
               {canEdit ? (
-                <ConfirmAction
-                  title="Delete task?"
-                  description="This also deletes the task's subtasks."
-                  triggerVariant="outline"
-                  triggerSize="default"
-                  triggerClassName="h-11 rounded-xl border-destructive/30 bg-destructive/5 shadow-none"
-                  triggerTextClassName="font-semibold text-destructive"
-                  onConfirm={async () => {
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
                     setSheet(null);
-                    await remove.mutateAsync({
-                      columnId: task.column,
-                      taskId: task.id,
-                    });
-                    router.back();
+                    setConfirmDeleteOpen(true);
                   }}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-destructive/10"
                 >
-                  Delete task
-                </ConfirmAction>
+                  <Icon as={Trash2} size={17} className="text-destructive" />
+                  <Text className="text-sm font-semibold text-destructive">
+                    Delete card
+                  </Text>
+                </Pressable>
               ) : null}
             </View>
           </DialogContent>
         </Dialog>
       ) : null}
+
+      {/* Confirm Delete Card */}
+      {task ? (
+        <ConfirmAlertDialog
+          open={confirmDeleteOpen}
+          onOpenChange={setConfirmDeleteOpen}
+          title="Delete card?"
+          description="This card and all of its subtasks will be permanently removed."
+          confirmLabel="Delete"
+          tone="destructive"
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => {
+            void remove
+              .mutateAsync({
+                columnId: task.column,
+                taskId: task.id,
+              })
+              .then(() => {
+                setConfirmDeleteOpen(false);
+                router.back();
+              })
+              .catch(() => {
+                /* Error surfaced in ConfirmAlertDialog */
+              });
+          }}
+        />
+      ) : null}
     </View>
+  );
+}
+
+function EditBoardCardSheetBody({
+  title,
+  setTitle,
+  description,
+  setDescription,
+  pending,
+  error,
+  onCancel,
+  onSave,
+}: {
+  title: string;
+  setTitle: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  pending: boolean;
+  error: unknown;
+  onCancel: () => void;
+  onSave: () => void;
+}) {
+  const { isKeyboardVisible } = useDialogSheetMetrics();
+  const { onInputFocus } = useSheetScroll();
+
+  return (
+    <>
+      <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+      <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+        <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+          Edit card details
+        </DialogTitle>
+        {!isKeyboardVisible ? (
+          <Text className="text-xs text-muted-foreground">
+            Update the title and description for this card
+          </Text>
+        ) : null}
+      </DialogHeader>
+
+      <SheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3.5 px-0.5 pb-2"
+      >
+        <ApiFeedback error={error} />
+
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Title
+          </Text>
+          <Input
+            accessibilityLabel="Card title"
+            value={title}
+            onChangeText={setTitle}
+            onFocus={onInputFocus}
+            placeholder="Enter card title..."
+            className="h-11 rounded-xl border-border/80 bg-background px-3.5"
+          />
+        </View>
+
+        <View className="gap-1.5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Description
+          </Text>
+          <Input
+            accessibilityLabel="Card description"
+            value={description}
+            onChangeText={setDescription}
+            onFocus={onInputFocus}
+            placeholder="Add context, links, or notes..."
+            multiline
+            textAlignVertical="top"
+            className="min-h-28 rounded-xl border-border/80 bg-background px-3.5 py-2.5"
+          />
+        </View>
+      </SheetScrollView>
+
+      <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+        <Button
+          variant="outline"
+          className="h-11 rounded-xl border-border/80 px-4"
+          disabled={pending}
+          onPress={onCancel}
+        >
+          <Text className="text-sm font-semibold text-muted-foreground">
+            Cancel
+          </Text>
+        </Button>
+        <Button
+          variant="navy"
+          className="h-11 flex-1 rounded-xl"
+          disabled={pending || !title.trim()}
+          onPress={onSave}
+        >
+          <Text className="text-sm font-semibold text-white">
+            {pending ? "Saving..." : "Save changes"}
+          </Text>
+        </Button>
+      </View>
+    </>
   );
 }
