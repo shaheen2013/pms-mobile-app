@@ -51,12 +51,37 @@ import { useAuthStore } from "@/store/use-auth-store";
 type HoursTab = "all" | HoursQueue;
 type BillabilityFilter = "all" | HoursBillability;
 type DateRangeKey = "all" | "7d" | "10d" | "30d";
+type TimeFormat = "12h" | "24h";
 
-const DATE_RANGES: { key: DateRangeKey; label: string; days?: number }[] = [
-  { key: "all", label: "All time" },
-  { key: "7d", label: "Last 7 days", days: 7 },
-  { key: "10d", label: "Last 10 days", days: 10 },
-  { key: "30d", label: "Last 30 days", days: 30 },
+const DATE_RANGES: {
+  key: DateRangeKey;
+  label: string;
+  description: string;
+  days?: number;
+}[] = [
+  {
+    key: "all",
+    label: "All time",
+    description: "Every logged time entry in this workspace",
+  },
+  {
+    key: "7d",
+    label: "Last 7 days",
+    description: "Entries logged over the past week",
+    days: 7,
+  },
+  {
+    key: "10d",
+    label: "Last 10 days",
+    description: "Entries logged over the past 10 days",
+    days: 10,
+  },
+  {
+    key: "30d",
+    label: "Last 30 days",
+    description: "Entries logged over the past 30 days",
+    days: 30,
+  },
 ];
 
 function formatLocalYmd(date: Date): string {
@@ -83,27 +108,40 @@ function formatHours(minutes: number): string {
   return `${rounded.toFixed(1).replace(/\.0$/, "")}h`;
 }
 
-function formatEntryDate(entry: HoursEntry): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(entry.work_date)) {
-    const [y, m, d] = entry.work_date.split("-").map(Number);
-    const workDateLabel = new Date(y, m - 1, d).toLocaleDateString(undefined, {
+function formatClockTime(date: Date, format: TimeFormat): string {
+  const hours24 = date.getHours();
+  const mins = String(date.getMinutes()).padStart(2, "0");
+  if (format === "24h") {
+    return `${String(hours24).padStart(2, "0")}:${mins}`;
+  }
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  return `${hours12}:${mins} ${period}`;
+}
+
+function formatEntryDateOnly(entry: HoursEntry): string {
+  const rawDate = (entry.work_date ?? "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    const [y, m, d] = rawDate.split("-").map(Number);
+    const parsedWorkDate = new Date(y, m - 1, d);
+    return parsedWorkDate.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
+      year: "numeric",
     });
-    const createdMs = entry.created_at ? Date.parse(entry.created_at) : NaN;
-    if (Number.isFinite(createdMs)) {
-      const created = new Date(createdMs);
-      if (formatLocalYmd(created) === entry.work_date) {
-        const time = created.toLocaleTimeString(undefined, {
-          hour: "numeric",
-          minute: "2-digit",
-        });
-        return `${workDateLabel}, ${time}`;
-      }
-    }
-    return workDateLabel;
   }
-  return entry.work_date;
+  return rawDate;
+}
+
+function formatEntryTimeOnly(
+  entry: HoursEntry,
+  timeFormat: TimeFormat,
+): string | null {
+  const createdMs = entry.created_at ? Date.parse(entry.created_at) : NaN;
+  if (Number.isFinite(createdMs)) {
+    return formatClockTime(new Date(createdMs), timeFormat);
+  }
+  return null;
 }
 
 function statusPillTone(entry: HoursEntry) {
@@ -168,6 +206,7 @@ export default function HoursScreen() {
   const [billabilityFilter, setBillabilityFilter] =
     useState<BillabilityFilter>("all");
   const [dateRange, setDateRange] = useState<DateRangeKey>("all");
+  const [timeFormat, setTimeFormat] = useState<TimeFormat>("12h");
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [actionModal, setActionModal] = useState<
@@ -499,15 +538,15 @@ export default function HoursScreen() {
             </View>
           ) : null}
 
-          {/* Date Range Selector Pill */}
-          <View className="flex-row items-center">
+          {/* Date Range + 12h / 24h Format Filter Row */}
+          <View className="flex-row items-center justify-between gap-2">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Date range: ${activeRangeLabel}`}
               onPress={() => setDateSheetOpen(true)}
-              className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 active:bg-secondary/60"
+              className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 py-1.5 active:bg-secondary/60"
             >
-              <Icon as={Calendar} size={13} className="text-muted-foreground" />
+              <Icon as={Calendar} size={13} className="text-primary" />
               <Text className="text-xs font-semibold text-foreground">
                 {activeRangeLabel}
               </Text>
@@ -517,6 +556,38 @@ export default function HoursScreen() {
                 className="text-muted-foreground"
               />
             </Pressable>
+
+            {/* 12h / 24h Segmented Toggle Pill */}
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Time format"
+              className="flex-row items-center rounded-full border border-border/80 bg-card p-0.5"
+            >
+              {(["12h", "24h"] as const).map((fmt) => {
+                const active = timeFormat === fmt;
+                return (
+                  <Pressable
+                    key={fmt}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setTimeFormat(fmt)}
+                    className={cn(
+                      "rounded-full px-2.5 py-1",
+                      active ? "bg-brand-navy" : "bg-transparent",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-micro font-bold uppercase",
+                        active ? "text-white" : "text-muted-foreground",
+                      )}
+                    >
+                      {fmt}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           {/* Consistent Search Input with Clear Button */}
@@ -562,7 +633,7 @@ export default function HoursScreen() {
             />
           ) : null}
 
-          {/* 2-Band Time Entry Cards */}
+          {/* Refined Time Entry Cards */}
           <View className="gap-3">
             {entries.map((entry) => {
               const pill = statusPillTone(entry);
@@ -617,6 +688,9 @@ export default function HoursScreen() {
                 .filter(Boolean)
                 .join(" · ");
 
+              const dateLabel = formatEntryDateOnly(entry);
+              const timeLabel = formatEntryTimeOnly(entry, timeFormat);
+
               const toggleSelect = () => {
                 if (!isPendingReview) return;
                 setSelected((previous) =>
@@ -643,8 +717,8 @@ export default function HoursScreen() {
                     isPendingReview && "active:opacity-95",
                   )}
                 >
-                  {/* Top Band: Selection + Title-First Headline + Status Pill + Project Breadcrumb */}
-                  <View className="gap-2 px-4 pb-3 pt-3.5">
+                  {/* Top Band: Headline + Status Pill + Project + Duration & Assignee */}
+                  <View className="gap-2.5 px-4 pb-3 pt-3.5">
                     <View className="flex-row items-start justify-between gap-2.5">
                       <View className="min-w-0 flex-1 flex-row items-start gap-2.5">
                         {isPendingReview ? (
@@ -666,7 +740,7 @@ export default function HoursScreen() {
 
                       <View
                         className={cn(
-                          "overflow-hidden rounded-[999px] px-2.5 py-0.5",
+                          "shrink-0 overflow-hidden rounded-[999px] px-2.5 py-0.5",
                           pill.bg,
                         )}
                       >
@@ -694,7 +768,7 @@ export default function HoursScreen() {
                       <Icon
                         as={FolderKanban}
                         size={12}
-                        className="text-muted-foreground"
+                        className="shrink-0 text-muted-foreground"
                       />
                       <Text
                         numberOfLines={1}
@@ -703,56 +777,79 @@ export default function HoursScreen() {
                         {projectBreadcrumb}
                       </Text>
                     </View>
-                  </View>
 
-                  {/* Tinted Footer Strip: Hours + Billability + Date on Left, Person Avatar on Right */}
-                  <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
-                    <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
-                      <View className="flex-row items-center gap-1 overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
-                        <Icon as={Clock} size={11} className="text-primary" />
-                        <Text className="bg-transparent text-micro font-bold text-primary">
-                          {formatHours(entry.minutes)}
-                        </Text>
-                      </View>
+                    {/* Duration + Billability + Member Row */}
+                    <View className="flex-row items-center justify-between gap-2 pt-0.5">
+                      <View className="flex-row items-center gap-1.5">
+                        <View className="flex-row items-center gap-1 overflow-hidden rounded-[999px] bg-pastel-info px-2.5 py-0.5">
+                          <Icon as={Clock} size={11} className="text-primary" />
+                          <Text className="bg-transparent text-micro font-bold text-primary">
+                            {formatHours(entry.minutes)}
+                          </Text>
+                        </View>
 
-                      <View
-                        className={cn(
-                          "overflow-hidden rounded-[999px] px-2 py-0.5",
-                          entry.billability === "billable"
-                            ? "bg-pastel-success"
-                            : "bg-muted",
-                        )}
-                      >
-                        <Text
+                        <View
                           className={cn(
-                            "bg-transparent text-micro font-semibold",
+                            "overflow-hidden rounded-[999px] px-2.5 py-0.5",
                             entry.billability === "billable"
-                              ? "text-success"
-                              : "text-muted-foreground",
+                              ? "bg-pastel-success"
+                              : "bg-secondary",
                           )}
                         >
-                          {entry.billability === "billable"
-                            ? "Billable"
-                            : "Non-billable"}
-                        </Text>
+                          <Text
+                            className={cn(
+                              "bg-transparent text-micro font-semibold",
+                              entry.billability === "billable"
+                                ? "text-success"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {entry.billability === "billable"
+                              ? "Billable"
+                              : "Non-billable"}
+                          </Text>
+                        </View>
                       </View>
 
-                      <Text
-                        numberOfLines={1}
-                        className="text-micro font-medium text-muted-foreground"
-                      >
-                        {formatEntryDate(entry)}
+                      {personObj ? (
+                        <View className="flex-row items-center gap-1.5">
+                          <BoardAvatars people={[personObj]} max={1} />
+                          <Text
+                            numberOfLines={1}
+                            className="max-w-28 text-xs font-semibold text-foreground"
+                          >
+                            {personName}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {/* Bottom Footer Strip: Date Only on Left, Time Only on Right */}
+                  <View className="flex-row items-center justify-between border-t border-border/50 bg-secondary/35 px-4 py-2">
+                    <View className="flex-row items-center gap-1.5">
+                      <Icon
+                        as={Calendar}
+                        size={12}
+                        className="text-muted-foreground"
+                      />
+                      <Text className="text-micro font-semibold text-foreground">
+                        {dateLabel}
                       </Text>
                     </View>
 
-                    {personObj ? (
-                      <View className="flex-row items-center gap-1.5 pl-1">
-                        <BoardAvatars people={[personObj]} max={1} />
+                    {timeLabel ? (
+                      <View className="flex-row items-center gap-1 rounded-md bg-background/80 px-2 py-0.5">
+                        <Icon
+                          as={Clock}
+                          size={11}
+                          className="text-muted-foreground"
+                        />
                         <Text
-                          numberOfLines={1}
-                          className="max-w-24 text-micro font-semibold text-foreground"
+                          style={{ fontVariant: ["tabular-nums"] }}
+                          className="text-micro font-bold text-muted-foreground"
                         >
-                          {personName.split(" ")[0]}
+                          {timeLabel}
                         </Text>
                       </View>
                     ) : null}
@@ -887,41 +984,86 @@ export default function HoursScreen() {
         ) : null}
       </View>
 
-      {/* Date Range Sheet */}
+      {/* Date Range Sheet (Consistent Bottom Sheet Pattern) */}
       <Dialog open={dateSheetOpen} onOpenChange={setDateSheetOpen}>
-        <DialogContent variant="sheet" className="gap-3 px-5 pb-6 pt-4">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-lg font-bold">Date range</DialogTitle>
+        <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
+            <View className="flex-row items-center gap-2.5">
+              <View className="size-9 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                <Icon as={Calendar} size={17} className="text-primary" />
+              </View>
+              <View className="min-w-0 flex-1">
+                <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                  Date range
+                </DialogTitle>
+                <Text className="text-xs text-muted-foreground">
+                  Filter logged hours by work date
+                </Text>
+              </View>
+            </View>
           </DialogHeader>
-          <View className="overflow-hidden rounded-2xl border border-border/80 bg-card">
-            {DATE_RANGES.map((item, idx) => {
+
+          <View className="gap-2 pb-2">
+            {DATE_RANGES.map((item) => {
               const active = dateRange === item.key;
               return (
                 <Pressable
                   key={item.key}
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
                   onPress={() => {
                     setDateRange(item.key);
                     setSelected([]);
                     setDateSheetOpen(false);
                   }}
                   className={cn(
-                    "flex-row items-center justify-between px-4 py-3.5 active:bg-secondary/60",
-                    idx > 0 && "border-t border-border/60",
+                    "flex-row items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 active:bg-secondary/40",
+                    active
+                      ? "border-primary/45 bg-pastel-info/45"
+                      : "border-border/75 bg-card",
                   )}
                 >
-                  <Text
-                    className={cn(
-                      "text-sm",
-                      active
-                        ? "font-bold text-primary"
-                        : "font-medium text-foreground",
-                    )}
-                  >
-                    {item.label}
-                  </Text>
+                  <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                    <View
+                      className={cn(
+                        "size-8 shrink-0 items-center justify-center rounded-xl",
+                        active ? "bg-pastel-info" : "bg-secondary",
+                      )}
+                    >
+                      <Icon
+                        as={Calendar}
+                        size={15}
+                        className={
+                          active ? "text-primary" : "text-muted-foreground"
+                        }
+                      />
+                    </View>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text
+                        numberOfLines={1}
+                        className={cn(
+                          "text-sm",
+                          active
+                            ? "font-bold text-primary"
+                            : "font-semibold text-foreground",
+                        )}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs text-muted-foreground"
+                      >
+                        {item.description}
+                      </Text>
+                    </View>
+                  </View>
+
                   {active ? (
-                    <Icon as={Check} size={16} className="text-primary" />
+                    <View className="size-6 shrink-0 items-center justify-center rounded-full bg-pastel-info">
+                      <Icon as={Check} size={13} className="text-primary" />
+                    </View>
                   ) : null}
                 </Pressable>
               );
@@ -930,7 +1072,7 @@ export default function HoursScreen() {
         </DialogContent>
       </Dialog>
 
-      {/* Return / Invoice Modal */}
+      {/* Return / Invoice Sheet (Consistent Bottom Sheet Pattern) */}
       <Dialog
         open={Boolean(actionModal)}
         onOpenChange={(open) => {
@@ -940,14 +1082,32 @@ export default function HoursScreen() {
           }
         }}
       >
-        <DialogContent variant="sheet" className="gap-4 px-5 pb-6 pt-4">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-lg font-bold">
-              {actionModal?.kind === "invoice"
-                ? "Mark as invoiced"
-                : "Return time entries"}
-            </DialogTitle>
+        <DialogContent variant="sheet" className="gap-3.5 px-5 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
+            <View className="flex-row items-center gap-2.5">
+              <View className="size-9 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                <Icon
+                  as={actionModal?.kind === "invoice" ? Receipt : RotateCcw}
+                  size={17}
+                  className="text-primary"
+                />
+              </View>
+              <View className="min-w-0 flex-1">
+                <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                  {actionModal?.kind === "invoice"
+                    ? "Mark as invoiced"
+                    : "Return time entries"}
+                </DialogTitle>
+                <Text className="text-xs text-muted-foreground">
+                  {actionModal?.kind === "invoice"
+                    ? "Attach an invoice reference number"
+                    : "Send back to the team member with a note"}
+                </Text>
+              </View>
+            </View>
           </DialogHeader>
+
           <ApiFeedback
             error={
               actionModal?.kind === "invoice"
@@ -955,8 +1115,9 @@ export default function HoursScreen() {
                 : actions.returnEntries.error
             }
           />
+
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold text-muted-foreground">
+            <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
               {actionModal?.kind === "invoice"
                 ? "Invoice reference (1–50 characters)"
                 : "Return reason (3–500 characters)"}
@@ -990,20 +1151,23 @@ export default function HoursScreen() {
               </Text>
             ) : null}
           </View>
-          <View className="flex-row gap-2">
+
+          <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
             <Button
               variant="outline"
-              className="flex-1 rounded-xl"
+              className="h-11 rounded-xl border-border/80 px-4"
               onPress={() => {
                 setActionModal(null);
                 setActionInputError(null);
               }}
             >
-              <Text>Cancel</Text>
+              <Text className="text-sm font-semibold text-muted-foreground">
+                Cancel
+              </Text>
             </Button>
             <Button
               variant="navy"
-              className="flex-1 rounded-xl"
+              className="h-11 flex-1 rounded-xl"
               disabled={
                 actions.returnEntries.isPending || actions.invoice.isPending
               }
@@ -1039,7 +1203,7 @@ export default function HoursScreen() {
                 }
               }}
             >
-              <Text>
+              <Text className="text-sm font-semibold text-white">
                 {actionModal?.kind === "invoice" ? "Mark invoiced" : "Return"}
               </Text>
             </Button>

@@ -8,7 +8,7 @@ import * as React from "react";
 import {
   PanResponder,
   Platform,
-  ScrollView,
+  ScrollView as RNScrollView,
   Text,
   TextInput,
   UIManager,
@@ -21,6 +21,7 @@ import {
   type TargetedEvent,
   type ViewProps,
 } from "react-native";
+import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeIn,
@@ -48,9 +49,8 @@ const DialogClose = DialogPrimitive.Close;
 const FullWindowOverlay =
   Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
-const AnimatedDialogContent = Animated.createAnimatedComponent(
-  DialogPrimitive.Content,
-);
+const ActiveScrollView =
+  Platform.OS === "web" ? RNScrollView : GestureScrollView;
 
 interface SheetMetrics {
   sheetMaxHeight: number;
@@ -86,6 +86,24 @@ function useSheetScroll(): SheetScrollContextValue {
   return React.useContext(SheetScrollContext);
 }
 
+const DialogSheetCloseVisibilityContext = React.createContext<{
+  hideCloseButton: boolean;
+  setHideCloseButton: (hide: boolean) => void;
+}>({
+  hideCloseButton: false,
+  setHideCloseButton: () => {},
+});
+
+function useHideDialogCloseButton(hide: boolean) {
+  const { setHideCloseButton } = React.useContext(
+    DialogSheetCloseVisibilityContext,
+  );
+  React.useEffect(() => {
+    setHideCloseButton(hide);
+    return () => setHideCloseButton(false);
+  }, [hide, setHideCloseButton]);
+}
+
 function SheetScrollView({
   children,
   className,
@@ -95,10 +113,11 @@ function SheetScrollView({
   keyboardShouldPersistTaps = "handled",
   keyboardDismissMode,
   showsVerticalScrollIndicator = false,
+  nestedScrollEnabled = true,
   ...props
 }: ScrollViewProps) {
   const { keyboardHeight } = useDialogSheetMetrics();
-  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = React.useRef<React.ComponentRef<typeof RNScrollView>>(null);
   const viewportHeightRef = React.useRef(0);
   const scrollYRef = React.useRef(0);
   const focusedTargetRef = React.useRef<unknown>(null);
@@ -222,10 +241,12 @@ function SheetScrollView({
 
   return (
     <SheetScrollContext.Provider value={ctxValue}>
-      <ScrollView
-        ref={scrollRef}
+      <ActiveScrollView
+        ref={scrollRef as never}
         className={cn("shrink", className)}
-        style={[{ flexShrink: 1 }, style]}
+        style={[{ flexShrink: 1, flexGrow: 0 }, style]}
+        nestedScrollEnabled={nestedScrollEnabled}
+        scrollEnabled
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         keyboardDismissMode={
           keyboardDismissMode ??
@@ -249,7 +270,7 @@ function SheetScrollView({
         {...props}
       >
         {children}
-      </ScrollView>
+      </ActiveScrollView>
     </SheetScrollContext.Provider>
   );
 }
@@ -302,8 +323,6 @@ function DialogOverlay({
       ? Math.max(0, restingOverlayHeight - overlayHeight)
       : 0;
 
-  // On Android < 15 with adjustResize, the OS shrinks the Overlay window itself;
-  // on Android 15/16 edge-to-edge and iOS FullWindowOverlay, the Overlay stays full screen.
   const effectiveKeyboardOffset =
     Platform.OS === "ios"
       ? keyboardHeight
@@ -362,11 +381,12 @@ function DialogOverlay({
   return (
     <FullWindowOverlay>
       <SheetMetricsContext.Provider value={metrics}>
-        <DialogPrimitive.Overlay
+        <View
+          onLayout={handleOverlayLayout}
           className={cn(
-            "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center bg-black/45 p-4",
+            "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center p-4",
             Platform.select({
-              web: "animate-in fade-in-0 fixed cursor-default [&>*]:cursor-auto",
+              web: "fixed",
             }),
             className,
           )}
@@ -375,25 +395,34 @@ function DialogOverlay({
               ? { paddingBottom: effectiveKeyboardOffset }
               : undefined
           }
-          {...props}
-          onLayout={handleOverlayLayout}
-          onPress={Platform.select({ web: onOverlayPress, native: onPress })}
-          asChild={Platform.OS !== "web"}
         >
+          <DialogPrimitive.Overlay
+            className={cn(
+              "absolute inset-0 bg-black/45",
+              Platform.select({
+                web: "animate-in fade-in-0 cursor-default",
+              }),
+            )}
+            onPress={Platform.select({
+              web: onOverlayPress,
+              native: () => onOpenChange(false),
+            })}
+            {...props}
+          />
+
           <NativeOnlyAnimatedView
-            entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
-            exiting={FadeOut.duration(180).reduceMotion(ReduceMotion.System)}
-            as="Pressable"
+            style={
+              variant === "sheet"
+                ? { maxHeight: sheetMaxHeight, flexShrink: 1, width: "100%" }
+                : undefined
+            }
+            className={cn("w-full items-center", contentContainerClassName)}
+            entering={contentEntering}
+            exiting={contentExiting}
           >
-            <NativeOnlyAnimatedView
-              className={cn("w-full items-center", contentContainerClassName)}
-              entering={contentEntering}
-              exiting={contentExiting}
-            >
-              <>{children}</>
-            </NativeOnlyAnimatedView>
+            {children}
           </NativeOnlyAnimatedView>
-        </DialogPrimitive.Overlay>
+        </View>
       </SheetMetricsContext.Provider>
     </FullWindowOverlay>
   );
@@ -404,6 +433,7 @@ function DialogContent({
   overlayClassName,
   portalHost,
   variant = "default",
+  showCloseButton = true,
   style,
   children,
   ...props
@@ -411,6 +441,7 @@ function DialogContent({
   portalHost?: string;
   overlayClassName?: string;
   variant?: "default" | "sheet";
+  showCloseButton?: boolean;
 }) {
   return (
     <DialogPortal hostName={portalHost}>
@@ -423,6 +454,7 @@ function DialogContent({
       >
         <DialogSheetContentInner
           variant={variant}
+          showCloseButton={showCloseButton}
           className={className}
           style={style}
           {...props}
@@ -436,21 +468,30 @@ function DialogContent({
 
 function DialogSheetContentInner({
   variant,
+  showCloseButton = true,
   className,
   style,
   children,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   variant: "default" | "sheet";
+  showCloseButton?: boolean;
 }) {
   const { open, onOpenChange } = DialogPrimitive.useRootContext();
   const { sheetMaxHeight, sheetBottomPadding } = useDialogSheetMetrics();
   const { height: windowHeight } = useWindowDimensions();
   const dragY = useSharedValue(0);
+  const [hideCloseButton, setHideCloseButton] = React.useState(false);
+
+  const closeVisCtx = React.useMemo(
+    () => ({ hideCloseButton, setHideCloseButton }),
+    [hideCloseButton],
+  );
 
   React.useEffect(() => {
     if (open) {
       dragY.set(0);
+      setHideCloseButton(false);
     }
   }, [open, dragY]);
 
@@ -461,14 +502,11 @@ function DialogSheetContentInner({
   const panResponder = React.useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: (evt) => {
-          return variant === "sheet" && evt.nativeEvent.locationY <= 44;
-        },
-        onMoveShouldSetPanResponder: (evt, gestureState) => {
+        onStartShouldSetPanResponder: () => variant === "sheet",
+        onMoveShouldSetPanResponder: (_evt, gestureState) => {
           if (variant !== "sheet") return false;
           return (
-            evt.nativeEvent.locationY <= 64 &&
-            gestureState.dy > 6 &&
+            gestureState.dy > 4 &&
             Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
           );
         },
@@ -499,66 +537,84 @@ function DialogSheetContentInner({
     [dragY, onOpenChange, variant, windowHeight],
   );
 
-  return (
-    <AnimatedDialogContent
-      className={cn(
-        "bg-background border-border z-50 mx-auto flex w-full flex-col gap-4 border shadow-lg shadow-black/5",
-        variant === "sheet"
-          ? "max-w-2xl rounded-b-none rounded-t-3xl border-b-0 px-5 pt-3"
-          : "max-w-lg rounded-lg p-6",
-        Platform.select({
-          web:
-            variant === "sheet"
-              ? "animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
-              : "animate-in fade-in-0 zoom-in-95 duration-200",
-        }),
-        className,
-      )}
-      style={[
-        variant === "sheet"
-          ? {
-              maxHeight: sheetMaxHeight,
-              flexShrink: 1,
-              overflow: "hidden",
-              paddingBottom: sheetBottomPadding,
-            }
-          : null,
-        variant === "sheet" ? animatedSheetStyle : null,
-        style,
-      ]}
-      {...props}
-    >
-      {variant === "sheet" ? (
-        <View
-          {...panResponder.panHandlers}
-          className="absolute inset-x-14 top-0 z-20 h-9 items-center justify-center"
-        />
-      ) : null}
+  const shouldRenderClose = showCloseButton && !hideCloseButton;
 
-      <>{children}</>
-      <DialogPrimitive.Close
+  return (
+    <DialogSheetCloseVisibilityContext.Provider value={closeVisCtx}>
+      <DialogPrimitive.Content
         className={cn(
-          variant === "sheet"
-            ? "absolute right-4 top-5 z-30 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
-            : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
+          "mx-auto flex w-full flex-col",
+          variant === "sheet" ? "max-w-2xl" : "max-w-lg",
           Platform.select({
-            web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
+            web:
+              variant === "sheet"
+                ? "animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
+                : "animate-in fade-in-0 zoom-in-95 duration-200",
           }),
         )}
-        hitSlop={12}
+        style={
+          variant === "sheet"
+            ? { maxHeight: sheetMaxHeight, flexShrink: 1, flexGrow: 0 }
+            : undefined
+        }
+        {...props}
       >
-        <Icon
-          as={X}
+        <Animated.View
           className={cn(
-            "text-muted-foreground web:pointer-events-none size-4 shrink-0",
+            "bg-background border-border z-50 flex w-full flex-col gap-4 border shadow-lg shadow-black/5",
+            variant === "sheet"
+              ? "rounded-b-none rounded-t-3xl border-b-0 px-5 pt-3"
+              : "rounded-lg p-6",
+            className,
           )}
-        />
-        <Text className="sr-only">Close</Text>
-      </DialogPrimitive.Close>
-    </AnimatedDialogContent>
+          style={[
+            variant === "sheet"
+              ? {
+                  maxHeight: sheetMaxHeight,
+                  flexShrink: 1,
+                  flexGrow: 0,
+                  overflow: "hidden",
+                  paddingBottom: sheetBottomPadding,
+                }
+              : null,
+            variant === "sheet" ? animatedSheetStyle : null,
+            style,
+          ]}
+        >
+          {variant === "sheet" ? (
+            <View
+              {...panResponder.panHandlers}
+              className="absolute inset-x-14 top-0 z-20 h-9 items-center justify-center"
+            />
+          ) : null}
+
+          <>{children}</>
+          {shouldRenderClose ? (
+            <DialogPrimitive.Close
+              className={cn(
+                variant === "sheet"
+                  ? "absolute right-4 top-5 z-30 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
+                  : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
+                Platform.select({
+                  web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
+                }),
+              )}
+              hitSlop={12}
+            >
+              <Icon
+                as={X}
+                className={cn(
+                  "text-muted-foreground web:pointer-events-none size-4 shrink-0",
+                )}
+              />
+              <Text className="sr-only">Close</Text>
+            </DialogPrimitive.Close>
+          ) : null}
+        </Animated.View>
+      </DialogPrimitive.Content>
+    </DialogSheetCloseVisibilityContext.Provider>
   );
 }
-
 
 function DialogHeader({ className, ...props }: ViewProps) {
   return (
@@ -621,5 +677,6 @@ export {
   DialogTrigger,
   SheetScrollView,
   useDialogSheetMetrics,
+  useHideDialogCloseButton,
   useSheetScroll,
 };

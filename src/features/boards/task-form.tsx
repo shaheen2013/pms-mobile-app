@@ -41,6 +41,13 @@ interface BoardTagChoice {
   color?: string | null;
 }
 
+function normalizeDateYmd(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const ymd = trimmed.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : trimmed;
+}
+
 function normalizeTagList(raw: unknown): BoardTagChoice[] {
   const arr = Array.isArray(raw)
     ? raw
@@ -74,7 +81,8 @@ function normalizeTagList(raw: unknown): BoardTagChoice[] {
         color?: string | null;
       };
       const id = Number(obj.id);
-      const name = (obj.tag ?? obj.name ?? obj.title ?? obj.label ?? "").trim();
+      const rawName = obj.tag ?? obj.name ?? obj.title ?? obj.label;
+      const name = typeof rawName === "string" ? rawName.trim() : "";
       if (name && !seen.has(name.toLowerCase())) {
         seen.add(name.toLowerCase());
         result.push({
@@ -91,8 +99,8 @@ function normalizeTagList(raw: unknown): BoardTagChoice[] {
 export function BoardTaskForm({
   unitId,
   boardId,
-  columns,
-  members,
+  columns = [],
+  members = [],
   tags: explicitTags,
   initialColumn,
   onClose,
@@ -110,7 +118,6 @@ export function BoardTaskForm({
   const boardTasks = useBoardTasks(unitId, boardId);
   const me = useCurrentEmployee();
 
-  // Fetch ONLY tags scoped to this specific boardId
   const tagsQuery = useQuery({
     queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
     enabled:
@@ -138,7 +145,6 @@ export function BoardTaskForm({
         }
       }
 
-      // Fallback: collect tags ONLY from tasks belonging to this exact boardId
       try {
         const overviewRes = await apiClient.request(
           {
@@ -163,7 +169,6 @@ export function BoardTaskForm({
             typeof taskObj.board === "object"
               ? Number(taskObj.board?.id)
               : Number(taskObj.board ?? taskObj.board_id);
-          // Strictly ignore tasks from any other board
           if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) {
             continue;
           }
@@ -187,18 +192,25 @@ export function BoardTaskForm({
     const map = new Map<string, BoardTagChoice>();
     const addAll = (list: BoardTagChoice[]) => {
       for (const t of list) {
-        const key = t.name.toLowerCase();
+        if (!t || typeof t.name !== "string") continue;
+        const cleanName = t.name.trim();
+        if (!cleanName) continue;
+        const key = cleanName.toLowerCase();
         const existing = map.get(key);
         if (!existing) {
-          map.set(key, t);
+          map.set(key, { ...t, name: cleanName });
         } else if (!existing.id && t.id) {
-          map.set(key, { ...existing, id: t.id, color: t.color ?? existing.color });
+          map.set(key, {
+            ...existing,
+            id: t.id,
+            color: t.color ?? existing.color,
+          });
         }
       }
     };
 
-    if (explicitTags?.length) addAll(explicitTags);
-    if (tagsQuery.data?.length) addAll(tagsQuery.data);
+    if (explicitTags?.length) addAll(normalizeTagList(explicitTags));
+    if (tagsQuery.data?.length) addAll(normalizeTagList(tagsQuery.data));
 
     const rawBoard = boardDetail.data as
       | (typeof boardDetail.data & {
@@ -266,7 +278,13 @@ export function BoardTaskForm({
   }
 
   async function save() {
-    const datesProblem = validTaskDates(start, due);
+    const normalizedStart = normalizeDateYmd(start);
+    const normalizedDue = normalizeDateYmd(due);
+    const datesProblem = validTaskDates(
+      normalizedStart ?? "",
+      normalizedDue ?? "",
+    );
+
     if (!title.trim()) {
       setError(new Error("Enter a task title."));
       return;
@@ -283,8 +301,12 @@ export function BoardTaskForm({
       );
       return;
     }
+    if (datesProblem) {
+      setError(new Error(datesProblem));
+      return;
+    }
+    setError(undefined);
 
-    // Include any uncommitted text currently typed in the manual tag field
     const pendingManual = manualTagInput.trim();
     const matchedPending = pendingManual
       ? boardTags.find(
@@ -299,23 +321,7 @@ export function BoardTaskForm({
         ? [...selectedTags, matchedPending ?? { name: pendingManual }]
         : selectedTags;
 
-    if (finalTags.length === 0) {
-      setError(new Error("Pick or enter at least one tag."));
-      return;
-    }
-    if (datesProblem) {
-      setError(new Error(datesProblem));
-      return;
-    }
-    setError(undefined);
-
-    const existingIds = finalTags
-      .map((t) => t.id)
-      .filter((id): id is number => typeof id === "number" && id > 0);
-    const manualNames = finalTags
-      .filter((t) => !t.id)
-      .map((t) => t.name);
-    const allNames = finalTags.map((t) => t.name);
+    const tagNames = finalTags.map((t) => t.name.trim()).filter(Boolean);
 
     try {
       await create.mutateAsync({
@@ -325,11 +331,9 @@ export function BoardTaskForm({
           description: description.trim(),
           priority,
           assignee_ids: assignees,
-          start_date: start || null,
-          due_date: due || null,
-          tags: manualNames.length === 0 ? existingIds : allNames,
-          ...(existingIds.length > 0 ? { tag_ids: existingIds } : {}),
-          ...(manualNames.length > 0 ? { new_tags: manualNames } : {}),
+          start_date: normalizedStart,
+          due_date: normalizedDue,
+          ...(tagNames.length > 0 ? { tags: tagNames } : {}),
         } as Parameters<typeof create.mutateAsync>[0]["input"],
       });
       onClose();
@@ -550,17 +554,16 @@ function BoardTaskFormBody({
             <Text className="text-micro font-medium text-muted-foreground">
               {selectedTags.length > 0
                 ? `${selectedTags.length} selected`
-                : "Required"}
+                : "Optional"}
             </Text>
           </View>
 
-          {/* Manual Tag Insert Input */}
           <View className="flex-row items-center gap-2">
             <View className="h-10 flex-1 flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
               <Icon as={Tag} size={14} className="text-muted-foreground" />
               <Input
                 accessibilityLabel="Manual tag name"
-                placeholder="Enter new tag name..."
+                placeholder="Enter tag name..."
                 value={manualTagInput}
                 onChangeText={setManualTagInput}
                 onFocus={onInputFocus}
@@ -580,7 +583,6 @@ function BoardTaskFormBody({
             </Button>
           </View>
 
-          {/* Selected Tags (Manual or Board) */}
           {selectedTags.length > 0 ? (
             <View className="flex-row flex-wrap gap-1.5">
               {selectedTags.map((tag) => (
@@ -600,7 +602,6 @@ function BoardTaskFormBody({
             </View>
           ) : null}
 
-          {/* Existing Tags for THIS Board Only */}
           {tagsLoading && boardTags.length === 0 ? (
             <Text className="text-xs text-muted-foreground">
               Loading board tags...
@@ -730,3 +731,5 @@ function BoardTaskFormBody({
     </>
   );
 }
+
+export default BoardTaskForm;
