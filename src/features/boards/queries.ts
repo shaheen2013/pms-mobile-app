@@ -150,6 +150,74 @@ export function useTransferBoard(unitId: number, boardId: number) {
   });
 }
 
+export interface NormalizedBoardTag {
+  id?: number;
+  name: string;
+  color?: string | null;
+}
+
+function normalizeScopedBoardTags(raw: unknown): NormalizedBoardTag[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : ((raw as { results?: unknown[]; tags?: unknown[] } | null)?.results ??
+      (raw as { tags?: unknown[] } | null)?.tags ??
+      []);
+  const out: NormalizedBoardTag[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    let id: number | undefined;
+    let name = "";
+    let color: string | null | undefined;
+    if (typeof item === "string") {
+      name = item.trim();
+    } else if (item && typeof item === "object") {
+      const obj = item as {
+        id?: unknown;
+        tag?: unknown;
+        name?: unknown;
+        label?: unknown;
+        color?: unknown;
+      };
+      if (typeof obj.id === "number" && Number.isFinite(obj.id)) {
+        id = obj.id;
+      }
+      name = String(obj.tag ?? obj.name ?? obj.label ?? "").trim();
+      color = typeof obj.color === "string" ? obj.color : null;
+    }
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...(id !== undefined ? { id } : {}), name, color });
+  }
+  return out;
+}
+
+export function useBoardScopedTags(
+  unitId: number,
+  boardId: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
+    enabled:
+      enabled &&
+      Number.isFinite(unitId) &&
+      unitId > 0 &&
+      Number.isFinite(boardId) &&
+      boardId > 0,
+    queryFn: async ({ signal }) => {
+      const res = await apiClient.request(
+        {
+          method: "GET",
+          path: "/business-unit/{unitId}/sbu-boards/{boardId}/tags/",
+        },
+        { path: { unitId, boardId }, signal },
+      );
+      return normalizeScopedBoardTags(res);
+    },
+  });
+}
+
 export function useBoardFavorite(unitId: number) {
   const qc = useQueryClient();
   return useMutation({
@@ -165,33 +233,30 @@ export function useBoardFavorite(unitId: number) {
     onMutate: async (body) => {
       if (body.content_type !== "pms.board") return;
 
-      await qc.cancelQueries({ queryKey: qk.boards.all(unitId) });
+      const listKey = qk.boards.all(unitId);
+      await qc.cancelQueries({ queryKey: listKey, exact: true });
 
-      const previousQueries = qc.getQueriesData<Board[]>({
-        queryKey: qk.boards.all(unitId),
+      const previousList = qc.getQueryData<Board[]>(listKey);
+
+      qc.setQueryData<Board[]>(listKey, (old) => {
+        if (!Array.isArray(old)) return old;
+        return old.map((board) =>
+          board.id === body.target_id
+            ? { ...board, is_favorite: !board.is_favorite }
+            : board,
+        );
       });
 
-      qc.setQueriesData<Board[]>(
-        { queryKey: qk.boards.all(unitId) },
-        (old) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((board) =>
-            board.id === body.target_id
-              ? { ...board, is_favorite: !board.is_favorite }
-              : board,
-          );
-        },
-      );
-
-      return { previousQueries };
+      return { previousList };
     },
     onError: (_err, _body, context) => {
-      context?.previousQueries?.forEach(([queryKey, data]) => {
-        qc.setQueryData(queryKey, data);
-      });
+      if (context?.previousList !== undefined) {
+        qc.setQueryData(qk.boards.all(unitId), context.previousList);
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.favorites });
+      void qc.invalidateQueries({ queryKey: qk.boards.all(unitId), exact: true });
     },
   });
 }

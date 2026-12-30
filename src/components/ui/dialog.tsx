@@ -21,7 +21,10 @@ import {
   type TargetedEvent,
   type ViewProps,
 } from "react-native";
-import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
+import {
+  GestureHandlerRootView,
+  ScrollView as GestureScrollView,
+} from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeIn,
@@ -304,9 +307,11 @@ function DialogOverlay({
     const next = Math.round(event.nativeEvent.layout.height);
     if (next > 0) {
       setOverlayHeight(next);
-      setRestingOverlayHeight((prev) =>
-        keyboardHeight === 0 || next > prev ? next : prev,
-      );
+      setRestingOverlayHeight((prev) => {
+        if (keyboardHeight === 0) return next;
+        if (prev === 0) return Math.max(next, Math.round(windowHeight));
+        return next > prev ? next : prev;
+      });
     }
     onLayout?.(event);
   }
@@ -378,9 +383,15 @@ function DialogOverlay({
           .reduceMotion(ReduceMotion.System)
       : FadeOut.duration(140).reduceMotion(ReduceMotion.System);
 
+  const OverlayRoot =
+    Platform.OS === "web" ? React.Fragment : GestureHandlerRootView;
+  const overlayRootProps =
+    Platform.OS === "web" ? {} : { style: { flex: 1 } as const };
+
   return (
     <FullWindowOverlay>
-      <SheetMetricsContext.Provider value={metrics}>
+      <OverlayRoot {...overlayRootProps}>
+        <SheetMetricsContext.Provider value={metrics}>
         <View
           onLayout={handleOverlayLayout}
           className={cn(
@@ -424,6 +435,7 @@ function DialogOverlay({
           </NativeOnlyAnimatedView>
         </View>
       </SheetMetricsContext.Provider>
+      </OverlayRoot>
     </FullWindowOverlay>
   );
 }
@@ -488,12 +500,26 @@ function DialogSheetContentInner({
     [hideCloseButton],
   );
 
+  const [dismissAttempt, setDismissAttempt] = React.useState(0);
+
   React.useEffect(() => {
     if (open) {
       dragY.set(0);
-      setHideCloseButton(false);
     }
   }, [open, dragY]);
+
+  React.useEffect(() => {
+    if (dismissAttempt === 0 || !open) return;
+    const timer = setTimeout(() => {
+      dragY.set(withSpring(0, { damping: 18, stiffness: 220 }));
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [dismissAttempt, open, dragY]);
+
+  const attemptClose = React.useCallback(() => {
+    onOpenChange(false);
+    setDismissAttempt((count) => count + 1);
+  }, [onOpenChange]);
 
   const animatedSheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: dragY.value }],
@@ -502,7 +528,7 @@ function DialogSheetContentInner({
   const panResponder = React.useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => variant === "sheet",
+        onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_evt, gestureState) => {
           if (variant !== "sheet") return false;
           return (
@@ -521,7 +547,7 @@ function DialogSheetContentInner({
                 { duration: 190, easing: Easing.out(Easing.cubic) },
                 (finished) => {
                   if (finished) {
-                    runOnJS(onOpenChange)(false);
+                    runOnJS(attemptClose)();
                   }
                 },
               ),
@@ -534,7 +560,7 @@ function DialogSheetContentInner({
           dragY.set(withSpring(0, { damping: 18, stiffness: 220 }));
         },
       }),
-    [dragY, onOpenChange, variant, windowHeight],
+    [attemptClose, dragY, variant, windowHeight],
   );
 
   const shouldRenderClose = showCloseButton && !hideCloseButton;

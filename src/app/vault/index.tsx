@@ -99,9 +99,14 @@ export default function VaultScreen() {
   }, [allItems, tab]);
 
   const generation = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function closeSecretSheet() {
     generation.current += 1;
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     setModalState(null);
     setCopied(false);
     setSecondsLeft(15);
@@ -121,19 +126,16 @@ export default function VaultScreen() {
 
   useEffect(() => {
     if (!modalState) return;
-    setSecondsLeft(15);
     const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setModalState(null);
-          setCopied(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
-    return () => clearInterval(interval);
+    const timeout = setTimeout(() => {
+      closeSecretSheet();
+    }, 15_000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
   }, [modalState]);
 
   async function handleOpenReveal(item: VaultCredential) {
@@ -148,6 +150,7 @@ export default function VaultScreen() {
       ) {
         return;
       }
+      setSecondsLeft(15);
       setModalState({
         item,
         details: detail.details?.trim() || "No secret details saved.",
@@ -166,9 +169,17 @@ export default function VaultScreen() {
       typeof navigator !== "undefined" &&
       navigator.clipboard
     ) {
-      await navigator.clipboard.writeText(modalState.details);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      try {
+        await navigator.clipboard.writeText(modalState.details);
+        setCopied(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      } catch {
+        // Clipboard permission denied on web
+      }
       return;
     }
     try {

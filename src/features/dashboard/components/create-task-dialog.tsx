@@ -12,7 +12,7 @@ import {
   X,
   Zap,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Keyboard,
@@ -101,8 +101,8 @@ export function CreateTaskDialog({
   onCreated?: (created: CreatedTaskContext) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const sessionIdRef = useRef(0);
   const [sessionId, setSessionId] = useState(0);
+  const sessionIdRef = useRef(0);
   const { height: windowHeight } = useWindowDimensions();
   const selectedWorkspaceName = useAuthStore((s) => s.selectedWorkspace.name);
   const rawWorkspaceId = Number(useAuthStore((s) => s.selectedWorkspace.id));
@@ -151,7 +151,7 @@ export function CreateTaskDialog({
             defaultAssignSelf={defaultAssignSelf}
             onClose={() => setOpen(false)}
             done={(created) => {
-              if (sessionIdRef.current === sessionId) {
+              if (sessionId === sessionIdRef.current) {
                 setOpen(false);
               }
               onCreated?.(created);
@@ -181,19 +181,20 @@ function CreateTaskForm({
 
   const [submitTask, setSubmitTask] = useState<(() => void) | null>(null);
   const [assigneesLoading, setAssigneesLoading] = useState(false);
-  const [hasUnlockedFields, setHasUnlockedFields] = useState(false);
   const handleSubmitReady = useCallback((submit: () => void) => {
     setSubmitTask(() => submit);
   }, []);
 
   const [activePicker, setActivePicker] = useState<PickerKind | null>(null);
   const [pickerSearch, setPickerSearch] = useState("");
-  const slideAnim = useRef(new Animated.Value(windowWidth)).current;
+  const [slideAnim] = useState(() => new Animated.Value(windowWidth));
+  const closingPickerRef = useRef(false);
 
   useHideDialogCloseButton(activePicker !== null);
 
   function openRightPicker(kind: PickerKind) {
     Keyboard.dismiss();
+    closingPickerRef.current = false;
     setPickerSearch("");
     setActivePicker(kind);
     slideAnim.setValue(windowWidth);
@@ -207,12 +208,15 @@ function CreateTaskForm({
   }
 
   function closeRightPicker() {
+    if (closingPickerRef.current) return;
+    closingPickerRef.current = true;
     Keyboard.dismiss();
     Animated.timing(slideAnim, {
       toValue: windowWidth,
       duration: 210,
       useNativeDriver: true,
     }).start(({ finished }) => {
+      closingPickerRef.current = false;
       if (finished) {
         setActivePicker(null);
         setPickerSearch("");
@@ -277,11 +281,6 @@ function CreateTaskForm({
       selectedStatus &&
       permissions.canAdd,
   );
-  useEffect(() => {
-    if (canSubmitScope && !hasUnlockedFields) {
-      setHasUnlockedFields(true);
-    }
-  }, [canSubmitScope, hasUnlockedFields]);
 
   const queryError =
     projects.error ??
@@ -309,7 +308,7 @@ function CreateTaskForm({
       project &&
       !permissions.error &&
       permissions.canAdd &&
-      (canSubmitScope || hasUnlockedFields),
+      (canSubmitScope || (milestone && sprint && statuses.isFetching)),
   );
 
   const pickerConfigs: Record<
@@ -322,7 +321,6 @@ function CreateTaskForm({
       selectedId?: number;
       icon: typeof FolderKanban;
       rows: { id: number; name: string; meta?: string }[];
-      onSelect: (id: number) => void;
     }
   > = {
     project: {
@@ -350,16 +348,6 @@ function CreateTaskForm({
           name: p.title,
           meta: p.active ? "Active project" : "Inactive",
         })) ?? [],
-      onSelect: (id: number) => {
-        if (id !== project?.id) {
-          setProjectId(id);
-          setMilestoneId(undefined);
-          setSprintId(undefined);
-          setStatusId(undefined);
-          create.reset();
-        }
-        closeRightPicker();
-      },
     },
     milestone: {
       title: "Select milestone",
@@ -389,15 +377,6 @@ function CreateTaskForm({
                 : `${count} sprints`;
           return { id: m.id, name: m.name, meta: suffix };
         }) ?? [],
-      onSelect: (id: number) => {
-        if (id !== milestone?.id) {
-          setMilestoneId(id);
-          setSprintId(undefined);
-          setStatusId(undefined);
-          create.reset();
-        }
-        closeRightPicker();
-      },
     },
     sprint: {
       title: "Select sprint",
@@ -421,16 +400,33 @@ function CreateTaskForm({
           id: s.id,
           name: s.name,
         })) ?? [],
-      onSelect: (id: number) => {
-        if (id !== sprint?.id) {
-          setSprintId(id);
-          setStatusId(undefined);
-          create.reset();
-        }
-        closeRightPicker();
-      },
     },
   };
+
+  function handleSelectPickerRow(kind: PickerKind, id: number) {
+    if (closingPickerRef.current) return;
+    if (kind === "project") {
+      if (id !== project?.id) {
+        setProjectId(id);
+        setMilestoneId(undefined);
+        setSprintId(undefined);
+        setStatusId(undefined);
+        create.reset();
+      }
+    } else if (kind === "milestone") {
+      if (id !== milestone?.id) {
+        setMilestoneId(id);
+        setSprintId(undefined);
+        setStatusId(undefined);
+        create.reset();
+      }
+    } else if (id !== sprint?.id) {
+      setSprintId(id);
+      setStatusId(undefined);
+      create.reset();
+    }
+    closeRightPicker();
+  }
 
   const emptyReason = (() => {
     if (!hasValidUnit) {
@@ -474,7 +470,7 @@ function CreateTaskForm({
     !sprints.error &&
     !sprint &&
     !permissions.error &&
-    permissions.canAdd;
+    permissions.can("pms.add_sprint");
 
   const canRetry = Boolean(
     projects.error ||
@@ -493,16 +489,16 @@ function CreateTaskForm({
     create.isPending;
 
   const currentPicker = activePicker ? pickerConfigs[activePicker] : null;
-  const filteredPickerRows = useMemo(() => {
-    if (!currentPicker) return [];
-    const q = pickerSearch.trim().toLowerCase();
-    if (!q) return currentPicker.rows;
-    return currentPicker.rows.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        (r.meta && r.meta.toLowerCase().includes(q)),
-    );
-  }, [currentPicker, pickerSearch]);
+  const trimmedPickerSearch = pickerSearch.trim().toLowerCase();
+  const filteredPickerRows = !currentPicker
+    ? []
+    : !trimmedPickerSearch
+      ? currentPicker.rows
+      : currentPicker.rows.filter(
+          (r) =>
+            r.name.toLowerCase().includes(trimmedPickerSearch) ||
+            (r.meta && r.meta.toLowerCase().includes(trimmedPickerSearch)),
+        );
 
   return (
     <View className="relative flex-1">
@@ -824,6 +820,9 @@ function CreateTaskForm({
               />
               {pickerSearch.length > 0 ? (
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  hitSlop={8}
                   onPress={() => setPickerSearch("")}
                   className="size-5 items-center justify-center rounded-full bg-secondary"
                 >
@@ -853,7 +852,11 @@ function CreateTaskForm({
                     key={row.id}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: isSelected }}
-                    onPress={() => currentPicker.onSelect(row.id)}
+                    onPress={() => {
+                      if (activePicker) {
+                        handleSelectPickerRow(activePicker, row.id);
+                      }
+                    }}
                     className={cn(
                       "flex-row items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 active:bg-secondary/40",
                       isSelected

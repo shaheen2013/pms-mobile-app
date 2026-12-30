@@ -162,6 +162,7 @@ export interface BoardTaskInput {
   description?: string;
   priority?: BoardPriority;
   position?: number;
+  tags?: string[];
 }
 
 export interface BoardTaskUpdateInput {
@@ -174,6 +175,7 @@ export interface BoardTaskUpdateInput {
   description?: string;
   priority?: BoardPriority;
   position?: number;
+  tags?: string[];
 }
 
 /**

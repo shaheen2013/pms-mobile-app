@@ -22,6 +22,7 @@ import {
 import { PortalHost } from "@rn-primitives/portal";
 import type { PropsWithChildren } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import BoardScreen from "@/app/boards/[boardId]";
 import { AppTabBar } from "@/components/navigation/app-tab-bar";
@@ -127,10 +128,17 @@ function task(id: number, title: string, assignee: number): BoardTask {
 function Wrapper({ children }: PropsWithChildren) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <QueryClientProvider client={client}>
-        {children}
-        <PortalHost />
-      </QueryClientProvider>
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 0, right: 0, bottom: 0, left: 0 },
+        }}
+      >
+        <QueryClientProvider client={client}>
+          {children}
+          <PortalHost />
+        </QueryClientProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
@@ -405,7 +413,7 @@ describe("Mobile Board matches the web workflow", () => {
     await fireEvent.press(screen.getByLabelText("Confirm date"));
     await fireEvent.press(screen.getByLabelText("Select assignees"));
     await fireEvent.press(await screen.findByLabelText("Assign Ada"));
-    await fireEvent.press(screen.getByText("Done"));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     await fireEvent.press(screen.getByRole("button", { name: "Create task" }));
     await screen.findByText("Task could not be saved");
     expect(screen.getByLabelText("Task title").props.value).toBe(
@@ -682,8 +690,8 @@ describe("Mobile Board matches the web workflow", () => {
 
     await fireEvent.press(screen.getByLabelText("Task filters"));
     expect(await screen.findByText("Filter tasks")).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText("Priority: Urgent"));
-    await fireEvent.press(screen.getByText("Apply filters"));
+    await fireEvent.press(screen.getByRole("button", { name: "Urgent" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show 1 task" }));
 
     await waitFor(() =>
       expect(screen.queryByLabelText("Open task Low task")).toBeNull(),
@@ -693,7 +701,7 @@ describe("Mobile Board matches the web workflow", () => {
 
     await fireEvent.press(screen.getByLabelText("Task filters (1 active)"));
     await fireEvent.press(await screen.findByText("Clear filters"));
-    await fireEvent.press(screen.getByText("Apply filters"));
+    await fireEvent.press(screen.getByRole("button", { name: "Show 2 tasks" }));
 
     await screen.findByLabelText("Open task Low task");
     expect(screen.getByLabelText("Task filters")).toBeTruthy();

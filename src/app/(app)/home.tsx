@@ -419,8 +419,9 @@ export default function DashboardScreen() {
     void myTasksQuery.refetch();
   }
 
-  const completionPct = dashboard
-    ? Math.min(100, Math.max(0, Math.round(dashboard.tasks.completion_rate)))
+  const rawCompletion = Number(dashboard?.tasks?.completion_rate ?? 0);
+  const completionPct = Number.isFinite(rawCompletion)
+    ? Math.min(100, Math.max(0, Math.round(rawCompletion)))
     : 0;
 
   // Only show accessible, assigned active tasks belonging to projects the user is still a member of in this workspace
@@ -858,8 +859,18 @@ export default function DashboardScreen() {
                         className="text-muted-foreground"
                       />
                       <Text className="text-xs font-medium text-muted-foreground">
-                        {dashboard.time.logged_hours.toFixed(1)}h /{" "}
-                        {dashboard.time.estimated_hours.toFixed(1)}h logged
+                        {(Number.isFinite(Number(dashboard.time?.logged_hours))
+                          ? Number(dashboard.time.logged_hours)
+                          : 0
+                        ).toFixed(1)}
+                        h /{" "}
+                        {(Number.isFinite(
+                          Number(dashboard.time?.estimated_hours),
+                        )
+                          ? Number(dashboard.time.estimated_hours)
+                          : 0
+                        ).toFixed(1)}
+                        h logged
                       </Text>
                     </View>
                   </View>

@@ -46,6 +46,7 @@ import {
   SelectTrigger,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { getApiErrorMessage } from "@/lib/api/config";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
 import {
   useChannelActions,
@@ -163,7 +164,7 @@ export function ChannelList({
   >({});
   const [pendingIds, setPendingIds] = useState<Record<number, boolean>>({});
   const [toast, setToast] = useState<ToastState | null>(null);
-  const toastAnim = useRef(new Animated.Value(0)).current;
+  const [toastAnim] = useState(() => new Animated.Value(0));
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
@@ -242,13 +243,6 @@ export function ChannelList({
       }));
       setPendingIds((prev) => ({ ...prev, [channel.id]: true }));
 
-      showToast({
-        title: nextStarred
-          ? `Saved #${channel.name} to favorites`
-          : `Removed #${channel.name} from favorites`,
-        tone: nextStarred ? "saved" : "removed",
-      });
-
       toggleFav.mutate(
         {
           content_type: "communication.channel",
@@ -256,7 +250,7 @@ export function ChannelList({
           name: channel.name,
         },
         {
-          onSuccess: (res) => {
+          onSuccess: async (res) => {
             const confirmed =
               typeof res?.is_favorite === "boolean"
                 ? res.is_favorite
@@ -265,16 +259,30 @@ export function ChannelList({
               ...prev,
               [channel.id]: confirmed,
             }));
-            void favoritesQuery.refetch();
-            void channels.refetch();
-          },
-          onError: () => {
-            setStarredOverrides((prev) => ({
-              ...prev,
-              [channel.id]: currentlyStarred,
-            }));
             showToast({
-              title: "Could not update saved channel",
+              title: confirmed
+                ? `Saved #${channel.name} to favorites`
+                : `Removed #${channel.name} from favorites`,
+              tone: confirmed ? "saved" : "removed",
+            });
+            await Promise.allSettled([
+              favoritesQuery.refetch(),
+              channels.refetch(),
+            ]);
+            setStarredOverrides((prev) => {
+              const copy = { ...prev };
+              delete copy[channel.id];
+              return copy;
+            });
+          },
+          onError: (err) => {
+            setStarredOverrides((prev) => {
+              const copy = { ...prev };
+              delete copy[channel.id];
+              return copy;
+            });
+            showToast({
+              title: getApiErrorMessage(err, "Could not update saved channel"),
               tone: "error",
             });
           },

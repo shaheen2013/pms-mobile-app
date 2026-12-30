@@ -257,7 +257,7 @@ describe("CreateTaskDialog helpers and flows", () => {
     await waitFor(() => expect(view.getByText("Solyman")).toBeTruthy());
 
     await fireEvent.changeText(titleInput, "Fix login");
-    await fireEvent.press(view.getByText("Create task"));
+    await fireEvent.press(view.getByRole("button", { name: "Create task" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(submittedBody).toEqual([
@@ -293,10 +293,10 @@ describe("CreateTaskDialog helpers and flows", () => {
     await fireEvent.changeText(titleInput, "Keep my title");
 
     // Re-selecting the same sprint must not leave Create task stuck disabled.
-    await fireEvent.press(view.getByLabelText("Sprint"));
-    await fireEvent.press(await view.findByRole("option", { name: "Sprint 1" }));
-    await fireEvent.press(view.getByLabelText("Sprint"));
-    await fireEvent.press(await view.findByRole("option", { name: "Sprint 2" }));
+    await fireEvent.press(view.getByLabelText("Select sprint"));
+    await fireEvent.press(await view.findByRole("radio", { name: /Sprint 1/ }));
+    await fireEvent.press(view.getByLabelText("Select sprint"));
+    await fireEvent.press(await view.findByRole("radio", { name: /Sprint 2/ }));
 
     await waitFor(() =>
       expect(view.getByLabelText("Task title").props.value).toBe(
@@ -310,7 +310,7 @@ describe("CreateTaskDialog helpers and flows", () => {
       ).toBe(false),
     );
 
-    await fireEvent.press(view.getByText("Create task"));
+    await fireEvent.press(view.getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(submittedScope).toMatchObject({ sprintId: 5 });
   });
@@ -335,7 +335,7 @@ describe("CreateTaskDialog helpers and flows", () => {
         "Task creation is unavailable for your role in this project.",
       ),
     ).toBeNull();
-    expect(view.getByText("Retry")).toBeTruthy();
+    expect(view.getByLabelText("Retry request")).toBeTruthy();
   });
 
   test("clears stale creation error when switching sprint and shows array errors", async () => {
@@ -363,11 +363,11 @@ describe("CreateTaskDialog helpers and flows", () => {
     await waitFor(() => expect(view.getByText("Solyman")).toBeTruthy());
 
     await fireEvent.changeText(titleInput, "Try locked sprint");
-    await fireEvent.press(view.getByText("Create task"));
+    await fireEvent.press(view.getByRole("button", { name: "Create task" }));
     expect(await view.findByText("Sprint is locked.")).toBeTruthy();
 
-    await fireEvent.press(view.getByLabelText("Sprint"));
-    await fireEvent.press(await view.findByRole("option", { name: "Sprint 2" }));
+    await fireEvent.press(view.getByLabelText("Select sprint"));
+    await fireEvent.press(await view.findByRole("radio", { name: /Sprint 2/ }));
     await waitFor(() =>
       expect(view.queryByText("Sprint is locked.")).toBeNull(),
     );
@@ -377,7 +377,7 @@ describe("CreateTaskDialog helpers and flows", () => {
           .accessibilityState?.disabled,
       ).toBe(false),
     );
-    await fireEvent.press(view.getByText("Create task"));
+    await fireEvent.press(view.getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
   });
 

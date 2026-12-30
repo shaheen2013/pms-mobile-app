@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -62,7 +61,10 @@ import {
   doneAccessProblem,
   doneRuleProblem,
 } from "@/features/boards/permissions";
-import { useBoardFavorite } from "@/features/boards/queries";
+import {
+  useBoardFavorite,
+  useBoardScopedTags,
+} from "@/features/boards/queries";
 import { BoardSubtasks } from "@/features/boards/subtasks";
 import { BoardTaskComments } from "@/features/boards/task-comments";
 import { BoardTaskProperties } from "@/features/boards/task-properties";
@@ -72,7 +74,6 @@ import {
   useInfiniteScroll,
   useScrollLoadMoreContainer,
 } from "@/hooks/use-infinite-scroll";
-import { apiClient } from "@/lib/api/authenticated-client";
 import { messageText } from "@/lib/api/communication";
 import { resolveMediaUrl } from "@/lib/api/config";
 import {
@@ -87,7 +88,6 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
-import { qk } from "@/lib/api/query-keys";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -227,7 +227,10 @@ function formatLoggedMinutes(value?: number | null): string {
 function isoOffsetDays(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toLocaleDateString("en-CA");
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getDueBadge(
@@ -348,73 +351,7 @@ function BoardTaskContent({
     enabled: tab === "activity",
   });
 
-  const boardTagsQuery = useQuery({
-    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
-    enabled:
-      Number.isFinite(unitId) &&
-      unitId > 0 &&
-      Number.isFinite(boardId) &&
-      boardId > 0,
-    queryFn: async ({ signal }) => {
-      const boardScopedPaths = [
-        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
-        `/business-unit/${unitId}/${boardId}/tags/`,
-        `/pms/${unitId}/boards/${boardId}/tags/`,
-      ];
-      for (const path of boardScopedPaths) {
-        try {
-          const res = await apiClient.request(
-            { method: "GET", path },
-            { signal },
-          );
-          const parsed = normalizeTagList(res);
-          if (parsed.length > 0) return parsed;
-        } catch {
-          // Try next endpoint
-        }
-      }
-
-      try {
-        const overviewRes = await apiClient.request(
-          {
-            method: "GET",
-            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
-          },
-          { signal },
-        );
-        const taskList = Array.isArray(overviewRes)
-          ? overviewRes
-          : ((overviewRes as { results?: unknown[] })?.results ?? []);
-        const extracted: TaskTagChoice[] = [];
-        const seen = new Set<string>();
-        for (const t of taskList) {
-          if (!t || typeof t !== "object") continue;
-          const taskObj = t as {
-            board?: number | { id?: number };
-            board_id?: number;
-            tags?: unknown;
-          };
-          const taskBoardId =
-            typeof taskObj.board === "object"
-              ? Number(taskObj.board?.id)
-              : Number(taskObj.board ?? taskObj.board_id);
-          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) {
-            continue;
-          }
-          for (const tag of normalizeTagList(taskObj.tags)) {
-            const key = safeTagKey(tag.name);
-            if (key && !seen.has(key)) {
-              seen.add(key);
-              extracted.push(tag);
-            }
-          }
-        }
-        return extracted;
-      } catch {
-        return [];
-      }
-    },
-  });
+  const boardTagsQuery = useBoardScopedTags(unitId, boardId);
 
   const task = query.data;
   const taskTags = useMemo(() => {
@@ -484,11 +421,16 @@ function BoardTaskContent({
   const isDone = activeColumn?.category === DONE_COLUMN_CATEGORY;
   const dueBadge = getDueBadge(task?.due_date, isDone);
 
-  const commentCount =
-    commentsQuery.data?.pages.reduce(
-      (sum, page) => sum + page.results.length,
-      0,
-    ) ?? 0;
+  const commentCount = useMemo(() => {
+    const seen = new Set<number | string>();
+    for (const page of commentsQuery.data?.pages ?? []) {
+      for (const item of page.results) {
+        const key = item?.id ?? `${item?.created_at ?? ""}:${item?.body ?? ""}`;
+        seen.add(key);
+      }
+    }
+    return seen.size;
+  }, [commentsQuery.data]);
 
   const totalLoggedMinutes = Math.round(Number(task?.tracked_time ?? 0));
 
@@ -507,7 +449,15 @@ function BoardTaskContent({
   const filteredActivityItems = useMemo(() => {
     if (activityFilter === "all") return rawActivityItems;
     return rawActivityItems.filter((item) => {
-      const blob = JSON.stringify(item).toLowerCase();
+      const record = item as unknown as Record<string, unknown>;
+      const textParts = [
+        record.action,
+        record.description,
+        record.message,
+        record.display_text,
+        record.verb,
+      ].filter((part): part is string => typeof part === "string");
+      const blob = textParts.join(" ").toLowerCase();
       if (activityFilter === "status") {
         return (
           blob.includes("column") ||
@@ -546,11 +496,16 @@ function BoardTaskContent({
       return;
     }
     setHeroError(undefined);
+    const originalPlain = messageText(task.description).trim();
+    const nextDescription =
+      draftDescription.trim() === originalPlain
+        ? task.description
+        : draftDescription.trim();
     try {
       await update.mutateAsync({
         columnId: task.column,
         taskId: task.id,
-        input: { title: value, description: draftDescription.trim() },
+        input: { title: value, description: nextDescription },
       });
       setEditingHero(false);
     } catch (err) {
@@ -695,7 +650,10 @@ function BoardTaskContent({
         input: { assignees: draftAssignees },
       },
       {
-        onSuccess: () => setSheet(null),
+        onSuccess: () => {
+          setAssigneeQuery("");
+          setSheet(null);
+        },
         onError: setSheetError,
       },
     );
@@ -719,7 +677,10 @@ function BoardTaskContent({
         },
       },
       {
-        onSuccess: () => setSheet(null),
+        onSuccess: () => {
+          setAssigneeQuery("");
+          setSheet(null);
+        },
         onError: setSheetError,
       },
     );
@@ -751,6 +712,8 @@ function BoardTaskContent({
     void allBoardTasksQuery.refetch();
     void query.refetch();
     void board.refetch();
+    void columnsQuery.refetch();
+    void boardTagsQuery.refetch();
     void commentsQuery.refetch();
     void activity.refetch();
   }
@@ -1795,7 +1758,8 @@ function BoardTaskContent({
                   const uri = resolveMediaUrl(member.user.image);
                   const isMe =
                     Boolean(me.data?.email) &&
-                    member.user.email === me.data?.email;
+                    member.user.email?.trim().toLowerCase() ===
+                      me.data?.email?.trim().toLowerCase();
 
                   return (
                     <Pressable
@@ -1836,7 +1800,7 @@ function BoardTaskContent({
                           </Text>
                           {isMe ? (
                             <View className="rounded-full bg-secondary px-2 py-0.5">
-                              <Text className="text-[11px] font-medium text-muted-foreground">
+                              <Text className="text-micro font-medium text-muted-foreground">
                                 You
                               </Text>
                             </View>
@@ -1885,7 +1849,7 @@ function BoardTaskContent({
                 if (filteredMembers.length === 0) {
                   return (
                     <Text className="py-6 text-center text-sm text-muted-foreground">
-                      No members match "{assigneeQuery}".
+                      No members match &ldquo;{assigneeQuery}&rdquo;.
                     </Text>
                   );
                 }

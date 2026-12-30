@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -88,11 +87,11 @@ import {
   useBoardActivity,
   useBoardFavorite,
   useBoardPermissions,
+  useBoardScopedTags,
   useTransferBoard,
 } from "@/features/boards/queries";
 import { BoardTaskForm } from "@/features/boards/task-form";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
-import { apiClient } from "@/lib/api/authenticated-client";
 import {
   useBoardColumns,
   useBoardDetail,
@@ -103,7 +102,6 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
-import { qk } from "@/lib/api/query-keys";
 import type { BoardMember, BoardRole, BoardTask } from "@/lib/api/types";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
@@ -267,104 +265,16 @@ function BoardWorkspace({
   }, [optimisticMove, rawTasks, useOptimistic]);
 
   // Fetch tags strictly scoped to THIS board
-  const boardTagsQuery = useQuery({
-    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
-    enabled:
-      Number.isFinite(unitId) &&
-      unitId > 0 &&
-      Number.isFinite(boardId) &&
-      boardId > 0,
-    queryFn: async ({ signal }) => {
-      const paths = [
-        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
-        `/business-unit/${unitId}/${boardId}/tags/`,
-      ];
-      for (const path of paths) {
-        try {
-          const res = await apiClient.request(
-            { method: "GET", path },
-            { signal },
-          );
-          const list = Array.isArray(res)
-            ? res
-            : ((res as { results?: unknown[]; tags?: unknown[] })?.results ??
-              (res as { tags?: unknown[] })?.tags ??
-              []);
-          const parsed: { value: string; label: string }[] = [];
-          const seen = new Set<string>();
-          for (const item of list) {
-            if (!item || typeof item !== "object") continue;
-            const obj = item as { tag?: string; name?: string; label?: string };
-            const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
-            if (label && !seen.has(label.toLowerCase())) {
-              seen.add(label.toLowerCase());
-              parsed.push({ value: label.toLowerCase(), label });
-            }
-          }
-          if (parsed.length > 0) return parsed;
-        } catch {
-          // Try next endpoint
-        }
-      }
-
-      // Fallback: collect tags ONLY from tasks belonging to this specific board
-      try {
-        const overviewRes = await apiClient.request(
-          {
-            method: "GET",
-            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
-          },
-          { signal },
-        );
-        const taskList = Array.isArray(overviewRes)
-          ? overviewRes
-          : ((overviewRes as { results?: unknown[] })?.results ?? []);
-        const parsed: { value: string; label: string }[] = [];
-        const seen = new Set<string>();
-        for (const t of taskList) {
-          if (!t || typeof t !== "object") continue;
-          const taskObj = t as {
-            board?: number | { id?: number };
-            board_id?: number;
-            tags?: unknown;
-          };
-          const taskBoardId =
-            typeof taskObj.board === "object"
-              ? Number(taskObj.board?.id)
-              : Number(taskObj.board ?? taskObj.board_id);
-          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) continue;
-          const rawTags = Array.isArray(taskObj.tags) ? taskObj.tags : [];
-          for (const item of rawTags) {
-            const label =
-              typeof item === "string"
-                ? item.trim()
-                : item && typeof item === "object"
-                  ? (
-                      (item as { tag?: string; name?: string; label?: string })
-                        .tag ??
-                      (item as { name?: string }).name ??
-                      (item as { label?: string }).label ??
-                      ""
-                    ).trim()
-                  : "";
-            if (label && !seen.has(label.toLowerCase())) {
-              seen.add(label.toLowerCase());
-              parsed.push({ value: label.toLowerCase(), label });
-            }
-          }
-        }
-        return parsed;
-      } catch {
-        return [];
-      }
-    },
-  });
+  const boardTagsQuery = useBoardScopedTags(unitId, boardId);
 
   // Unique tags scoped strictly to THIS board
   const boardTagOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const opt of boardTagsQuery.data ?? []) {
-      map.set(opt.value, opt.label);
+      const value = opt.name.toLowerCase();
+      if (!map.has(value)) {
+        map.set(value, opt.name);
+      }
     }
     const rawBoardTags = (
       board as
@@ -419,7 +329,7 @@ function BoardWorkspace({
     if (!q) return members;
     return members.filter(
       (m) =>
-        m.user.full_name.toLowerCase().includes(q) ||
+        (m.user.full_name ?? "").toLowerCase().includes(q) ||
         (m.user.email ?? "").toLowerCase().includes(q),
     );
   }, [assigneeSearch, members]);
@@ -438,7 +348,7 @@ function BoardWorkspace({
 
   const visible = tasks.filter((task) => {
     if (task.parent) return false;
-    if (!task.title.toLowerCase().includes(search.trim().toLowerCase())) {
+    if (!(task.title ?? "").toLowerCase().includes(search.trim().toLowerCase())) {
       return false;
     }
     const normalizedPriority =
@@ -571,7 +481,7 @@ function BoardWorkspace({
   const pending = update.isPending || deleteTask.isPending;
   const actionTask = tasks.find((task) => task.id === taskActionsId);
   const actionColumnTasks = actionTask
-    ? tasks.filter((task) => task.column === actionTask.column)
+    ? tasks.filter((task) => !task.parent && task.column === actionTask.column)
     : [];
   const actionIndex = actionColumnTasks.findIndex(
     (task) => task.id === taskActionsId,
@@ -1128,7 +1038,7 @@ function BoardWorkspace({
                 <Button
                   variant="outline"
                   className="flex-1"
-                  disabled={pending || actionIndex === 0}
+                  disabled={pending || actionIndex <= 0}
                   onPress={() =>
                     move(actionTask, actionTask.column, actionIndex - 1)
                   }
@@ -1140,7 +1050,9 @@ function BoardWorkspace({
                   variant="outline"
                   className="flex-1"
                   disabled={
-                    pending || actionIndex === actionColumnTasks.length - 1
+                    pending ||
+                    actionIndex < 0 ||
+                    actionIndex >= actionColumnTasks.length - 1
                   }
                   onPress={() =>
                     move(actionTask, actionTask.column, actionIndex + 1)
@@ -1250,7 +1162,7 @@ function BoardWorkspace({
                     >
                       <Text
                         className={cn(
-                          "text-[9px] font-bold",
+                          "text-micro font-bold",
                           meOnly ? "text-white" : "text-primary",
                         )}
                       >

@@ -137,9 +137,13 @@ function formatEntryTimeOnly(
   entry: HoursEntry,
   timeFormat: TimeFormat,
 ): string | null {
+  const rawDate = (entry.work_date ?? "").slice(0, 10);
   const createdMs = entry.created_at ? Date.parse(entry.created_at) : NaN;
   if (Number.isFinite(createdMs)) {
-    return formatClockTime(new Date(createdMs), timeFormat);
+    const created = new Date(createdMs);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || formatLocalYmd(created) === rawDate) {
+      return formatClockTime(created, timeFormat);
+    }
   }
   return null;
 }

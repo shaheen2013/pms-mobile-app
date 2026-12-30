@@ -31,6 +31,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { resolveMediaUrl } from "@/lib/api/config";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import {
   useUnitClients,
@@ -78,19 +79,22 @@ function extractPermissionRawString(raw: unknown): string {
   if (typeof raw === "string") return raw.trim();
   if (raw && typeof raw === "object") {
     const obj = raw as {
+      condition?: unknown;
       codename?: unknown;
       name?: unknown;
       label?: unknown;
       app_label?: unknown;
     };
     const code =
-      typeof obj.codename === "string"
-        ? obj.codename
-        : typeof obj.name === "string"
-          ? obj.name
-          : typeof obj.label === "string"
-            ? obj.label
-            : "";
+      typeof obj.condition === "string"
+        ? obj.condition
+        : typeof obj.codename === "string"
+          ? obj.codename
+          : typeof obj.name === "string"
+            ? obj.name
+            : typeof obj.label === "string"
+              ? obj.label
+              : "";
     const app = typeof obj.app_label === "string" ? obj.app_label : "";
     if (app && code && !code.includes(".")) {
       return `${app}.${code}`;
@@ -334,9 +338,9 @@ export default function TeamScreen() {
       title="Team & Access"
       subtitle={selectedWorkspace.name || "Members, roles & client access"}
     >
-      {/* Top Sticky Tab Bar (Kept in codebase, hidden visually) */}
+      {/* Top Sticky Tab Bar */}
       {visibleTabs.length > 1 ? (
-        <View className="hidden h-12 w-full flex-row border-b border-border bg-card px-2">
+        <View className="h-12 w-full flex-row border-b border-border bg-card px-2">
           {visibleTabs.map((t) => {
             const active = tab === t.key;
             return (
@@ -503,8 +507,12 @@ export default function TeamScreen() {
                         alt={item.member.full_name}
                         className="size-12 shrink-0"
                       >
-                        {item.member.image ? (
-                          <AvatarImage source={{ uri: item.member.image }} />
+                        {resolveMediaUrl(item.member.image) ? (
+                          <AvatarImage
+                            source={{
+                              uri: resolveMediaUrl(item.member.image)!,
+                            }}
+                          />
                         ) : null}
                         <AvatarFallback className={tone.bg}>
                           <Text className={cn("text-sm font-bold", tone.text)}>
@@ -733,8 +741,12 @@ export default function TeamScreen() {
                         alt={client.member.name}
                         className="size-12 shrink-0"
                       >
-                        {client.member.image ? (
-                          <AvatarImage source={{ uri: client.member.image }} />
+                        {resolveMediaUrl(client.member.image) ? (
+                          <AvatarImage
+                            source={{
+                              uri: resolveMediaUrl(client.member.image)!,
+                            }}
+                          />
                         ) : null}
                         <AvatarFallback className={tone.bg}>
                           <Text className={cn("text-sm font-bold", tone.text)}>
@@ -824,9 +836,11 @@ export default function TeamScreen() {
                     alt={selectedMember.member.full_name}
                     className="size-12 shrink-0"
                   >
-                    {selectedMember.member.image ? (
+                    {resolveMediaUrl(selectedMember.member.image) ? (
                       <AvatarImage
-                        source={{ uri: selectedMember.member.image }}
+                        source={{
+                          uri: resolveMediaUrl(selectedMember.member.image)!,
+                        }}
                       />
                     ) : null}
                     <AvatarFallback
@@ -1069,7 +1083,7 @@ export default function TeamScreen() {
                   </View>
                 ) : null}
 
-                {selectedRole.permissions.length === 0 ? (
+                {(selectedRole.permissions ?? []).length === 0 ? (
                   <View className="items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 py-8">
                     <Icon
                       as={Lock}
@@ -1083,7 +1097,7 @@ export default function TeamScreen() {
                 ) : groupedRolePermissions.length === 0 ? (
                   <View className="items-center justify-center rounded-2xl border border-dashed border-border/80 py-8">
                     <Text className="text-xs font-medium text-muted-foreground">
-                      No permissions match "{rolePermSearch}".
+                      No permissions match &ldquo;{rolePermSearch}&rdquo;.
                     </Text>
                   </View>
                 ) : (
@@ -1148,9 +1162,11 @@ export default function TeamScreen() {
                     alt={selectedClient.member.name}
                     className="size-12 shrink-0"
                   >
-                    {selectedClient.member.image ? (
+                    {resolveMediaUrl(selectedClient.member.image) ? (
                       <AvatarImage
-                        source={{ uri: selectedClient.member.image }}
+                        source={{
+                          uri: resolveMediaUrl(selectedClient.member.image)!,
+                        }}
                       />
                     ) : null}
                     <AvatarFallback
