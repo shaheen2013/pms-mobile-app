@@ -75,12 +75,12 @@ export default function MilestonesScreen() {
           >
             <SelectTrigger
               className="h-14 w-full rounded-xl border-border/80 bg-card px-4 shadow-none sm:h-14"
-              accessibilityLabel="Select project"
+              accessibilityLabel="Select product"
             >
               <View className="gap-0.5">
-                <Text className="text-micro text-muted-foreground">Project</Text>
+                <Text className="text-micro text-muted-foreground">Product</Text>
                 <SelectValue
-                  placeholder="Select project"
+                  placeholder="Select product"
                   className="text-sm font-semibold"
                 />
               </View>
@@ -102,7 +102,7 @@ export default function MilestonesScreen() {
               {activeCount} active milestones
             </Text>
             <Text className="text-xs text-muted-foreground">
-              {milestones.length} total in {activeProject?.title ?? "project"}
+              {milestones.length} total in {activeProject?.title ?? "product"}
             </Text>
           </View>
         </Card>
@@ -227,7 +227,7 @@ export default function MilestonesScreen() {
             <Card className="rounded-2xl py-0 shadow-none">
               <CardContent className="items-center p-6">
                 <Text className="text-sm text-muted-foreground">
-                  No milestones found for this project.
+                  No milestones found for this product.
                 </Text>
               </CardContent>
             </Card>

@@ -31,7 +31,7 @@ export function validateVerificationCode(code: string): string | null {
 export function validateClientCode(code: string): string | null {
   return /^[A-Z0-9]{6}$/.test(code)
     ? null
-    : "Enter the 6-character access code from your project team.";
+    : "Enter the 6-character access code from your product team.";
 }
 
 export function validateClientAccessInput(value: string): string | null {

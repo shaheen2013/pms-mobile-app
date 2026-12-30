@@ -99,8 +99,8 @@ export default function SlackScreen() {
               }
             }}
           >
-            <SelectTrigger accessibilityLabel="Slack project">
-              <SelectValue placeholder="Select project" />
+            <SelectTrigger accessibilityLabel="Slack product">
+              <SelectValue placeholder="Select product" />
             </SelectTrigger>
             <SelectContent>
               {projects.data?.map((p) => (
@@ -109,7 +109,7 @@ export default function SlackScreen() {
             </SelectContent>
           </Select>
         ) : !projects.isLoading && !projects.isError ? (
-          <ApiFeedback empty="No Slack projects available." />
+          <ApiFeedback empty="No Slack products available." />
         ) : null}
         {auth && status.data?.status !== "completed" ? (
           <Card className="gap-2 p-4">
@@ -166,7 +166,7 @@ export default function SlackScreen() {
             !workspaces.isError &&
             project &&
             !workspaces.data?.length ? (
-              <ApiFeedback empty="No Slack workspaces connected to this project." />
+              <ApiFeedback empty="No Slack workspaces connected to this product." />
             ) : null}
           </>
         ) : null}

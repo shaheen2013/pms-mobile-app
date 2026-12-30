@@ -1,6 +1,8 @@
+import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import {
   CircleCheck,
+  FolderKanban,
   Home,
   Kanban,
   MessageSquare,
@@ -17,10 +19,15 @@ import { Text } from "@/components/ui/text";
 const TAB_ICONS = {
   home: Home,
   boards: Kanban,
-  inbox: MessageSquare,
   "my-work": CircleCheck,
+  products: FolderKanban,
+  projects: FolderKanban,
+  inbox: MessageSquare,
   account: UserRound,
 };
+
+const HIDDEN_TAB_ROUTES = new Set(["milestones", "inbox"]);
+const PRODUCTS_VIRTUAL_KEY = "__products__";
 
 const BAR_HEIGHT = 44;
 const INACTIVE_ICON_BOX = 46;
@@ -83,7 +90,6 @@ function LiquidTabItem({
 
   const name = routeName as keyof typeof TAB_ICONS;
 
-  // Center icon when inactive; center [Icon + gap + Label] inside active pill
   const activeContentWidth = ICON_SIZE + ICON_LABEL_GAP + labelWidth;
   const activeIconOffset = -(activeContentWidth - ICON_SIZE) / 2;
 
@@ -132,7 +138,6 @@ function LiquidTabItem({
         onPressOut={handlePressOut}
         onLongPress={onLongPress}
       >
-        {/* Full-width touch highlight directly aligned with the visible icon */}
         <Animated.View
           pointerEvents="none"
           style={{ opacity: inactivePressOpacity }}
@@ -143,7 +148,6 @@ function LiquidTabItem({
           style={{ width: pillWidth, height: BAR_HEIGHT }}
           className="flex-row items-center justify-center"
         >
-          {/* Icon centered inside its exact touch box */}
           <Animated.View
             style={{
               position: "absolute",
@@ -159,7 +163,6 @@ function LiquidTabItem({
             />
           </Animated.View>
 
-          {/* Label paired beside icon */}
           <Animated.View
             pointerEvents="none"
             style={{
@@ -193,25 +196,68 @@ export function AppTabBar({
   navigateToTab,
 }: BottomTabBarProps) {
   const { width: windowWidth } = useWindowDimensions();
-  const [listWidth, setListWidth] = useState(Math.max(0, Math.min(windowWidth, 672) - 20));
+  const [listWidth, setListWidth] = useState(
+    Math.max(0, Math.min(windowWidth, 672) - 20),
+  );
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
 
-  const visibleRoutes = useMemo(
-    () => state.routes.filter((route) => route.name !== "milestones"),
-    [state.routes],
+  // Build exact 5 items: Home, Board, My Work, Products, Profile
+  const navItems = useMemo(() => {
+    const filtered = state.routes.filter(
+      (route) => !HIDDEN_TAB_ROUTES.has(route.name),
+    );
+    const items = filtered.map((route) => ({
+      key: route.key,
+      name: route.name,
+      title:
+        route.name === "boards"
+          ? "Board"
+          : (descriptors[route.key]?.options.title ?? route.name),
+      isVirtualProducts: false,
+    }));
+
+    const hasProductsRoute = items.some(
+      (item) => item.name === "projects" || item.name === "products",
+    );
+
+    if (!hasProductsRoute) {
+      const accountIdx = items.findIndex((item) => item.name === "account");
+      const productsEntry = {
+        key: PRODUCTS_VIRTUAL_KEY,
+        name: "products",
+        title: "Products",
+        isVirtualProducts: true,
+      };
+      if (accountIdx >= 0) {
+        items.splice(accountIdx, 0, productsEntry);
+      } else {
+        items.push(productsEntry);
+      }
+    }
+
+    return items;
+  }, [descriptors, state.routes]);
+
+  const activeRoute = state.routes[state.index];
+  const activeRouteKey = activeRoute?.key ?? "";
+  const isHiddenRouteFocused = Boolean(
+    activeRoute && HIDDEN_TAB_ROUTES.has(activeRoute.name),
   );
 
-  const activeRouteKey = state.routes[state.index].key;
-  const activeVisibleIndex = Math.max(
-    0,
-    visibleRoutes.findIndex((r) => r.key === activeRouteKey),
-  );
+  const activeVisibleIndex = useMemo(() => {
+    if (isHiddenRouteFocused) return -1;
+    const idx = navItems.findIndex((r) => r.key === activeRouteKey);
+    return idx >= 0 ? idx : -1;
+  }, [activeRouteKey, isHiddenRouteFocused, navItems]);
 
   const prevIndexRef = useRef(activeVisibleIndex);
   const hasInitialized = useRef(false);
 
   const [pillLeft] = useState(() => new Animated.Value(0));
   const [pillRight] = useState(() => new Animated.Value(INACTIVE_ICON_BOX));
+  const [pillOpacity] = useState(
+    () => new Animated.Value(activeVisibleIndex >= 0 ? 1 : 0),
+  );
 
   const capRadius = BAR_HEIGHT / 2;
   const [barWidth] = useState(() =>
@@ -231,9 +277,8 @@ export function AppTabBar({
     );
   }, []);
 
-  // Uniform maximum pill width across all 5 tabs
   const uniformPillWidth = useMemo(() => {
-    const count = visibleRoutes.length;
+    const count = navItems.length;
     if (listWidth <= 0 || count === 0) return 114;
 
     const minSpacingBetweenItems = 4;
@@ -242,18 +287,17 @@ export function AppTabBar({
 
     const longestLabel = Math.max(
       54,
-      ...visibleRoutes.map((r) => labelWidths[r.name] ?? 0),
+      ...navItems.map((r) => labelWidths[r.name] ?? 0),
     );
     const idealMaxWidth = ICON_SIZE + ICON_LABEL_GAP + longestLabel + 28;
 
     return Math.max(100, Math.min(maxAllowed, idealMaxWidth));
-  }, [labelWidths, listWidth, visibleRoutes]);
+  }, [labelWidths, listWidth, navItems]);
 
-  // Exact visual positions AND edge-to-edge touch zones centered on each icon
   const tabMetrics = useMemo(() => {
-    const count = visibleRoutes.length;
+    const count = navItems.length;
     if (listWidth <= 0 || count === 0) {
-      return visibleRoutes.map(() => ({
+      return navItems.map(() => ({
         left: 0,
         width: INACTIVE_ICON_BOX,
         touchLeft: 0,
@@ -261,22 +305,25 @@ export function AppTabBar({
       }));
     }
 
-    const totalOccupied =
-      (count - 1) * INACTIVE_ICON_BOX + uniformPillWidth;
+    const hasActive = activeVisibleIndex >= 0;
+    const totalOccupied = hasActive
+      ? (count - 1) * INACTIVE_ICON_BOX + uniformPillWidth
+      : count * INACTIVE_ICON_BOX;
     const freeSpace = Math.max(0, listWidth - totalOccupied);
     const gap = count > 1 ? freeSpace / (count - 1) : 0;
 
-    const base = visibleRoutes.map((_, idx) => {
+    const base = navItems.map((_, idx) => {
       const width =
-        idx === activeVisibleIndex ? uniformPillWidth : INACTIVE_ICON_BOX;
+        hasActive && idx === activeVisibleIndex
+          ? uniformPillWidth
+          : INACTIVE_ICON_BOX;
       const left =
-        idx <= activeVisibleIndex
+        !hasActive || idx <= activeVisibleIndex
           ? idx * (INACTIVE_ICON_BOX + gap)
           : uniformPillWidth + (idx - 1) * INACTIVE_ICON_BOX + idx * gap;
       return { left, width, center: left + width / 2 };
     });
 
-    // Divide empty gap 50/50 between adjacent tabs so touch zones meet seamlessly
     return base.map((item, idx) => {
       const touchLeft =
         idx === 0 ? 0 : (base[idx - 1].center + item.center) / 2;
@@ -292,10 +339,20 @@ export function AppTabBar({
         touchWidth: Math.max(INACTIVE_ICON_BOX, touchRight - touchLeft),
       };
     });
-  }, [activeVisibleIndex, listWidth, uniformPillWidth, visibleRoutes]);
+  }, [activeVisibleIndex, listWidth, uniformPillWidth, navItems]);
 
   useEffect(() => {
     if (listWidth <= 0) return;
+
+    if (activeVisibleIndex < 0) {
+      prevIndexRef.current = -1;
+      Animated.timing(pillOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
 
     const activeMetric = tabMetrics[activeVisibleIndex];
     if (!activeMetric) return;
@@ -303,11 +360,16 @@ export function AppTabBar({
     const targetLeft = activeMetric.left;
     const targetRight = activeMetric.left + activeMetric.width;
 
-    if (!hasInitialized.current) {
+    if (!hasInitialized.current || prevIndexRef.current < 0) {
       pillLeft.setValue(targetLeft);
       pillRight.setValue(targetRight);
       prevIndexRef.current = activeVisibleIndex;
       hasInitialized.current = true;
+      Animated.timing(pillOpacity, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
       return;
     }
 
@@ -318,6 +380,11 @@ export function AppTabBar({
     const trailEase = Easing.bezier(0.32, 1, 0.36, 1);
 
     Animated.parallel([
+      Animated.timing(pillOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
       Animated.timing(pillLeft, {
         toValue: targetLeft,
         duration: movingRight ? 320 : 240,
@@ -331,7 +398,14 @@ export function AppTabBar({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [activeVisibleIndex, listWidth, pillLeft, pillRight, tabMetrics]);
+  }, [
+    activeVisibleIndex,
+    listWidth,
+    pillLeft,
+    pillOpacity,
+    pillRight,
+    tabMetrics,
+  ]);
 
   return (
     <SafeAreaView
@@ -347,8 +421,12 @@ export function AppTabBar({
     >
       <Tabs
         className="gap-0 px-2.5 pb-2 pt-2.5"
-        value={activeRouteKey}
+        value={isHiddenRouteFocused ? "" : activeRouteKey}
         onValueChange={(routeKey) => {
+          if (routeKey === PRODUCTS_VIRTUAL_KEY) {
+            router.push("/projects");
+            return;
+          }
           const event = emitter.emit({
             type: "tabPress",
             target: routeKey,
@@ -368,11 +446,10 @@ export function AppTabBar({
           className="relative h-11 w-full flex-row items-center rounded-none border-0 bg-transparent p-0"
           accessibilityLabel="Main navigation"
         >
-          {/* Uniform-Width GPU-Composited Liquid Pill */}
           {listWidth > 0 ? (
-            <View
+            <Animated.View
               pointerEvents="none"
-              style={{ position: "absolute", inset: 0 }}
+              style={{ position: "absolute", inset: 0, opacity: pillOpacity }}
             >
               <Animated.View
                 style={{
@@ -414,30 +491,32 @@ export function AppTabBar({
                 }}
                 className="bg-pastel-info"
               />
-            </View>
+            </Animated.View>
           ) : null}
 
           {listWidth > 0
-            ? visibleRoutes.map((route, index) => {
-                const focused = activeRouteKey === route.key;
-                const options = descriptors[route.key].options;
+            ? navItems.map((item, index) => {
+                const focused =
+                  !isHiddenRouteFocused && activeRouteKey === item.key;
                 const metric = tabMetrics[index];
 
                 return (
                   <LiquidTabItem
-                    key={route.key}
-                    routeKey={route.key}
-                    routeName={route.name}
-                    title={options.title ?? route.name}
+                    key={item.key}
+                    routeKey={item.key}
+                    routeName={item.name}
+                    title={item.title}
                     focused={focused}
-                    labelWidth={labelWidths[route.name] ?? 48}
+                    labelWidth={labelWidths[item.name] ?? 48}
                     pillWidth={uniformPillWidth}
                     touchLeft={metric.touchLeft}
                     touchWidth={metric.touchWidth}
                     onMeasureLabel={handleMeasureLabel}
-                    onLongPress={() =>
-                      emitter.emit({ type: "tabLongPress", target: route.key })
-                    }
+                    onLongPress={() => {
+                      if (!item.isVirtualProducts) {
+                        emitter.emit({ type: "tabLongPress", target: item.key });
+                      }
+                    }}
                   />
                 );
               })

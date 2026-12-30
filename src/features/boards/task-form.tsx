@@ -39,8 +39,16 @@ interface BoardTagChoice {
   color?: string | null;
 }
 
-function normalizeDateYmd(raw: string): string | null {
-  const trimmed = raw.trim();
+function isNumericOnly(value: string): boolean {
+  return /^\d+$/.test(value.trim());
+}
+
+function safeTrim(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeDateYmd(raw?: string | null): string | null {
+  const trimmed = safeTrim(raw);
   if (!trimmed) return null;
   const ymd = trimmed.slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : trimmed;
@@ -63,7 +71,8 @@ function normalizeTagList(raw: unknown): BoardTagChoice[] {
     if (!item) continue;
     if (typeof item === "string") {
       const name = item.trim();
-      if (name && !seen.has(name.toLowerCase())) {
+      if (!name || isNumericOnly(name)) continue;
+      if (!seen.has(name.toLowerCase())) {
         seen.add(name.toLowerCase());
         result.push({ name });
       }
@@ -80,13 +89,14 @@ function normalizeTagList(raw: unknown): BoardTagChoice[] {
       };
       const id = Number(obj.id);
       const rawName = obj.tag ?? obj.name ?? obj.title ?? obj.label;
-      const name = typeof rawName === "string" ? rawName.trim() : "";
-      if (name && !seen.has(name.toLowerCase())) {
+      const name = safeTrim(rawName);
+      if (!name || isNumericOnly(name)) continue;
+      if (!seen.has(name.toLowerCase())) {
         seen.add(name.toLowerCase());
         result.push({
           id: Number.isFinite(id) && id > 0 ? id : undefined,
           name,
-          color: obj.color ?? null,
+          color: typeof obj.color === "string" ? obj.color : null,
         });
       }
     }
@@ -126,9 +136,8 @@ export function BoardTaskForm({
     const map = new Map<string, BoardTagChoice>();
     const addAll = (list: BoardTagChoice[]) => {
       for (const t of list) {
-        if (!t || typeof t.name !== "string") continue;
-        const cleanName = t.name.trim();
-        if (!cleanName) continue;
+        const cleanName = safeTrim(t?.name);
+        if (!cleanName || isNumericOnly(cleanName)) continue;
         const key = cleanName.toLowerCase();
         const existing = map.get(key);
         if (!existing) {
@@ -181,29 +190,35 @@ export function BoardTaskForm({
   const column = columns.find((col) => col.id === columnId);
 
   function toggleBoardTag(tag: BoardTagChoice) {
+    const cleanName = safeTrim(tag?.name);
+    if (!cleanName) return;
     setSelectedTags((prev) => {
       const exists = prev.some(
-        (t) => t.name.toLowerCase() === tag.name.toLowerCase(),
+        (t) => safeTrim(t.name).toLowerCase() === cleanName.toLowerCase(),
       );
       if (exists) {
         return prev.filter(
-          (t) => t.name.toLowerCase() !== tag.name.toLowerCase(),
+          (t) => safeTrim(t.name).toLowerCase() !== cleanName.toLowerCase(),
         );
       }
-      return [...prev, tag];
+      return [...prev, { ...tag, name: cleanName }];
     });
     setError(undefined);
   }
 
   function handleAddManualTag() {
-    const clean = manualTagInput.trim();
+    const clean = safeTrim(manualTagInput);
     if (!clean) return;
+    if (isNumericOnly(clean)) {
+      setError(new Error("Tag name cannot be numbers only."));
+      return;
+    }
     const matchedBoardTag = boardTags.find(
-      (t) => t.name.toLowerCase() === clean.toLowerCase(),
+      (t) => safeTrim(t.name).toLowerCase() === clean.toLowerCase(),
     );
     const nextChoice: BoardTagChoice = matchedBoardTag ?? { name: clean };
     setSelectedTags((prev) =>
-      prev.some((t) => t.name.toLowerCase() === clean.toLowerCase())
+      prev.some((t) => safeTrim(t.name).toLowerCase() === clean.toLowerCase())
         ? prev
         : [...prev, nextChoice],
     );
@@ -219,7 +234,8 @@ export function BoardTaskForm({
       normalizedDue ?? "",
     );
 
-    if (!title.trim()) {
+    const cleanTitle = safeTrim(title);
+    if (!cleanTitle) {
       setError(new Error("Enter a task title."));
       return;
     }
@@ -239,30 +255,38 @@ export function BoardTaskForm({
       setError(new Error(datesProblem));
       return;
     }
+
+    const pendingManual = safeTrim(manualTagInput);
+    if (pendingManual && isNumericOnly(pendingManual)) {
+      setError(new Error("Tag name cannot be numbers only."));
+      return;
+    }
+
     setError(undefined);
 
-    const pendingManual = manualTagInput.trim();
     const matchedPending = pendingManual
       ? boardTags.find(
-          (t) => t.name.toLowerCase() === pendingManual.toLowerCase(),
+          (t) => safeTrim(t.name).toLowerCase() === pendingManual.toLowerCase(),
         )
       : undefined;
     const finalTags =
       pendingManual &&
       !selectedTags.some(
-        (t) => t.name.toLowerCase() === pendingManual.toLowerCase(),
+        (t) => safeTrim(t.name).toLowerCase() === pendingManual.toLowerCase(),
       )
         ? [...selectedTags, matchedPending ?? { name: pendingManual }]
         : selectedTags;
 
-    const tagNames = finalTags.map((t) => t.name.trim()).filter(Boolean);
+    const tagNames = finalTags
+      .map((t) => safeTrim(t?.name))
+      .filter((name) => name.length > 0 && !isNumericOnly(name));
 
     try {
       await create.mutateAsync({
         columnId: column.id,
         input: {
-          title: title.trim(),
-          description: description.trim(),
+          title: cleanTitle,
+          description: safeTrim(description),
           priority,
           assignee_ids: assignees,
           start_date: normalizedStart,
@@ -380,6 +404,7 @@ function BoardTaskFormBody({
 }) {
   const { isKeyboardVisible } = useDialogSheetMetrics();
   const { onInputFocus } = useSheetScroll();
+  const hasManualInput = safeTrim(manualTagInput).length > 0;
 
   return (
     <>
@@ -499,10 +524,10 @@ function BoardTaskFormBody({
                 accessibilityLabel="Manual tag name"
                 placeholder="Enter tag name..."
                 value={manualTagInput}
-                onChangeText={setManualTagInput}
+                onChangeText={(text) => setManualTagInput(text ?? "")}
                 onFocus={onInputFocus}
                 returnKeyType="done"
-                onSubmitEditing={onAddManualTag}
+                onSubmitEditing={() => onAddManualTag()}
                 className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
               />
             </View>
@@ -510,8 +535,8 @@ function BoardTaskFormBody({
               variant="outline"
               size="sm"
               className="h-10 rounded-xl border-pastel-info-border bg-pastel-info px-3.5"
-              disabled={!manualTagInput.trim()}
-              onPress={onAddManualTag}
+              disabled={!hasManualInput}
+              onPress={() => onAddManualTag()}
             >
               <Text className="text-xs font-bold text-primary">Add</Text>
             </Button>
@@ -547,7 +572,8 @@ function BoardTaskFormBody({
                   (bt) =>
                     !selectedTags.some(
                       (sel) =>
-                        sel.name.toLowerCase() === bt.name.toLowerCase(),
+                        safeTrim(sel.name).toLowerCase() ===
+                        safeTrim(bt.name).toLowerCase(),
                     ),
                 )
                 .map((tag) => (

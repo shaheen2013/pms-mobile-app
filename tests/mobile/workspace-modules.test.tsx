@@ -257,7 +257,7 @@ describe("WorkspaceSwitcher modules & newly wired screens", () => {
     const screen = await render(<WorkspaceSettingsScreen />, {
       wrapper: Wrapper,
     });
-    await screen.findByText("4 active projects");
+    await screen.findByText("4 active products");
     expect(screen.getByText("15 members")).toBeTruthy();
     expect(screen.getByText("SBU Head")).toBeTruthy();
 

@@ -288,7 +288,7 @@ export default function VaultScreen() {
             <Icon as={Search} size={15} className="text-muted-foreground" />
             <Input
               accessibilityLabel="Search vault credentials"
-              placeholder="Search service or project..."
+              placeholder="Search service or product..."
               value={search}
               onChangeText={setSearch}
               className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
@@ -376,7 +376,7 @@ export default function VaultScreen() {
               description={
                 search.trim() || categoryId !== undefined || tab !== "all"
                   ? "Try clearing your search or switching visibility/category filters."
-                  : "Credentials shared with you or your project team will appear here."
+                  : "Credentials shared with you or your product team will appear here."
               }
             />
           ) : null}

@@ -35,7 +35,7 @@ export function ProjectToolsTab({
     return (
       <EmptyState
         icon={Wrench}
-        title="No project tools available"
+        title="No product tools available"
         description="Meetings and activity logs will appear here when enabled for your role."
       />
     );
@@ -64,7 +64,7 @@ export function ProjectToolsTab({
             </View>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-sm font-bold text-foreground">
-                Project Meetings & AI Summaries
+                Product Meetings & AI Summaries
               </Text>
               <Text className="text-xs text-muted-foreground">
                 Recordings, transcripts, decisions
@@ -160,7 +160,7 @@ export function ProjectToolsTab({
             </View>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-sm font-bold text-foreground">
-                Project Activity Logs
+                Product Activity Logs
               </Text>
               <Text className="text-xs text-muted-foreground">
                 Every change, newest first
@@ -187,7 +187,7 @@ export function ProjectToolsTab({
                       log.content_object_summary?.milestone_name ||
                       log.content_object_summary?.project_name ||
                       log.content_type_name ||
-                      "Project";
+                      "Product";
                     const timeAgo = formatRelativeTimeAgo(log.created_at);
                     return (
                       <View
@@ -226,7 +226,7 @@ export function ProjectToolsTab({
             ) : (
               <View className="px-3 py-2.5">
                 <Text className="text-xs text-muted-foreground">
-                  View full project timeline and change history.
+                  View full product timeline and change history.
                 </Text>
               </View>
             )}
