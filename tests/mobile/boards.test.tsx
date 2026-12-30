@@ -49,7 +49,10 @@ import {
   DEFAULT_BOARD_COLUMNS,
   doneRuleProblem,
 } from "@/features/boards/permissions";
-import { useBoardOverviewTasks } from "@/features/boards/queries";
+import {
+  normalizeScopedBoardTags,
+  useBoardOverviewTasks,
+} from "@/features/boards/queries";
 import { apiClient } from "@/lib/api/authenticated-client";
 import {
   normalizeBoardActivity,
@@ -1229,5 +1232,24 @@ describe("Mobile Board matches the web workflow", () => {
     const form = postCall[1]?.body as FormData;
     expect(form.get("body")).toBe("Please check @[Ada Lovelace](membership:7)");
     expect(form.getAll("mentioned_ids")).toEqual(["7"]);
+  });
+
+  test("normalizeScopedBoardTags drops numeric-only legacy tag names while preserving ids and text tags", () => {
+    expect(
+      normalizeScopedBoardTags([
+        { id: 101, tag: "46" },
+        { id: 102, tag: " 51 " },
+        { id: 46, tag: "Cucufyfug" },
+        { id: 51, name: "Hxggx" },
+        { id: 52, tag: "cucufyfug" },
+        { id: 53, tag: 99 },
+        "Djcuk",
+        "123",
+      ]),
+    ).toEqual([
+      { id: 46, name: "Cucufyfug", color: null },
+      { id: 51, name: "Hxggx", color: null },
+      { name: "Djcuk", color: undefined },
+    ]);
   });
 });

@@ -921,8 +921,11 @@ export default function DashboardScreen() {
                             / {dashboard?.tasks.total ?? 0}
                           </Text>
                         </View>
-                        <Text className="text-xs font-medium text-muted-foreground">
-                          In Progress
+                        <Text
+                          numberOfLines={1}
+                          className="text-xs font-medium text-muted-foreground"
+                        >
+                          In Progress (Sprints)
                         </Text>
                       </View>
                     </Button>

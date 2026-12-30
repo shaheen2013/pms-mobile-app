@@ -156,7 +156,7 @@ export interface NormalizedBoardTag {
   color?: string | null;
 }
 
-function normalizeScopedBoardTags(raw: unknown): NormalizedBoardTag[] {
+export function normalizeScopedBoardTags(raw: unknown): NormalizedBoardTag[] {
   const list = Array.isArray(raw)
     ? raw
     : ((raw as { results?: unknown[]; tags?: unknown[] } | null)?.results ??
@@ -181,11 +181,13 @@ function normalizeScopedBoardTags(raw: unknown): NormalizedBoardTag[] {
       if (typeof obj.id === "number" && Number.isFinite(obj.id)) {
         id = obj.id;
       }
-      name = String(obj.tag ?? obj.name ?? obj.label ?? "").trim();
+      const rawName = obj.tag ?? obj.name ?? obj.label;
+      name = typeof rawName === "string" ? rawName.trim() : "";
       color = typeof obj.color === "string" ? obj.color : null;
     }
     const key = name.toLowerCase();
-    if (!name || seen.has(key)) continue;
+    // Skip numeric-only names (legacy rows created when tag IDs were sent as `tags`).
+    if (!name || /^\d+$/.test(name) || seen.has(key)) continue;
     seen.add(key);
     out.push({ ...(id !== undefined ? { id } : {}), name, color });
   }

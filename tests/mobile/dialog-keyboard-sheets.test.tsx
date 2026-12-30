@@ -9,7 +9,7 @@ import {
 import { PortalHost } from "@rn-primitives/portal";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { Keyboard, type KeyboardEvent, Platform } from "react-native";
+import { Keyboard, type KeyboardEvent, Platform, StyleSheet } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import {
@@ -191,5 +191,25 @@ describe("Keyboard-safe bottom sheets on Android & iOS", () => {
     expect(restored.sheetBottomPadding).toBe(46);
 
     addSpy.mockRestore();
+  });
+
+  test("DialogOverlay root is absolutely positioned so opening a sheet never shrinks the app behind it", async () => {
+    const screen = await render(
+      <Dialog open onOpenChange={jest.fn()}>
+        <DialogContent variant="sheet">
+          <Text>Workspaces</Text>
+        </DialogContent>
+      </Dialog>,
+      { wrapper: PortalWrapper },
+    );
+
+    const overlayRoot = screen.getByTestId("dialog-overlay-root");
+    expect(StyleSheet.flatten(overlayRoot.props.style)).toMatchObject({
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+    });
   });
 });
