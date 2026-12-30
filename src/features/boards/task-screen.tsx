@@ -364,11 +364,13 @@ function BoardTaskContent({
     const map = new Map<string, TaskTagChoice>();
     const addAll = (list: TaskTagChoice[]) => {
       for (const t of list) {
-        const key = safeTagKey(t.name);
+        const cleanName = typeof t?.name === "string" ? t.name.trim() : "";
+        if (!cleanName || /^\d+$/.test(cleanName)) continue;
+        const key = safeTagKey(cleanName);
         if (!key) continue;
         const existing = map.get(key);
         if (!existing) {
-          map.set(key, t);
+          map.set(key, { ...t, name: cleanName });
         } else if (!existing.id && t.id) {
           map.set(key, {
             ...existing,
