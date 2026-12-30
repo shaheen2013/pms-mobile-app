@@ -9,6 +9,7 @@ import {
   PanResponder,
   Platform,
   ScrollView as RNScrollView,
+  StyleSheet,
   Text,
   TextInput,
   UIManager,
@@ -386,7 +387,9 @@ function DialogOverlay({
   const OverlayRoot =
     Platform.OS === "web" ? React.Fragment : GestureHandlerRootView;
   const overlayRootProps =
-    Platform.OS === "web" ? {} : { style: { flex: 1 } as const };
+    Platform.OS === "web"
+      ? {}
+      : { style: StyleSheet.absoluteFill, testID: "dialog-overlay-root" };
 
   return (
     <FullWindowOverlay>
