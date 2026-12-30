@@ -243,12 +243,17 @@ function SheetScrollView({
     [onInputFocus, scrollTargetIntoView],
   );
 
+  const fillsSpace = /\bflex-1\b|\bgrow\b(?!-0)/.test(className ?? "");
+
   return (
     <SheetScrollContext.Provider value={ctxValue}>
       <ActiveScrollView
         ref={scrollRef as never}
         className={cn("shrink", className)}
-        style={[{ flexShrink: 1, flexGrow: 0 }, style]}
+        style={[
+          fillsSpace ? { flex: 1 } : { flexShrink: 1, flexGrow: 0 },
+          style,
+        ]}
         nestedScrollEnabled={nestedScrollEnabled}
         scrollEnabled
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
