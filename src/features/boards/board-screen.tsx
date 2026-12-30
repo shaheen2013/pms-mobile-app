@@ -130,6 +130,10 @@ const PRIORITY_OPTIONS = [
   },
 ];
 
+function isNumericOnly(value: string): boolean {
+  return /^\d+$/.test(value.trim());
+}
+
 function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
   const raw = (
     task as BoardTask & {
@@ -151,7 +155,9 @@ function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
     if (!item) continue;
     if (typeof item === "string") {
       const label = item.trim();
-      if (label) results.push({ key: label.toLowerCase(), label });
+      if (label && !isNumericOnly(label)) {
+        results.push({ key: label.toLowerCase(), label });
+      }
       continue;
     }
     if (typeof item === "object") {
@@ -162,7 +168,7 @@ function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
         item.label ??
         ""
       ).trim();
-      if (label) {
+      if (label && !isNumericOnly(label)) {
         results.push({ key: label.toLowerCase(), label });
       }
     }
@@ -293,10 +299,24 @@ function BoardWorkspace({
           const parsed: { value: string; label: string }[] = [];
           const seen = new Set<string>();
           for (const item of list) {
-            if (!item || typeof item !== "object") continue;
-            const obj = item as { tag?: string; name?: string; label?: string };
-            const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
-            if (label && !seen.has(label.toLowerCase())) {
+            if (!item) continue;
+            const label =
+              typeof item === "string"
+                ? item.trim()
+                : typeof item === "object"
+                  ? (
+                      (item as { tag?: string; name?: string; label?: string })
+                        .tag ??
+                      (item as { name?: string }).name ??
+                      (item as { label?: string }).label ??
+                      ""
+                    ).trim()
+                  : "";
+            if (
+              label &&
+              !isNumericOnly(label) &&
+              !seen.has(label.toLowerCase())
+            ) {
               seen.add(label.toLowerCase());
               parsed.push({ value: label.toLowerCase(), label });
             }
@@ -347,7 +367,11 @@ function BoardWorkspace({
                       ""
                     ).trim()
                   : "";
-            if (label && !seen.has(label.toLowerCase())) {
+            if (
+              label &&
+              !isNumericOnly(label) &&
+              !seen.has(label.toLowerCase())
+            ) {
               seen.add(label.toLowerCase());
               parsed.push({ value: label.toLowerCase(), label });
             }
@@ -364,7 +388,9 @@ function BoardWorkspace({
   const boardTagOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const opt of boardTagsQuery.data ?? []) {
-      map.set(opt.value, opt.label);
+      if (!isNumericOnly(opt.label)) {
+        map.set(opt.value, opt.label);
+      }
     }
     const rawBoardTags = (
       board as
@@ -373,18 +399,23 @@ function BoardWorkspace({
     )?.tags;
     if (Array.isArray(rawBoardTags)) {
       for (const item of rawBoardTags) {
-        if (typeof item === "string" && item.trim()) {
-          map.set(item.trim().toLowerCase(), item.trim());
+        if (typeof item === "string") {
+          const clean = item.trim();
+          if (clean && !isNumericOnly(clean)) {
+            map.set(clean.toLowerCase(), clean);
+          }
         } else if (item && typeof item === "object") {
           const obj = item as { tag?: string; name?: string; label?: string };
           const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
-          if (label) map.set(label.toLowerCase(), label);
+          if (label && !isNumericOnly(label)) {
+            map.set(label.toLowerCase(), label);
+          }
         }
       }
     }
     for (const task of tasks) {
       for (const tag of extractTaskTags(task)) {
-        if (!map.has(tag.key)) {
+        if (!map.has(tag.key) && !isNumericOnly(tag.label)) {
           map.set(tag.key, tag.label);
         }
       }
@@ -641,7 +672,7 @@ function BoardWorkspace({
           <Button
             variant="navyGhost"
             size="icon"
-            className="size-10"
+            className="size-10 rounded-full bg-white/15"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
           >
@@ -1078,7 +1109,7 @@ function BoardWorkspace({
         </View>
       </View>
 
-            <Dialog
+      <Dialog
         open={!!actionTask}
         onOpenChange={(open) => {
           if (!open && !pending) setTaskActionsId(undefined);
@@ -1177,7 +1208,7 @@ function BoardWorkspace({
         </DialogContent>
       </Dialog>
 
-      {/* Upgraded Filter Bottom Sheet (Clean Flat Surface, No Nested Boxes) */}
+      {/* Filter Bottom Sheet */}
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
         <DialogContent variant="sheet" className="gap-0 px-5 pt-2.5">
           <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
@@ -1305,7 +1336,7 @@ function BoardWorkspace({
               </View>
             </View>
 
-            {/* 2. Assignee (Opens Bottom Sheet) */}
+            {/* 2. Assignee */}
             <View className="gap-2 border-b border-border/50 py-3.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1802,7 +1833,7 @@ function BoardWorkspace({
                       <Text className="text-sm font-bold text-foreground">
                         Transfer ownership
                       </Text>
-                      <Text className="text-xs text-muted-foreground">
+                                            <Text className="text-xs text-muted-foreground">
                         Hand over full board control to another member
                       </Text>
                     </View>

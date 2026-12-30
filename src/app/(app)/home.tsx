@@ -365,7 +365,6 @@ export default function DashboardScreen() {
     return ids;
   }, [projects, selfIdentity]);
 
-  // Check all database project sources for this workspace and include every active project
   const activeProjectsList = useMemo(() => {
     const seen = new Set<number>();
     const list: { id: number; title: string; active: boolean }[] = [];
@@ -423,7 +422,6 @@ export default function DashboardScreen() {
     ? Math.min(100, Math.max(0, Math.round(dashboard.tasks.completion_rate)))
     : 0;
 
-  // Only show accessible, assigned active tasks belonging to projects the user is still a member of in this workspace
   const priorityTasks = useMemo(() => {
     if (unitId && projectsQuery.isLoading && !projectsQuery.data) {
       return [];
@@ -447,7 +445,6 @@ export default function DashboardScreen() {
       if (raw.is_removed === true) continue;
       if (raw.is_accessible === false || raw.can_access === false) continue;
 
-      // 1. Scope strictly to the active workspace
       const taskUnitId = resolveTaskUnitId(task);
       if (
         unitId &&
@@ -458,7 +455,6 @@ export default function DashboardScreen() {
         continue;
       }
 
-      // 2. Verify the user is still a member of that project
       const taskProjectId = resolveTaskProjectId(task);
       if (
         projectsQuery.isSuccess &&
@@ -469,7 +465,6 @@ export default function DashboardScreen() {
         continue;
       }
 
-      // 3. Verify the user is assigned to this task
       if (!isTaskAssignedToMe(task, selfIdentity)) {
         continue;
       }
@@ -665,7 +660,7 @@ export default function DashboardScreen() {
               </Button>
             </View>
 
-            {/* Expandable My Tasks Today Section (Collapsed by Default) */}
+            {/* Expandable My Tasks Today Section */}
             <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
               <Button
                 variant="ghost"
@@ -983,7 +978,7 @@ export default function DashboardScreen() {
                     <Button
                       variant="ghost"
                       className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
-                      onPress={() => router.push("/projects")}
+                      onPress={() => router.push("/products")}
                     >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
@@ -1064,7 +1059,7 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* 6. All Active Projects List */}
+        {/* 6. All Active Products List */}
         <View className="gap-2">
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
@@ -1086,7 +1081,7 @@ export default function DashboardScreen() {
             <Button
               variant="link"
               className="h-8 px-0"
-              onPress={() => router.push("/projects")}
+              onPress={() => router.push("/products")}
             >
               <Text className="text-xs font-semibold text-primary">
                 See all
