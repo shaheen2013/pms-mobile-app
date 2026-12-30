@@ -101,9 +101,11 @@ function extractPlaybookContent(item: PlaybookItem): ExtractedMedia {
   const rawBodyCandidate =
     rec.description ?? rec.content ?? rec.body ?? rec.details ?? "";
   const rawBody =
-    typeof rawBodyCandidate === "string" || typeof rawBodyCandidate === "object"
-      ? messageText(rawBodyCandidate as string).trim()
-      : "";
+    typeof rawBodyCandidate === "string"
+      ? messageText(rawBodyCandidate).trim()
+      : rawBodyCandidate && typeof rawBodyCandidate === "object"
+        ? messageText(JSON.stringify(rawBodyCandidate)).trim()
+        : "";
 
   const videos: { url: string; label: string }[] = [];
   const links: { url: string; label: string }[] = [];
@@ -142,14 +144,16 @@ function extractPlaybookContent(item: PlaybookItem): ExtractedMedia {
     }
 
     if (typeof rawVal !== "string") return;
-    const trimmed = rawVal.trim();
+    const trimmed = rawVal.trim().replace(/[.,;:"']+$/, "");
     if (!trimmed) return;
 
-    const resolved =
+    const candidate =
       trimmed.startsWith("http://") || trimmed.startsWith("https://")
         ? trimmed
         : resolveMediaUrl(trimmed);
-    if (!resolved || seenUrls.has(resolved)) return;
+    if (!candidate || !/^https?:\/\//i.test(candidate) || seenUrls.has(candidate))
+      return;
+    const resolved = candidate;
     seenUrls.add(resolved);
 
     if (forceVideo || isVideoUrl(resolved)) {
@@ -186,7 +190,7 @@ function extractPlaybookContent(item: PlaybookItem): ExtractedMedia {
     pushCandidate(match, false);
   }
 
-  const bodyText = rawBody.replace(/https?:\/\/[^\s)]+/gi, "").trim();
+  const bodyText = rawBody.trim();
 
   return { bodyText, videos, links };
 }
@@ -246,11 +250,13 @@ export default function PlaybooksScreen() {
 
   function openReader(id: number) {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    markRead.reset();
     setActivePlaybookId(id);
   }
 
   function closeReader() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    markRead.reset();
     setActivePlaybookId(null);
   }
 
@@ -409,7 +415,13 @@ export default function PlaybooksScreen() {
                   key={vid.url}
                   accessibilityRole="button"
                   accessibilityLabel={`Watch ${vid.label}`}
-                  onPress={() => void WebBrowser.openBrowserAsync(vid.url)}
+                  onPress={() => {
+                    if (/^https?:\/\//i.test(vid.url)) {
+                      void WebBrowser.openBrowserAsync(vid.url).catch(
+                        () => undefined,
+                      );
+                    }
+                  }}
                   className="overflow-hidden rounded-2xl border border-planning/35 bg-card shadow-xs shadow-black/5 active:opacity-90"
                 >
                   <View className="flex-row items-center gap-3.5 bg-pastel-planning/45 px-4 py-4">
@@ -472,9 +484,13 @@ export default function PlaybooksScreen() {
                         <Pressable
                           key={link.url}
                           accessibilityRole="link"
-                          onPress={() =>
-                            void WebBrowser.openBrowserAsync(link.url)
-                          }
+                          onPress={() => {
+                            if (/^https?:\/\//i.test(link.url)) {
+                              void WebBrowser.openBrowserAsync(link.url).catch(
+                                () => undefined,
+                              );
+                            }
+                          }}
                           className="flex-row items-center gap-3 rounded-xl border border-pastel-info-border bg-pastel-info/55 px-3.5 py-3 active:opacity-80"
                         >
                           <View className="size-8 shrink-0 items-center justify-center rounded-lg bg-card">

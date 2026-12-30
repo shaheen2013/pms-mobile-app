@@ -151,7 +151,12 @@ export interface UnitEmployee {
 export interface UnitMembership {
   id: number;
   member: UnitEmployee;
-  role: { id: number; name: string; description: string } | null;
+  role: {
+    id: number;
+    name: string;
+    description: string;
+    is_ownership?: boolean;
+  } | null;
   is_active: boolean;
 }
 

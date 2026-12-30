@@ -42,6 +42,10 @@ const MONTHS_SHORT = [
   "Dec",
 ] as const;
 
+function formatLocalYmd(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function formatShortDue(iso?: string | null): string | null {
   if (!iso) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
@@ -145,20 +149,35 @@ export function BoardSubtasks({
             return copy;
           });
         },
-        onSettled: () => {
-          void qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
+        onSuccess: async () => {
+          await qc.invalidateQueries({ queryKey: qk.boards.all(unitId) });
+          setOptimisticDoneMap((prev) => {
+            const copy = { ...prev };
+            delete copy[subtask.id];
+            return copy;
+          });
         },
       },
     );
   }
 
-  if (task.parent != null) return null;
-
-  const rows = query.data ?? [];
+  const rows = useMemo(() => query.data ?? [], [query.data]);
   const isSubtaskDone = (sub: BoardTask) =>
     sub.id in optimisticDoneMap
       ? optimisticDoneMap[sub.id]
       : doneColumnIds.includes(sub.column);
+
+  const filteredRows = useMemo(() => {
+    const checkDone = (sub: BoardTask) =>
+      sub.id in optimisticDoneMap
+        ? optimisticDoneMap[sub.id]
+        : doneColumnIds.includes(sub.column);
+    if (filter === "open") return rows.filter((r) => !checkDone(r));
+    if (filter === "done") return rows.filter(checkDone);
+    return rows;
+  }, [rows, filter, optimisticDoneMap, doneColumnIds]);
+
+  if (task.parent != null) return null;
 
   const totalCount =
     query.data !== undefined ? rows.length : Number(task.subtask_count ?? 0);
@@ -168,14 +187,8 @@ export function BoardSubtasks({
     totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const allComplete = totalCount > 0 && doneCount === totalCount;
 
-  const filteredRows = useMemo(() => {
-    if (filter === "open") return rows.filter((r) => !isSubtaskDone(r));
-    if (filter === "done") return rows.filter(isSubtaskDone);
-    return rows;
-  }, [rows, filter, optimisticDoneMap, doneColumnIds]);
-
   const canQuickToggle = canEdit && doneColumnIds.length > 0;
-  const todayIso = new Date().toLocaleDateString("en-CA");
+  const todayIso = formatLocalYmd(new Date());
 
   return (
     <View className="gap-3.5 pt-1">
@@ -353,8 +366,9 @@ export function BoardSubtasks({
             <View className="flex-row items-center gap-2.5 rounded-2xl border border-dashed border-border/80 bg-secondary/25 px-3.5 py-3">
               <Icon as={Sparkles} size={15} className="text-primary" />
               <Text className="flex-1 text-xs leading-4 text-muted-foreground">
-                No subtasks yet. Add smaller steps above to track progress
-                automatically.
+                {canEdit
+                  ? "No subtasks yet. Add smaller steps above to track progress automatically."
+                  : "No subtasks yet."}
               </Text>
             </View>
           ) : null}
@@ -366,7 +380,9 @@ export function BoardSubtasks({
                 const subDone = isSubtaskDone(sub);
                 const formattedDue = formatShortDue(sub.due_date);
                 const subOverdue = Boolean(
-                  sub.due_date && sub.due_date < todayIso && !subDone,
+                  sub.due_date &&
+                    sub.due_date.trim().slice(0, 10) < todayIso &&
+                    !subDone,
                 );
 
                 return (

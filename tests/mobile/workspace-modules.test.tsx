@@ -221,7 +221,7 @@ describe("WorkspaceSwitcher modules & newly wired screens", () => {
     });
 
     await fireEvent.press(screen.getByText("History"));
-    await screen.findByText("PG_Internal_Export.xlsx");
+    await screen.findByText(/PG_Internal_Export\.xlsx/);
     await fireEvent.press(screen.getByText("Regenerate"));
 
     await waitFor(() => {
@@ -257,7 +257,8 @@ describe("WorkspaceSwitcher modules & newly wired screens", () => {
     const screen = await render(<WorkspaceSettingsScreen />, {
       wrapper: Wrapper,
     });
-    await screen.findByText("4 active products · 15 members");
+    await screen.findByText("4 active products");
+    expect(screen.getByText("15 members")).toBeTruthy();
     expect(screen.getByText("SBU Head")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Roles & Permissions"));

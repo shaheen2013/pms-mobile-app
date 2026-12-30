@@ -23,6 +23,7 @@ import type { PropsWithChildren } from "react";
 import { useState } from "react";
 import { router } from "expo-router";
 import { PortalHost } from "@rn-primitives/portal";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BoardTaskDetailScreen from "@/app/boards/[boardId]/tasks/[taskId]";
 import TaskDetailScreen from "@/app/tasks/[taskId]";
@@ -63,17 +64,19 @@ const request = jest.mocked(apiClient.request);
 let client: QueryClient;
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: 390, height: 844 },
-        insets: { top: 0, right: 0, bottom: 0, left: 0 },
-      }}
-    >
-      <QueryClientProvider client={client}>
-        {children}
-        <PortalHost />
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 0, right: 0, bottom: 0, left: 0 },
+        }}
+      >
+        <QueryClientProvider client={client}>
+          {children}
+          <PortalHost />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 beforeEach(() => {
@@ -353,13 +356,9 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
     const screen = await render(<BoardTaskDetailScreen />, {
       wrapper: Wrapper,
     });
-    await screen.findByLabelText("Move card to column");
-    await waitFor(() =>
-      expect(screen.getByLabelText("Move card to column")).toBeEnabled(),
-    );
-    await fireEvent.press(screen.getByLabelText("Move card to column"));
-
-    await fireEvent.press(await screen.findByText("Done"));
+    const doneButton = await screen.findByRole("button", { name: "Done" });
+    await waitFor(() => expect(doneButton).toBeEnabled());
+    await fireEvent.press(doneButton);
     await waitFor(() =>
       expect(router.setParams).toHaveBeenCalledWith({ columnId: "2" }),
     );
@@ -426,11 +425,11 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
     expect(await screen.findByText("Make mobile task view clean")).toBeTruthy();
     expect(screen.queryByLabelText("Task title")).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText("Edit task details"));
-    expect(await screen.findByLabelText("Task title")).toBeTruthy();
-    expect(screen.getByLabelText("Task description")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Edit title and description inline"));
+    expect(await screen.findByLabelText("Card title")).toBeTruthy();
+    expect(screen.getByLabelText("Card description")).toBeTruthy();
     await fireEvent.press(screen.getByText("Cancel"));
-    expect(screen.queryByLabelText("Task title")).toBeNull();
+    expect(screen.queryByLabelText("Card title")).toBeNull();
   });
 
   test("sprint task detail resolves status label from statuses when status_name is missing", async () => {
@@ -516,7 +515,8 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
       const screen = await render(<TaskDetailScreen />, { wrapper: Wrapper });
       expect(await screen.findByText("In Progress")).toBeTruthy();
       expect(screen.queryByText("Status")).toBeNull();
-      expect(screen.getByText("Delete")).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText("Task actions"));
+      expect(await screen.findByText("Delete task")).toBeTruthy();
     } finally {
       (globalThis as { WebSocket?: unknown }).WebSocket = prevWebSocket;
     }

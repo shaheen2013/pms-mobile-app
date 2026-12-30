@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { ListPlus, Plus, Tag, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -20,15 +19,14 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { PriorityPicker } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
+import { useBoardScopedTags } from "@/features/boards/queries";
 import { validTaskDates } from "@/features/tasks/task-fields";
-import { apiClient } from "@/lib/api/authenticated-client";
 import {
   useBoardDetail,
   useBoardTasks,
   useCreateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
-import { qk } from "@/lib/api/query-keys";
 import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
@@ -128,75 +126,11 @@ export function BoardTaskForm({
   const boardTasks = useBoardTasks(unitId, boardId);
   const me = useCurrentEmployee();
 
-  const tagsQuery = useQuery({
-    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
-    enabled:
-      (!explicitTags || explicitTags.length === 0) &&
-      Number.isFinite(unitId) &&
-      unitId > 0 &&
-      Number.isFinite(boardId) &&
-      boardId > 0,
-    queryFn: async ({ signal }) => {
-      const boardScopedPaths = [
-        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
-        `/business-unit/${unitId}/${boardId}/tags/`,
-        `/pms/${unitId}/boards/${boardId}/tags/`,
-      ];
-      for (const path of boardScopedPaths) {
-        try {
-          const res = await apiClient.request(
-            { method: "GET", path },
-            { signal },
-          );
-          const parsed = normalizeTagList(res);
-          if (parsed.length > 0) return parsed;
-        } catch {
-          // Try next board-scoped path
-        }
-      }
-
-      try {
-        const overviewRes = await apiClient.request(
-          {
-            method: "GET",
-            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
-          },
-          { signal },
-        );
-        const taskList = Array.isArray(overviewRes)
-          ? overviewRes
-          : ((overviewRes as { results?: unknown[] })?.results ?? []);
-        const extracted: BoardTagChoice[] = [];
-        const seen = new Set<string>();
-        for (const t of taskList) {
-          if (!t || typeof t !== "object") continue;
-          const taskObj = t as {
-            board?: number | { id?: number };
-            board_id?: number;
-            tags?: unknown;
-          };
-          const taskBoardId =
-            typeof taskObj.board === "object"
-              ? Number(taskObj.board?.id)
-              : Number(taskObj.board ?? taskObj.board_id);
-          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) {
-            continue;
-          }
-          const tags = normalizeTagList(taskObj.tags);
-          for (const tag of tags) {
-            const key = tag.name.toLowerCase();
-            if (!seen.has(key)) {
-              seen.add(key);
-              extracted.push(tag);
-            }
-          }
-        }
-        return extracted;
-      } catch {
-        return [];
-      }
-    },
-  });
+  const tagsQuery = useBoardScopedTags(
+    unitId,
+    boardId,
+    !explicitTags || explicitTags.length === 0,
+  );
 
   const boardTags = useMemo<BoardTagChoice[]>(() => {
     const map = new Map<string, BoardTagChoice>();
@@ -358,7 +292,7 @@ export function BoardTaskForm({
           start_date: normalizedStart,
           due_date: normalizedDue,
           ...(tagNames.length > 0 ? { tags: tagNames } : {}),
-        } as Parameters<typeof create.mutateAsync>[0]["input"],
+        },
       });
       onClose();
     } catch (err) {
@@ -385,7 +319,7 @@ export function BoardTaskForm({
           priority={priority}
           setPriority={setPriority}
           boardTags={boardTags}
-          tagsLoading={tagsQuery.isLoading || boardTasks.isLoading}
+          tagsLoading={Boolean(!explicitTags?.length && tagsQuery.isLoading)}
           selectedTags={selectedTags}
           toggleBoardTag={toggleBoardTag}
           manualTagInput={manualTagInput}

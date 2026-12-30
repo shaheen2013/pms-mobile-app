@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   ChevronDown,
   Inbox,
   RotateCw,
@@ -47,6 +46,14 @@ export function ApiFeedback({
   dismissible?: boolean;
 }) {
   const [dismissedError, setDismissedError] = useState<unknown>(null);
+  const [prevError, setPrevError] = useState<unknown>(error);
+
+  if (prevError !== error) {
+    setPrevError(error);
+    if (!error && dismissedError !== null) {
+      setDismissedError(null);
+    }
+  }
 
   if (error && dismissedError !== error) {
     const message = getApiErrorMessage(
@@ -62,10 +69,10 @@ export function ApiFeedback({
         
 
         <View className="min-w-0 flex-1 gap-1">
-          <Text className="text-[15px] font-semibold leading-5 text-foreground">
+          <Text className="text-sm font-semibold leading-5 text-foreground">
             Unable to complete request
           </Text>
-          <Text className="text-[13px] leading-[18px] text-muted-foreground">
+          <Text className="text-caption text-muted-foreground">
             {message}
           </Text>
 
@@ -84,7 +91,7 @@ export function ApiFeedback({
               className="mt-2 flex-row items-center gap-1.5 self-start rounded-full border border-border/70 bg-card px-3.5 py-1.5 active:opacity-75"
             >
               <Icon as={RotateCw} size={13} className="text-foreground/80" />
-              <Text className="text-[13px] font-medium text-foreground">
+              <Text className="text-caption font-medium text-foreground">
                 Try again
               </Text>
             </Pressable>
@@ -127,11 +134,11 @@ export function ApiFeedback({
           <Icon as={Inbox} size={18} className="text-muted-foreground/80" />
         </View>
         {emptyTitle ? (
-          <Text className="text-center text-[15px] font-semibold leading-5 text-foreground">
+          <Text className="text-center text-sm font-semibold leading-5 text-foreground">
             {emptyTitle}
           </Text>
         ) : null}
-        <Text className="text-center text-[13px] leading-[18px] text-muted-foreground">
+        <Text className="text-center text-caption text-muted-foreground">
           {empty}
         </Text>
       </View>
@@ -166,7 +173,7 @@ export function LoadMore({
       }}
       className="h-9 flex-row items-center gap-1.5 self-center rounded-full border border-border/70 bg-card px-4 active:bg-secondary/60"
     >
-      <Text className="text-[13px] font-medium text-foreground">{label}</Text>
+      <Text className="text-caption font-medium text-foreground">{label}</Text>
       <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
     </Pressable>
   );
