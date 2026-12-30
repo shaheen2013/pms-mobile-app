@@ -212,4 +212,22 @@ describe("Keyboard-safe bottom sheets on Android & iOS", () => {
       right: 0,
     });
   });
+
+  test("SheetScrollView respects className flex-1 instead of collapsing with flexGrow 0", async () => {
+    const screen = await render(
+      <Dialog open onOpenChange={jest.fn()}>
+        <DialogContent variant="sheet">
+          <SheetScrollView testID="flex-sheet-scroll" className="flex-1">
+            <Text>Form fields</Text>
+          </SheetScrollView>
+        </DialogContent>
+      </Dialog>,
+      { wrapper: PortalWrapper },
+    );
+
+    const scroll = screen.getByTestId("flex-sheet-scroll");
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({
+      flex: 1,
+    });
+  });
 });
