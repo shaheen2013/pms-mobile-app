@@ -58,7 +58,7 @@ export function AppHeader() {
         pushUnique({
           id: `project-${item.project_id || item.id}`,
           title: item.name,
-          type: item.unit_name ? `Project · ${item.unit_name}` : "Project",
+          type: item.unit_name ? `Product · ${item.unit_name}` : "Product",
           href: {
             pathname: "/projects/[projectId]",
             params: { projectId: String(item.project_id || item.id) },
@@ -117,7 +117,7 @@ export function AppHeader() {
         pushUnique({
           id: `project-${project.id}`,
           title: project.title,
-          type: "Project",
+          type: "Product",
           href: {
             pathname: "/projects/[projectId]",
             params: { projectId: String(project.id) },
@@ -211,11 +211,11 @@ export function AppHeader() {
           <DialogHeader>
             <DialogTitle>Search your workspace</DialogTitle>
             <DialogDescription>
-              Find a project or an assigned task in this workspace.
+              Find a product or an assigned task in this workspace.
             </DialogDescription>
           </DialogHeader>
           <Input
-            accessibilityLabel="Search projects and assigned tasks"
+            accessibilityLabel="Search products and assigned tasks"
             placeholder="What are you looking for?"
             value={query}
             onChangeText={setQuery}

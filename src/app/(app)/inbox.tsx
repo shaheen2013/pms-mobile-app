@@ -383,10 +383,10 @@ function InboxSlackPanel() {
                   }}
                 >
                   <SelectTrigger
-                    accessibilityLabel="Select Slack project"
+                    accessibilityLabel="Select Slack product"
                     className="h-10 rounded-full border-border/80 bg-card px-3.5 py-0 shadow-none"
                   >
-                    <SelectValue placeholder="Select project" />
+                    <SelectValue placeholder="Select product" />
                   </SelectTrigger>
                   <SelectContent>
                     {list.map((p) => (

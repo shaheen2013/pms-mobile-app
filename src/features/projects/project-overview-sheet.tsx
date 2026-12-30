@@ -48,7 +48,7 @@ export function ProjectOverviewSheet({
     },
     {
       label: "Blockers",
-      subtitle: "Active project blockers",
+      subtitle: "Active product blockers",
       icon: AlertTriangle,
       iconClass: "text-warning",
       bgClass: "bg-pastel-warning",
@@ -75,12 +75,12 @@ export function ProjectOverviewSheet({
               {workspaceName}
             </Text>
             <DialogTitle className="text-lg font-bold text-foreground">
-              {dashboard?.project?.title ?? "Project Overview"}
+              {dashboard?.project?.title ?? "Product Overview"}
             </DialogTitle>
             {dashboard?.project?.created_at ? (
               <Text className="text-xs text-muted-foreground">
                 Created {formatShortDate(dashboard.project.created_at)} ·{" "}
-                {dashboard.project.active ? "Active project" : "Archived"}
+                {dashboard.project.active ? "Active product" : "Archived"}
               </Text>
             ) : null}
           </View>

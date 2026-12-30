@@ -144,7 +144,7 @@ export default function BlockersListScreen() {
     }
     if (!unitId) return;
     if (reportScope === "product" && !projectId) {
-      setFormError("Choose a project for a product blocker.");
+      setFormError("Choose a product for this blocker.");
       return;
     }
     setFormError(null);
@@ -604,10 +604,10 @@ function ReportBlockerSheetBody({
             </Pressable>
             <View className="min-w-0 flex-1">
               <DialogTitle className="text-base font-bold tracking-tight text-foreground">
-                Select project
+                Select product
               </DialogTitle>
               <Text className="text-micro text-muted-foreground">
-                {projects.length} projects in workspace
+                {projects.length} products in workspace
               </Text>
             </View>
           </View>
@@ -616,7 +616,7 @@ function ReportBlockerSheetBody({
         <View className="h-10 flex-row items-center gap-2 rounded-xl border border-border/80 bg-card px-3">
           <Icon as={Search} size={14} className="text-muted-foreground" />
           <Input
-            placeholder="Search projects..."
+            placeholder="Search products..."
             value={projectSearch}
             onChangeText={setProjectSearch}
             className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-xs shadow-none sm:h-full"
@@ -641,7 +641,7 @@ function ReportBlockerSheetBody({
           contentContainerClassName="gap-1.5 pb-2"
           ListEmptyComponent={
             <Text className="py-6 text-center text-xs text-muted-foreground">
-              No matching projects found.
+              No matching products found.
             </Text>
           }
           renderItem={({ item: p }) => {
@@ -865,7 +865,7 @@ function ReportBlockerSheetBody({
           <Text className="text-micro text-muted-foreground">
             {reportScope === "sbu"
               ? "Affects the entire workspace across teams."
-              : "Tied to a specific product or project."}
+              : "Tied to a specific product."}
           </Text>
         </View>
 
@@ -873,7 +873,7 @@ function ReportBlockerSheetBody({
         {reportScope === "product" ? (
           <View className="gap-1.5">
             <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Project
+              Product
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -899,8 +899,8 @@ function ReportBlockerSheetBody({
                 >
                   {projectId
                     ? (projects.find((p) => p.id === projectId)?.title ??
-                      "Selected project")
-                    : "Choose a project..."}
+                      "Selected product")
+                    : "Choose a product..."}
                 </Text>
               </View>
               <Icon

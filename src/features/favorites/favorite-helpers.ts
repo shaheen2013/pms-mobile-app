@@ -67,7 +67,7 @@ export function favoriteVisualMeta(contentType: string): FavoriteVisualMeta {
     case "project":
       return {
         key: "project",
-        label: "Project",
+        label: "Product",
         icon: FolderKanban,
         iconBg: "bg-primary/12",
         iconColor: "text-primary",

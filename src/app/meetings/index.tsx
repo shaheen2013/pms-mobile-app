@@ -89,7 +89,7 @@ export default function MeetingsScreen() {
         ) : null}
       </View>
 
-      <Select value={projects.data?.find(p => p.id === resolvedProjectId) ? { value: String(resolvedProjectId), label: projects.data.find(p => p.id === resolvedProjectId)!.title } : undefined} onValueChange={option => setSelectedProject(option?.value)}><SelectTrigger accessibilityLabel="Filter meetings by project" className="self-start rounded-full"><SelectValue placeholder="Choose project" /></SelectTrigger><SelectContent>{projects.data?.map(project => <SelectItem key={project.id} value={String(project.id)} label={project.title} />)}</SelectContent></Select>
+      <Select value={projects.data?.find(p => p.id === resolvedProjectId) ? { value: String(resolvedProjectId), label: projects.data.find(p => p.id === resolvedProjectId)!.title } : undefined} onValueChange={option => setSelectedProject(option?.value)}><SelectTrigger accessibilityLabel="Filter meetings by product" className="self-start rounded-full"><SelectValue placeholder="Choose product" /></SelectTrigger><SelectContent>{projects.data?.map(project => <SelectItem key={project.id} value={String(project.id)} label={project.title} />)}</SelectContent></Select>
 
       <ApiFeedback
         error={meetings.error ?? projects.error}
@@ -101,7 +101,7 @@ export default function MeetingsScreen() {
         <EmptyState
           icon={Video}
           title="No meetings recorded"
-          description="Project meetings and AI-generated summaries will appear here."
+          description="Product meetings and AI-generated summaries will appear here."
         />
       ) : null}
 

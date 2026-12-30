@@ -326,17 +326,17 @@ function CreateTaskForm({
     }
   > = {
     project: {
-      title: "Select project",
-      subtitle: workspaceName ?? "Choose destination project",
+      title: "Select product",
+      subtitle: workspaceName ?? "Choose destination product",
       placeholder: !hasValidUnit
         ? "Select a workspace first"
         : projects.isLoading
-          ? "Loading projects..."
+          ? "Loading products..."
           : projects.error
-            ? "Unable to load projects"
+            ? "Unable to load products"
             : projects.data?.length === 0
-              ? "No projects available"
-              : "Select project",
+              ? "No products available"
+              : "Select product",
       disabled:
         !hasValidUnit ||
         projects.isLoading ||
@@ -348,7 +348,7 @@ function CreateTaskForm({
         projects.data?.map((p) => ({
           id: p.id,
           name: p.title,
-          meta: p.active ? "Active project" : "Inactive",
+          meta: p.active ? "Active product" : "Inactive",
         })) ?? [],
       onSelect: (id: number) => {
         if (id !== project?.id) {
@@ -363,7 +363,7 @@ function CreateTaskForm({
     },
     milestone: {
       title: "Select milestone",
-      subtitle: project?.title ?? "Project milestone",
+      subtitle: project?.title ?? "Product milestone",
       placeholder: milestones.isLoading
         ? "Loading..."
         : milestones.error
@@ -442,18 +442,18 @@ function CreateTaskForm({
     if (!project) {
       return projects.error
         ? null
-        : "No projects found in this workspace yet.";
+        : "No products found in this workspace yet.";
     }
     if (permissions.error) {
       return null;
     }
     if (!permissions.canAdd) {
-      return "Task creation is unavailable for your role in this project.";
+      return "Task creation is unavailable for your role in this product.";
     }
     if (!milestone) {
       return milestones.error
         ? null
-        : `"${project.title}" has no milestones yet. Choose another project or add a milestone first.`;
+        : `"${project.title}" has no milestones yet. Choose another product or add a milestone first.`;
     }
     if (!sprint) {
       return sprints.error
@@ -518,7 +518,7 @@ function CreateTaskForm({
               Create task
             </DialogTitle>
             <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-              {workspaceName ?? "Add a sprint task to your project"}
+              {workspaceName ?? "Add a sprint task to your product"}
             </Text>
           </View>
         </View>
@@ -540,11 +540,11 @@ function CreateTaskForm({
         <View className="gap-2.5 rounded-2xl border border-border/75 bg-secondary/35 p-3">
           <View className="gap-1">
             <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
-              Project
+              Product
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Select project"
+              accessibilityLabel="Select product"
               disabled={pickerConfigs.project.disabled}
               onPress={() => openRightPicker("project")}
               className={cn(

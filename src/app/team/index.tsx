@@ -784,7 +784,7 @@ export default function TeamScreen() {
                             <View className="overflow-hidden rounded-[999px] bg-pastel-info px-2.5 py-0.5">
                               <Text className="text-micro font-bold text-primary">
                                 {projectCount}{" "}
-                                {projectCount === 1 ? "project" : "projects"}
+                                {projectCount === 1 ? "product" : "products"}
                               </Text>
                             </View>
                           ) : null}
@@ -1237,7 +1237,7 @@ export default function TeamScreen() {
               {selectedClient.projects && selectedClient.projects.length > 0 ? (
                 <View className="gap-2">
                   <Text className="text-micro font-bold uppercase tracking-wider text-muted-foreground">
-                    Assigned projects ({selectedClient.projects.length})
+                    Assigned products ({selectedClient.projects.length})
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {selectedClient.projects.map((p) => (

@@ -203,7 +203,7 @@ export default function AccountScreen() {
     {
       key: "favorites",
       label: "Favorites",
-      subtitle: "Your starred projects, boards & channels",
+      subtitle: "Your starred products, boards & channels",
       meta: favoritesCount > 0 ? String(favoritesCount) : undefined,
       icon: Star,
       iconBg: "bg-pastel-warning",
@@ -244,7 +244,7 @@ export default function AccountScreen() {
           {
             key: "meetings",
             label: "Meetings",
-            subtitle: "Notes & AI summaries across projects",
+            subtitle: "Notes & AI summaries across products",
             icon: Video,
             iconBg: "bg-pastel-info",
             iconColor: "text-primary",

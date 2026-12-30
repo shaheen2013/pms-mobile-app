@@ -266,7 +266,7 @@ export function TaskFields({
     !members.error &&
     !me.error
       ? selfMemberId === undefined && assignees.length === 0
-        ? "You are not a member of this project, so this task won't appear in My Work unless assigned to you."
+        ? "You are not a member of this product, so this task won't appear in My Work unless assigned to you."
         : selfMemberId !== undefined && !assignees.includes(selfMemberId)
           ? "Since you are not assigned, this task won't appear in My Work."
           : null
@@ -384,7 +384,7 @@ export function TaskFields({
         meEmail={meIdentity.email}
         value={assignees}
         onChange={setSelectedAssignees}
-        emptyText="No members in this project yet."
+        emptyText="No members in this product yet."
       />
       {fieldErrors?.assignees ? (
         <Text className="text-xs text-destructive">

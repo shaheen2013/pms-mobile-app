@@ -332,7 +332,7 @@ describe("CreateTaskDialog helpers and flows", () => {
     ).toBeTruthy();
     expect(
       view.queryByText(
-        "Task creation is unavailable for your role in this project.",
+        "Task creation is unavailable for your role in this product.",
       ),
     ).toBeNull();
     expect(view.getByText("Retry")).toBeTruthy();

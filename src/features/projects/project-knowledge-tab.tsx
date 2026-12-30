@@ -194,7 +194,7 @@ export function ProjectKnowledgeTab({
       <View className="h-11 flex-row items-center gap-2 rounded-2xl bg-secondary px-3.5">
         <Icon as={Search} size={16} className="text-muted-foreground" />
         <Input
-          accessibilityLabel="Search project knowledge"
+          accessibilityLabel="Search product knowledge"
           placeholder="Search briefs, logs, documents"
           value={search}
           onChangeText={setSearch}
@@ -264,7 +264,7 @@ export function ProjectKnowledgeTab({
         <EmptyState
           icon={FolderOpen}
           title="No knowledge access"
-          description="You do not have permission to view project knowledge sections."
+          description="You do not have permission to view product knowledge sections."
         />
       ) : null}
 

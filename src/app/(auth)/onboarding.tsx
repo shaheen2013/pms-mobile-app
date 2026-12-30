@@ -30,7 +30,7 @@ import { useAuthStore } from "@/store/use-auth-store";
 
 const SLIDES = [
   {
-    title: "Manage Projects, Tasks, and Teams — Anywhere",
+    title: "Manage Products, Tasks, and Teams — Anywhere",
     description:
       "A powerful, enterprise-ready project management experience for your business.",
     features: [
