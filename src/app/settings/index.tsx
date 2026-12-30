@@ -290,8 +290,8 @@ export default function WorkspaceSettingsScreen() {
                 <Text className="text-micro font-medium text-muted-foreground">
                   {activeProductCount}{" "}
                   {activeProductCount === 1
-                    ? "active project"
-                    : "active projects"}
+                    ? "active product"
+                    : "active products"}
                 </Text>
               </View>
 

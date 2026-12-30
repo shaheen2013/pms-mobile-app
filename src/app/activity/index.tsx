@@ -166,7 +166,7 @@ export default function UnitActivityScreen() {
       title="Activity Logs"
       subtitle={
         parsedProjectId
-          ? "Recent project activity"
+          ? "Recent product activity"
           : "Workspace activity by team member"
       }
     >

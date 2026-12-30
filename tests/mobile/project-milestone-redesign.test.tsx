@@ -225,10 +225,10 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     expect(screen.getByText("cover_v3.pdf")).toBeTruthy();
 
     // Open Project Tools sheet from header icon button
-    await fireEvent.press(screen.getByLabelText("Project tools"));
-    await screen.findByText("Project Meetings & AI Summaries");
+    await fireEvent.press(screen.getByLabelText("Product tools"));
+    await screen.findByText("Product Meetings & AI Summaries");
     await screen.findByText("Sprint review");
-    await screen.findByText("Project Activity Logs");
+    await screen.findByText("Product Activity Logs");
     await screen.findByText("Sprint 5 marked done");
   });
 

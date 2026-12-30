@@ -105,7 +105,7 @@ export default function FavoritesScreen() {
       subtitle={
         allItems.length > 0
           ? `${allItems.length} pinned ${allItems.length === 1 ? "item" : "items"}`
-          : "Your pinned boards, tasks & projects"
+          : "Your pinned boards, tasks & products"
       }
     >
       <ScrollView
@@ -125,7 +125,7 @@ export default function FavoritesScreen() {
           <Icon as={Search} size={16} className="text-muted-foreground" />
           <Input
             accessibilityLabel="Search favorites"
-            placeholder="Search pinned boards, tasks, projects..."
+            placeholder="Search pinned boards, tasks, products..."
             value={search}
             onChangeText={setSearch}
             className="h-11 flex-1 border-0 bg-transparent px-2 text-sm shadow-none"
@@ -255,7 +255,7 @@ export default function FavoritesScreen() {
             description={
               search.trim() || typeFilter !== "all"
                 ? "Try clearing your search or switching the category filter."
-                : "Tap the star icon on any board, task, or project to pin it here for 1-tap access."
+                : "Tap the star icon on any board, task, or product to pin it here for 1-tap access."
             }
           />
         ) : null}

@@ -369,7 +369,7 @@ export default function WorkspaceSprintsScreen() {
   return (
     <FeatureScreen
       title="Sprints"
-      subtitle={`${selectedWorkspace.name} · Cross-project sprint tracker`}
+      subtitle={`${selectedWorkspace.name} · Cross-product sprint tracker`}
     >
       <View className="flex-1 bg-background">
         {/* Sticky Flush Underline Mother Tab Bar */}
@@ -465,7 +465,7 @@ export default function WorkspaceSprintsScreen() {
               <Input
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search sprints, projects, or milestones..."
+                placeholder="Search sprints, products, or milestones..."
                 accessibilityLabel="Search sprints"
                 className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
                 returnKeyType="search"
@@ -609,7 +609,7 @@ export default function WorkspaceSprintsScreen() {
                   ? "Try clearing your search or switching status filters."
                   : tab === "running"
                     ? "There are no active running sprints in this workspace right now."
-                    : "No sprints have been created across this workspace's projects yet."
+                    : "No sprints have been created across this workspace's products yet."
               }
             />
           )}

@@ -368,7 +368,7 @@ export default function TrashScreen() {
               }
               description={
                 items.length === 0
-                  ? "Deleted tasks from your projects will appear here."
+                  ? "Deleted tasks from your products will appear here."
                   : "Try clearing your search or switching filters."
               }
             />

@@ -402,7 +402,7 @@ export default function DashboardScreen() {
         const title =
           (typeof p.title === "string" && p.title.trim()) ||
           (typeof p.name === "string" && p.name.trim()) ||
-          `Project #${pid}`;
+          `Product #${pid}`;
         list.push({ id: pid, title, active: true });
       }
     }
@@ -791,7 +791,7 @@ export default function DashboardScreen() {
                         <Text className="flex-1 text-xs font-medium text-muted-foreground">
                           {myTasksQuery.isLoading || projectsQuery.isLoading
                             ? "Loading your tasks..."
-                            : "All caught up! No active tasks in your projects."}
+                            : "All caught up! No active tasks in your products."}
                         </Text>
                       </CardContent>
 
@@ -1012,7 +1012,7 @@ export default function DashboardScreen() {
                           </Text>
                         </View>
                         <Text className="text-xs font-medium text-muted-foreground">
-                          Active Projects
+                          Active Products
                         </Text>
                       </View>
                     </Button>
@@ -1073,7 +1073,7 @@ export default function DashboardScreen() {
                 aria-level={2}
                 className="text-base font-bold tracking-tight"
               >
-                Active Projects
+                Active Products
               </Text>
               {activeProjectsList.length > 0 ? (
                 <View className="min-w-5 items-center justify-center overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
@@ -1139,8 +1139,8 @@ export default function DashboardScreen() {
               <CardContent className="p-4">
                 <Text className="text-xs text-muted-foreground">
                   {dashboardQuery.isLoading || projectsQuery.isLoading
-                    ? "Loading active projects..."
-                    : "No active projects found in this workspace."}
+                    ? "Loading active products..."
+                    : "No active products found in this workspace."}
                 </Text>
               </CardContent>
             </Card>

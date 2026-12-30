@@ -313,7 +313,7 @@ export default function ProjectDetailScreen() {
           </Button>
           <View className="flex-1">
             <Text className="text-base font-bold text-white" numberOfLines={1}>
-              {data?.project?.title ?? "Project Dashboard"}
+              {data?.project?.title ?? "Product Dashboard"}
             </Text>
             <Text className="text-xs text-blue-200" numberOfLines={1}>
               {selectedWorkspace.name}
@@ -325,14 +325,14 @@ export default function ProjectDetailScreen() {
       variant="navyGhost"
       size="icon"
       className="size-10"
-      accessibilityLabel={starred ? "Unstar project" : "Star project"}
+      accessibilityLabel={starred ? "Unstar product" : "Star product"}
       disabled={toggleFav.isPending}
       onPress={() => {
         toggleFav.mutate(
           {
             content_type: "pms.project",
             target_id: validProjectId,
-            name: data?.project?.title ?? "Project",
+            name: data?.project?.title ?? "Product",
           },
           {
             onSuccess: (res) => setStarredOverride(res.is_favorite),
@@ -353,7 +353,7 @@ export default function ProjectDetailScreen() {
     variant="navyGhost"
     size="icon"
     className="size-10"
-    accessibilityLabel="Project tools"
+    accessibilityLabel="Product tools"
     onPress={() => setToolsSheetOpen(true)}
   >
     <Icon as={Wrench} size={18} className="text-white" />
@@ -363,7 +363,7 @@ export default function ProjectDetailScreen() {
     variant="navyGhost"
     size="icon"
     className="size-10"
-    accessibilityLabel="Project settings and overview"
+    accessibilityLabel="Product settings and overview"
     onPress={() => setOverviewOpen(true)}
   >
     <Icon as={Settings} size={18} className="text-white" />
@@ -400,7 +400,7 @@ export default function ProjectDetailScreen() {
                     <Text className="flex-1 text-sm text-destructive">
                       {getApiErrorMessage(
                         error,
-                        "Unable to load project dashboard.",
+                        "Unable to load product dashboard.",
                       )}
                     </Text>
                   </View>
@@ -1326,10 +1326,10 @@ export default function ProjectDetailScreen() {
     <View className="mx-auto h-1 w-10 rounded-full bg-border" />
     <View className="gap-0.5 pr-10">
       <Text className="text-xs font-medium text-muted-foreground">
-        {data?.project?.title ?? "Project"}
+        {data?.project?.title ?? "Product"}
       </Text>
       <DialogTitle className="text-lg font-bold text-foreground">
-        Project tools
+        Product tools
       </DialogTitle>
     </View>
 

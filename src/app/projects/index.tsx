@@ -52,19 +52,19 @@ const SORT_OPTIONS: {
   {
     key: "default",
     label: "Default order",
-    description: "Workspace project sequence",
+    description: "Workspace product sequence",
     icon: ListFilter,
   },
   {
     key: "title_asc",
     label: "Title (A → Z)",
-    description: "Alphabetical order by project name",
+    description: "Alphabetical order by product name",
     icon: ArrowDownAZ,
   },
   {
     key: "favorites_first",
     label: "Favorites first",
-    description: "Starred projects pinned to the top",
+    description: "Starred products pinned to the top",
     icon: Star,
   },
 ];
@@ -119,7 +119,7 @@ export default function ProjectsListScreen() {
 
   return (
     <FeatureScreen
-      title="Projects"
+      title="Products"
       subtitle={`${selectedWorkspace.name} · ${activeCount} active`}
     >
       <View className="flex-1 bg-background">
@@ -140,7 +140,7 @@ export default function ProjectsListScreen() {
                 },
                 {
                   key: "all" as const,
-                  label: "All Projects",
+                  label: "All Products",
                   count: data ? totalCount : undefined,
                 },
               ] as const
@@ -214,15 +214,15 @@ export default function ProjectsListScreen() {
             <Input
               value={search}
               onChangeText={setSearch}
-              placeholder="Search projects..."
-              accessibilityLabel="Search projects"
+              placeholder="Search products..."
+              accessibilityLabel="Search products"
               className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
               returnKeyType="search"
             />
             {search.length > 0 ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Clear project search"
+                accessibilityLabel="Clear product search"
                 onPress={() => setSearch("")}
                 className="size-6 items-center justify-center rounded-full bg-secondary"
               >
@@ -236,13 +236,13 @@ export default function ProjectsListScreen() {
             <View className="flex-row items-center justify-between px-0.5">
               <Text className="text-xs font-medium text-muted-foreground">
                 Showing {projects.length}{" "}
-                {projects.length === 1 ? "project" : "projects"}
+                {projects.length === 1 ? "product" : "products"}
               </Text>
 
               {projects.length > 1 ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Open project sort options"
+                  accessibilityLabel="Open product sort options"
                   onPress={() => setSortSheetOpen(true)}
                   className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 active:bg-secondary/50"
                 >
@@ -273,7 +273,7 @@ export default function ProjectsListScreen() {
                   className="text-destructive"
                 />
                 <Text className="flex-1 text-sm text-destructive">
-                  {getApiErrorMessage(error, "Unable to load projects.")}
+                  {getApiErrorMessage(error, "Unable to load products.")}
                 </Text>
               </View>
               <Button
@@ -313,7 +313,7 @@ export default function ProjectsListScreen() {
               <Pressable
                 key={project.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Open project ${project.title}`}
+                accessibilityLabel={`Open product ${project.title}`}
                 onPress={() => router.push(`/projects/${project.id}`)}
                 className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
               >
@@ -401,13 +401,13 @@ export default function ProjectsListScreen() {
           {!isLoading && !isError && projects.length === 0 ? (
             <EmptyState
               icon={FolderKanban}
-              title="No projects found"
+              title="No products found"
               description={
                 search.trim()
-                  ? "Try clearing your search or switching to All Projects."
+                  ? "Try clearing your search or switching to All Products."
                   : filter === "active"
-                    ? "There are no active projects in this workspace right now."
-                    : "No projects have been created in this workspace yet."
+                    ? "There are no active products in this workspace right now."
+                    : "No products have been created in this workspace yet."
               }
             />
           ) : null}
@@ -420,10 +420,10 @@ export default function ProjectsListScreen() {
           <View className="mx-auto h-1 w-10 rounded-full bg-border" />
           <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
             <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
-              Sort projects
+              Sort products
             </DialogTitle>
             <Text className="text-xs text-muted-foreground">
-              Choose how projects are ordered
+              Choose how products are ordered
             </Text>
           </DialogHeader>
 

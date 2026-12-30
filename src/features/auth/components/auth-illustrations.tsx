@@ -107,7 +107,7 @@ const ONBOARDING_ASSETS = [
     source: require("../../../../assets/auth/onboarding-clipboard.png"),
     width: 244,
     height: 168,
-    label: "Manage projects and tasks checklist",
+    label: "Manage products and tasks checklist",
   },
   {
     source: require("../../../../assets/auth/onboarding-collab.png"),

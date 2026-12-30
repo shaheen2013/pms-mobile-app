@@ -595,7 +595,7 @@ export default function HoursScreen() {
             <Icon as={Search} size={15} className="text-muted-foreground" />
             <Input
               accessibilityLabel="Search time entries"
-              placeholder="Search by person, project, or note..."
+              placeholder="Search by person, product, or note..."
               value={search}
               onChangeText={setSearch}
               className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
@@ -682,7 +682,7 @@ export default function HoursScreen() {
                   : null;
 
               const projectBreadcrumb = [
-                entry.project?.name ?? "Project",
+                entry.project?.name ?? "Product",
                 entry.milestone?.name,
               ]
                 .filter(Boolean)

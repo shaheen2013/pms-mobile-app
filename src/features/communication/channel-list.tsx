@@ -393,11 +393,11 @@ export function ChannelList({
                 }}
               >
                 <SelectTrigger
-                  accessibilityLabel="Select project"
+                  accessibilityLabel="Select product"
                   className="h-10 flex-row items-center justify-between rounded-full border-border/80 bg-card px-3.5 py-0 shadow-none sm:h-10"
                 >
                   <View className="min-w-0 flex-1 flex-row items-center gap-1">
-                    <Text className="text-xs text-muted-foreground">Project</Text>
+                    <Text className="text-xs text-muted-foreground">Product</Text>
                     <Text
                       numberOfLines={1}
                       className="flex-1 text-xs font-bold text-foreground"
@@ -525,7 +525,7 @@ export function ChannelList({
           loading={projects.isLoading}
           empty={
             !projects.isLoading && !projects.isError && !project
-              ? "No projects available in this workspace."
+              ? "No products available in this workspace."
               : undefined
           }
           onRetry={() => void projects.refetch()}
@@ -569,7 +569,7 @@ export function ChannelList({
                   ? `No channels found for "${search.trim()}".`
                   : filter !== "all"
                     ? "Try switching filters or clearing your search."
-                    : "Create a channel to start collaborating with your project team."
+                    : "Create a channel to start collaborating with your product team."
               }
             />
           ) : undefined
@@ -655,7 +655,7 @@ export function ChannelList({
                     {subtitle ??
                       (isPrivate
                         ? "Private team channel"
-                        : "Project discussion channel")}
+                        : "Product discussion channel")}
                   </Text>
                 </View>
 
@@ -900,7 +900,7 @@ function CreateChannelSheetBody({
             {!isKeyboardVisible ? (
               <Text className="text-xs text-muted-foreground">
                 Start a focused conversation space for{" "}
-                {projectTitle ?? "your project"}
+                {projectTitle ?? "your product"}
               </Text>
             ) : null}
           </View>
@@ -1027,7 +1027,7 @@ function CreateChannelSheetBody({
               ) : null}
             </View>
             <Input
-              placeholder="Filter project members..."
+              placeholder="Filter product members..."
               value={memberSearch}
               onChangeText={setMemberSearch}
               onFocus={onInputFocus}
