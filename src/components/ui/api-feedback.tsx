@@ -1,5 +1,12 @@
-import type { ReactNode } from "react";
-import { View } from "react-native";
+import {
+  AlertCircle,
+  ChevronDown,
+  Inbox,
+  RotateCw,
+  X,
+} from "lucide-react-native";
+import { type ReactNode, useState } from "react";
+import { LayoutAnimation, Pressable, View } from "react-native";
 
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
@@ -9,7 +16,7 @@ import {
   LoadMoreSkeleton,
   TaskDetailSkeleton,
 } from "./app-skeletons";
-import { Button } from "./button";
+import { Icon } from "./icon";
 import { Text } from "./text";
 
 export type ApiFeedbackSkeletonVariant =
@@ -22,30 +29,89 @@ export function ApiFeedback({
   error,
   loading,
   empty,
+  emptyTitle,
   skeleton,
   skeletonVariant = "compact",
   onRetry,
+  onDismiss,
+  dismissible = true,
 }: {
   error?: unknown;
   loading?: boolean;
   empty?: string;
+  emptyTitle?: string;
   skeleton?: ReactNode;
   skeletonVariant?: ApiFeedbackSkeletonVariant;
   onRetry?: () => void;
+  onDismiss?: () => void;
+  dismissible?: boolean;
 }) {
-  if (error)
+  const [dismissedError, setDismissedError] = useState<unknown>(null);
+
+  if (error && dismissedError !== error) {
+    const message = getApiErrorMessage(
+      error,
+      "Please check your connection and try again.",
+    );
+
     return (
-      <View className="gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-        <Text accessibilityRole="alert" className="text-sm text-destructive">
-          {getApiErrorMessage(error, "Unable to complete this request.")}
-        </Text>
-        {onRetry ? (
-          <Button variant="outline" size="sm" onPress={onRetry}>
-            <Text>Retry</Text>
-          </Button>
+      <View
+        accessibilityRole="alert"
+        className="mb-3.5 flex-row items-start gap-3 rounded-2xl border border-destructive/15 bg-destructive/5 px-4 py-3.5"
+      >
+        
+
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-[15px] font-semibold leading-5 text-foreground">
+            Unable to complete request
+          </Text>
+          <Text className="text-[13px] leading-[18px] text-muted-foreground">
+            {message}
+          </Text>
+
+          {onRetry ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry request"
+              hitSlop={6}
+              onPress={() => {
+                LayoutAnimation.configureNext(
+                  LayoutAnimation.Presets.easeInEaseOut,
+                );
+                setDismissedError(null);
+                onRetry();
+              }}
+              className="mt-2 flex-row items-center gap-1.5 self-start rounded-full border border-border/70 bg-card px-3.5 py-1.5 active:opacity-75"
+            >
+              <Icon as={RotateCw} size={13} className="text-foreground/80" />
+              <Text className="text-[13px] font-medium text-foreground">
+                Try again
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {dismissible ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close alert"
+            hitSlop={10}
+            onPress={() => {
+              LayoutAnimation.configureNext(
+                LayoutAnimation.Presets.easeInEaseOut,
+              );
+              setDismissedError(error);
+              onDismiss?.();
+            }}
+            className="size-7 shrink-0 items-center justify-center rounded-full bg-background/70 active:opacity-70"
+          >
+            <Icon as={X} size={15} className="text-muted-foreground" />
+          </Pressable>
         ) : null}
       </View>
     );
+  }
+
   if (loading) {
     if (skeleton) return <>{skeleton}</>;
     if (skeletonVariant === "cards") return <CardListSkeleton />;
@@ -53,11 +119,26 @@ export function ApiFeedback({
     if (skeletonVariant === "detail") return <TaskDetailSkeleton />;
     return <CompactRowSkeleton />;
   }
-  return empty ? (
-    <Text className="p-3 text-center text-sm text-muted-foreground">
-      {empty}
-    </Text>
-  ) : null;
+
+  if (empty) {
+    return (
+      <View className="items-center justify-center gap-2 rounded-2xl border border-border/50 bg-secondary/25 px-6 py-8">
+        <View className="size-10 items-center justify-center rounded-full bg-background">
+          <Icon as={Inbox} size={18} className="text-muted-foreground/80" />
+        </View>
+        {emptyTitle ? (
+          <Text className="text-center text-[15px] font-semibold leading-5 text-foreground">
+            {emptyTitle}
+          </Text>
+        ) : null}
+        <Text className="text-center text-[13px] leading-[18px] text-muted-foreground">
+          {empty}
+        </Text>
+      </View>
+    );
+  }
+
+  return null;
 }
 
 export function LoadMore({
@@ -78,15 +159,15 @@ export function LoadMore({
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="self-center rounded-full px-5"
+    <Pressable
+      accessibilityRole="button"
       onPress={() => {
         void fetchNextPage();
       }}
+      className="h-9 flex-row items-center gap-1.5 self-center rounded-full border border-border/70 bg-card px-4 active:bg-secondary/60"
     >
-      <Text className="text-xs">{label}</Text>
-    </Button>
+      <Text className="text-[13px] font-medium text-foreground">{label}</Text>
+      <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
+    </Pressable>
   );
 }

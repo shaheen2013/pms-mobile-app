@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -5,8 +6,12 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Crown,
   Eye,
+  Flame,
   Globe,
   History,
   Kanban,
@@ -16,6 +21,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
   Trash2,
   Users,
@@ -23,20 +29,25 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
+  LayoutAnimation,
+  Pressable,
   RefreshControl,
   ScrollView,
   SectionList,
   View,
-  useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   CardListSkeleton,
   KanbanBoardSkeleton,
 } from "@/components/ui/app-skeletons";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
@@ -44,13 +55,10 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SheetScrollView,
 } from "@/components/ui/dialog";
-import {
-  FilterChipGroup,
-  FilterSelect,
-  FilterSheet,
-  FilterTriggerButton,
-} from "@/components/ui/filter-sheet";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterTriggerButton } from "@/components/ui/filter-sheet";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
@@ -61,7 +69,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import {
   BoardKanban,
   BoardTaskCardView,
@@ -70,14 +77,13 @@ import { BoardSettings } from "@/features/boards/board-settings";
 import { BoardAvatars } from "@/features/boards/board-ui";
 import { applyOptimisticMove } from "@/features/boards/kanban-dnd";
 import {
+  BOARD_CATEGORIES,
+  DONE_COLUMN_CATEGORY,
   canEditBoardTasks,
   canManageBoard,
   doneAccessProblem,
   doneRuleProblem,
-  BOARD_CATEGORIES,
-  DONE_COLUMN_CATEGORY,
 } from "@/features/boards/permissions";
-import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import {
   useBoardActivity,
   useBoardFavorite,
@@ -85,6 +91,8 @@ import {
   useTransferBoard,
 } from "@/features/boards/queries";
 import { BoardTaskForm } from "@/features/boards/task-form";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { apiClient } from "@/lib/api/authenticated-client";
 import {
   useBoardColumns,
   useBoardDetail,
@@ -94,10 +102,73 @@ import {
   useUpdateBoardTask,
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
+import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { qk } from "@/lib/api/query-keys";
 import type { BoardMember, BoardRole, BoardTask } from "@/lib/api/types";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
+
+const PRIORITY_OPTIONS = [
+  {
+    value: "urgent" as const,
+    label: "Urgent",
+    dot: "bg-destructive",
+    activeClass: "border-destructive bg-destructive",
+  },
+  {
+    value: "high" as const,
+    label: "High",
+    dot: "bg-warning",
+    activeClass: "border-brand-navy bg-brand-navy",
+  },
+  {
+    value: "low" as const,
+    label: "Low",
+    dot: "bg-primary",
+    activeClass: "border-brand-navy bg-brand-navy",
+  },
+];
+
+function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
+  const raw = (
+    task as BoardTask & {
+      tags?: Array<
+        | string
+        | {
+            id?: number | string;
+            tag?: string;
+            name?: string;
+            title?: string;
+            label?: string;
+          }
+      >;
+    }
+  ).tags;
+  if (!Array.isArray(raw)) return [];
+  const results: { key: string; label: string }[] = [];
+  for (const item of raw) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      const label = item.trim();
+      if (label) results.push({ key: label.toLowerCase(), label });
+      continue;
+    }
+    if (typeof item === "object") {
+      const label = (
+        item.tag ??
+        item.name ??
+        item.title ??
+        item.label ??
+        ""
+      ).trim();
+      if (label) {
+        results.push({ key: label.toLowerCase(), label });
+      }
+    }
+  }
+  return results;
+}
 
 export default function BoardKanbanScreen() {
   const { boardId, unitId } = useLocalSearchParams<{
@@ -122,6 +193,7 @@ function BoardWorkspace({
   unitId: number;
   boardId: number;
 }) {
+  const insets = useSafeAreaInsets();
   const boardQuery = useBoardDetail(unitId, boardId);
   const columnsQuery = useBoardColumns(unitId, boardId);
   const tasksQuery = useBoardTasks(unitId, boardId);
@@ -142,13 +214,19 @@ function BoardWorkspace({
   const favorite = useBoardFavorite(unitId);
   const transfer = useTransferBoard(unitId, boardId);
   const [view, setView] = useState<"board" | "list">("board");
+  const [collapsedColumns, setCollapsedColumns] = useState<
+    Record<number, boolean>
+  >({});
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [meOnly, setMeOnly] = useState(false);
-  const [priority, setPriority] = useState("all");
+  const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
   const [category, setCategory] = useState("all");
   const [assignee, setAssignee] = useState("all");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false);
+  const [assigneeSearch, setAssigneeSearch] = useState("");
   const [activityOpen, setActivityOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [createColumn, setCreateColumn] = useState<number | null>();
@@ -165,7 +243,6 @@ function BoardWorkspace({
     baselineUpdatedAt: number;
   } | null>(null);
   const [width, setWidth] = useState(360);
-  const { height } = useWindowDimensions();
   const activity = useBoardActivity(unitId, boardId, activityOpen);
   const activityScroll = useInfiniteScroll(activity, { enabled: activityOpen });
   const board = boardQuery.data;
@@ -188,6 +265,133 @@ function BoardWorkspace({
       optimisticMove.position,
     ).sort((a, b) => a.position - b.position);
   }, [optimisticMove, rawTasks, useOptimistic]);
+
+  // Fetch tags strictly scoped to THIS board
+  const boardTagsQuery = useQuery({
+    queryKey: [...qk.boards.detail(unitId, boardId), "board-scoped-tags"],
+    enabled:
+      Number.isFinite(unitId) &&
+      unitId > 0 &&
+      Number.isFinite(boardId) &&
+      boardId > 0,
+    queryFn: async ({ signal }) => {
+      const paths = [
+        `/business-unit/${unitId}/sbu-boards/${boardId}/tags/`,
+        `/business-unit/${unitId}/${boardId}/tags/`,
+      ];
+      for (const path of paths) {
+        try {
+          const res = await apiClient.request(
+            { method: "GET", path },
+            { signal },
+          );
+          const list = Array.isArray(res)
+            ? res
+            : ((res as { results?: unknown[]; tags?: unknown[] })?.results ??
+              (res as { tags?: unknown[] })?.tags ??
+              []);
+          const parsed: { value: string; label: string }[] = [];
+          const seen = new Set<string>();
+          for (const item of list) {
+            if (!item || typeof item !== "object") continue;
+            const obj = item as { tag?: string; name?: string; label?: string };
+            const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
+            if (label && !seen.has(label.toLowerCase())) {
+              seen.add(label.toLowerCase());
+              parsed.push({ value: label.toLowerCase(), label });
+            }
+          }
+          if (parsed.length > 0) return parsed;
+        } catch {
+          // Try next endpoint
+        }
+      }
+
+      // Fallback: collect tags ONLY from tasks belonging to this specific board
+      try {
+        const overviewRes = await apiClient.request(
+          {
+            method: "GET",
+            path: `/business-unit/${unitId}/sbu-boards/overview/tasks/?board=${boardId}&include_done=true`,
+          },
+          { signal },
+        );
+        const taskList = Array.isArray(overviewRes)
+          ? overviewRes
+          : ((overviewRes as { results?: unknown[] })?.results ?? []);
+        const parsed: { value: string; label: string }[] = [];
+        const seen = new Set<string>();
+        for (const t of taskList) {
+          if (!t || typeof t !== "object") continue;
+          const taskObj = t as {
+            board?: number | { id?: number };
+            board_id?: number;
+            tags?: unknown;
+          };
+          const taskBoardId =
+            typeof taskObj.board === "object"
+              ? Number(taskObj.board?.id)
+              : Number(taskObj.board ?? taskObj.board_id);
+          if (Number.isFinite(taskBoardId) && taskBoardId !== boardId) continue;
+          const rawTags = Array.isArray(taskObj.tags) ? taskObj.tags : [];
+          for (const item of rawTags) {
+            const label =
+              typeof item === "string"
+                ? item.trim()
+                : item && typeof item === "object"
+                  ? (
+                      (item as { tag?: string; name?: string; label?: string })
+                        .tag ??
+                      (item as { name?: string }).name ??
+                      (item as { label?: string }).label ??
+                      ""
+                    ).trim()
+                  : "";
+            if (label && !seen.has(label.toLowerCase())) {
+              seen.add(label.toLowerCase());
+              parsed.push({ value: label.toLowerCase(), label });
+            }
+          }
+        }
+        return parsed;
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  // Unique tags scoped strictly to THIS board
+  const boardTagOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const opt of boardTagsQuery.data ?? []) {
+      map.set(opt.value, opt.label);
+    }
+    const rawBoardTags = (
+      board as
+        | (typeof board & { tags?: unknown[]; available_tags?: unknown[] })
+        | undefined
+    )?.tags;
+    if (Array.isArray(rawBoardTags)) {
+      for (const item of rawBoardTags) {
+        if (typeof item === "string" && item.trim()) {
+          map.set(item.trim().toLowerCase(), item.trim());
+        } else if (item && typeof item === "object") {
+          const obj = item as { tag?: string; name?: string; label?: string };
+          const label = (obj.tag ?? obj.name ?? obj.label ?? "").trim();
+          if (label) map.set(label.toLowerCase(), label);
+        }
+      }
+    }
+    for (const task of tasks) {
+      for (const tag of extractTaskTags(task)) {
+        if (!map.has(tag.key)) {
+          map.set(tag.key, tag.label);
+        }
+      }
+    }
+    return [...map.entries()].map(([value, label]) => ({ value, label }));
+  }, [boardTagsQuery.data, board, tasks]);
+
   const members = board?.members ?? [];
   const canEdit = canEditBoardTasks(board?.my_role);
   const canManage = canManageBoard(board?.my_role);
@@ -201,22 +405,156 @@ function BoardWorkspace({
         (member) => member.user.email?.trim().toLowerCase() === myEmail,
       )?.id
     : undefined;
-  const visible = tasks.filter(
-    (task) =>
-      !task.parent &&
-      task.title.toLowerCase().includes(search.trim().toLowerCase()) &&
-      (priority === "all" ||
-        (task.priority === "normal" ? "low" : task.priority) === priority) &&
-      (category === "all" ||
-        columns.find((column) => column.id === task.column)?.category ===
-          Number(category)) &&
-      (!meOnly ||
-        (myMembership !== undefined &&
-          task.assignee_ids.includes(myMembership))) &&
-      (meOnly ||
-        assignee === "all" ||
-        task.assignee_ids.includes(Number(assignee))),
+
+  const selectedAssigneeMember = useMemo(
+    () =>
+      assignee !== "all"
+        ? members.find((m) => String(m.id) === assignee)
+        : undefined,
+    [assignee, members],
   );
+
+  const filteredSheetMembers = useMemo(() => {
+    const q = assigneeSearch.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        m.user.full_name.toLowerCase().includes(q) ||
+        (m.user.email ?? "").toLowerCase().includes(q),
+    );
+  }, [assigneeSearch, members]);
+
+  function togglePriority(val: string) {
+    setSelectedPriorities((prev) =>
+      prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val],
+    );
+  }
+
+  function toggleTag(val: string) {
+    setSelectedTags((prev) =>
+      prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val],
+    );
+  }
+
+  const visible = tasks.filter((task) => {
+    if (task.parent) return false;
+    if (!task.title.toLowerCase().includes(search.trim().toLowerCase())) {
+      return false;
+    }
+    const normalizedPriority =
+      task.priority === "normal" ? "low" : (task.priority ?? "low");
+    if (
+      selectedPriorities.length > 0 &&
+      !selectedPriorities.includes(normalizedPriority)
+    ) {
+      return false;
+    }
+    if (
+      category !== "all" &&
+      columns.find((column) => column.id === task.column)?.category !==
+        Number(category)
+    ) {
+      return false;
+    }
+    if (
+      meOnly &&
+      (myMembership === undefined || !task.assignee_ids.includes(myMembership))
+    ) {
+      return false;
+    }
+    if (
+      !meOnly &&
+      assignee !== "all" &&
+      !task.assignee_ids.includes(Number(assignee))
+    ) {
+      return false;
+    }
+    if (selectedTags.length > 0) {
+      const taskTags = extractTaskTags(task);
+      if (!taskTags.some((t) => selectedTags.includes(t.key))) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const hasActiveFilters = Boolean(
+    search ||
+      category !== "all" ||
+      selectedPriorities.length > 0 ||
+      meOnly ||
+      assignee !== "all" ||
+      selectedTags.length > 0,
+  );
+
+  const activeFilterPills = useMemo(() => {
+    const pills: { key: string; label: string; onClear: () => void }[] = [];
+    if (category !== "all") {
+      pills.push({
+        key: "category",
+        label: BOARD_CATEGORIES[Number(category)] ?? "Status",
+        onClear: () => setCategory("all"),
+      });
+    }
+    for (const p of selectedPriorities) {
+      pills.push({
+        key: `priority-${p}`,
+        label: `${p.charAt(0).toUpperCase()}${p.slice(1)}`,
+        onClear: () =>
+          setSelectedPriorities((prev) => prev.filter((item) => item !== p)),
+      });
+    }
+    for (const tagVal of selectedTags) {
+      const tagLabel =
+        boardTagOptions.find((t) => t.value === tagVal)?.label ?? tagVal;
+      pills.push({
+        key: `tag-${tagVal}`,
+        label: `#${tagLabel}`,
+        onClear: () =>
+          setSelectedTags((prev) => prev.filter((item) => item !== tagVal)),
+      });
+    }
+    if (selectedAssigneeMember && !meOnly) {
+      pills.push({
+        key: "assignee",
+        label: selectedAssigneeMember.user.full_name,
+        onClear: () => setAssignee("all"),
+      });
+    }
+    return pills;
+  }, [
+    category,
+    selectedPriorities,
+    selectedTags,
+    boardTagOptions,
+    selectedAssigneeMember,
+    meOnly,
+  ]);
+
+  const listSections = useMemo(() => {
+    const built = columns.map((column) => {
+      const matchingTasks = visible.filter((task) => task.column === column.id);
+      const isCollapsed = Boolean(collapsedColumns[column.id]);
+      return {
+        ...column,
+        totalMatching: matchingTasks.length,
+        isCollapsed,
+        data: isCollapsed ? [] : matchingTasks,
+      };
+    });
+    return hasActiveFilters
+      ? built.filter((sec) => sec.totalMatching > 0)
+      : built;
+  }, [columns, visible, collapsedColumns, hasActiveFilters]);
+
+  function toggleColumnCollapsed(columnId: number) {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setCollapsedColumns((prev) => ({
+      ...prev,
+      [columnId]: !prev[columnId],
+    }));
+  }
+
   const done = tasks.filter(
     (task) =>
       !task.parent &&
@@ -224,11 +562,12 @@ function BoardWorkspace({
         DONE_COLUMN_CATEGORY,
   ).length;
   const columnWidth = Math.min(324, Math.max(272, width - 52));
-  const activeFilterCount = [
-    category !== "all",
-    priority !== "all",
-    assignee !== "all",
-  ].filter(Boolean).length;
+  const activeFilterCount = activeFilterPills.length;
+  const isUrgentHighPreset =
+    selectedPriorities.length === 2 &&
+    selectedPriorities.includes("urgent") &&
+    selectedPriorities.includes("high");
+
   const pending = update.isPending || deleteTask.isPending;
   const actionTask = tasks.find((task) => task.id === taskActionsId);
   const actionColumnTasks = actionTask
@@ -237,11 +576,14 @@ function BoardWorkspace({
   const actionIndex = actionColumnTasks.findIndex(
     (task) => task.id === taskActionsId,
   );
+
   function refresh() {
     void boardQuery.refetch();
     void columnsQuery.refetch();
     void tasksQuery.refetch();
+    void boardTagsQuery.refetch();
   }
+
   function openTask(task: BoardTask) {
     router.push({
       pathname: "/boards/[boardId]/tasks/[taskId]",
@@ -253,6 +595,7 @@ function BoardWorkspace({
       },
     });
   }
+
   function move(task: BoardTask, target: number, position = 0) {
     if (!canEdit || pending) return;
     const targetCol = columns.find((column) => column.id === target);
@@ -286,6 +629,7 @@ function BoardWorkspace({
       },
     );
   }
+
   return (
     <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
@@ -411,7 +755,7 @@ function BoardWorkspace({
                           "text-xs",
                           active
                             ? "font-semibold text-white"
-                            : "font-medium text-muted-foreground",
+                            : "font-medium text-foreground",
                         )}
                       >
                         {entry.label}
@@ -517,6 +861,46 @@ function BoardWorkspace({
                 </Button>
               ) : null}
             </View>
+
+            {activeFilterPills.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName="flex-row items-center gap-1.5 pt-0.5"
+              >
+                {activeFilterPills.map((pill) => (
+                  <Pressable
+                    key={pill.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${pill.label} filter`}
+                    onPress={pill.onClear}
+                    className="flex-row items-center gap-1 rounded-full border border-pastel-info-border bg-pastel-info px-2.5 py-1 active:opacity-75"
+                  >
+                    <Text className="text-xs font-semibold text-primary">
+                      {pill.label}
+                    </Text>
+                    <Icon as={X} size={11} className="text-primary" />
+                  </Pressable>
+                ))}
+                {activeFilterPills.length > 1 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setCategory("all");
+                      setSelectedPriorities([]);
+                      setAssignee("all");
+                      setSelectedTags([]);
+                    }}
+                    className="px-2 py-1"
+                  >
+                    <Text className="text-xs font-semibold text-muted-foreground">
+                      Clear all
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </ScrollView>
+            ) : null}
+
             {searchOpen || search.length > 0 ? (
               <View className="h-10 flex-row items-center gap-2 rounded-xl border border-pastel-info-border bg-pastel-info/20 px-3">
                 <Icon as={Search} size={15} className="text-primary" />
@@ -566,6 +950,7 @@ function BoardWorkspace({
               </Button>
             ) : null}
           </View>
+
           {boardQuery.isLoading || tasksQuery.isLoading ? null : view === "board" ? (
             <BoardKanban
               columns={columns}
@@ -576,13 +961,7 @@ function BoardWorkspace({
               canEdit={canEdit}
               pending={pending}
               refreshing={tasksQuery.isRefetching}
-              hasActiveFilters={Boolean(
-                search ||
-                  category !== "all" ||
-                  priority !== "all" ||
-                  meOnly ||
-                  assignee !== "all",
-              )}
+              hasActiveFilters={hasActiveFilters}
               onRefresh={refresh}
               onOpenTask={openTask}
               onTaskActions={(item) => {
@@ -594,17 +973,29 @@ function BoardWorkspace({
             />
           ) : (
             <SectionList
-              sections={columns.map((column) => ({
-                ...column,
-                data: visible.filter((task) => task.column === column.id),
-              }))}
+              sections={listSections}
               keyExtractor={(task) => String(task.id)}
-              contentContainerClassName="gap-3 p-4 pb-8"
+              contentContainerClassName="gap-2.5 px-4 pt-3.5"
+              contentContainerStyle={{
+                paddingBottom: Math.max(insets.bottom, 16) + 28,
+              }}
               stickySectionHeadersEnabled={false}
+              showsVerticalScrollIndicator={false}
               refreshControl={
                 <RefreshControl
                   refreshing={tasksQuery.isRefetching}
                   onRefresh={refresh}
+                />
+              }
+              ListEmptyComponent={
+                <EmptyState
+                  icon={List}
+                  title="No matching tasks"
+                  description={
+                    hasActiveFilters
+                      ? "Try clearing your search or filters to see all tasks."
+                      : "Create a column or add a task to get started."
+                  }
                 />
               }
               renderItem={({ item, section }) => (
@@ -621,39 +1012,73 @@ function BoardWorkspace({
                 />
               )}
               renderSectionHeader={({ section: column }) => (
-                <View className="flex-row items-center gap-2 py-2">
-                  <View
-                    style={{ backgroundColor: column.color }}
-                    className="size-2.5 rounded-full"
-                  />
-                  <Text className="flex-1 font-semibold">{column.name}</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {column.data.length}
-                  </Text>
+                <View className="mt-1 flex-row items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 shadow-xs shadow-black/5">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${column.isCollapsed ? "Expand" : "Collapse"} ${column.name}`}
+                    onPress={() => toggleColumnCollapsed(column.id)}
+                    className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75"
+                  >
+                    <View className="size-6 items-center justify-center rounded-full bg-secondary">
+                      <Icon
+                        as={column.isCollapsed ? ChevronRight : ChevronDown}
+                        size={14}
+                        className="text-muted-foreground"
+                      />
+                    </View>
+                    <View
+                      style={{ backgroundColor: column.color ?? "#94a3b8" }}
+                      className="size-2.5 shrink-0 rounded-full"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      className="shrink text-sm font-bold text-foreground"
+                    >
+                      {column.name}
+                    </Text>
+                    <View className="min-w-5 items-center justify-center overflow-hidden rounded-[999px] bg-muted px-2 py-0.5">
+                      <Text className="text-micro font-bold text-muted-foreground">
+                        {column.totalMatching}
+                      </Text>
+                    </View>
+                  </Pressable>
+
                   {canEdit ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
+                    <Pressable
+                      accessibilityRole="button"
                       accessibilityLabel={`Add task to ${column.name}`}
                       onPress={() => setCreateColumn(column.id)}
+                      className="h-7 flex-row items-center gap-1 overflow-hidden rounded-full bg-pastel-info px-2.5 active:opacity-80"
                     >
-                      <Icon as={Plus} size={17} />
-                    </Button>
+                      <Icon as={Plus} size={12} className="text-primary" />
+                      <Text className="text-micro font-bold text-primary">
+                        Add
+                      </Text>
+                    </Pressable>
                   ) : null}
                 </View>
               )}
               renderSectionFooter={({ section }) =>
-                !section.data.length ? (
-                  <Text className="p-3 text-xs text-muted-foreground">
-                    No matching tasks
-                  </Text>
+                !section.isCollapsed && section.totalMatching === 0 ? (
+                  <Pressable
+                    disabled={!canEdit}
+                    onPress={() => canEdit && setCreateColumn(section.id)}
+                    className="items-center justify-center rounded-2xl border border-dashed border-border/80 bg-card/50 px-4 py-3.5 active:bg-secondary/40"
+                  >
+                    <Text className="text-xs font-medium text-muted-foreground">
+                      {canEdit
+                        ? `No tasks in ${section.name} · Tap + Add`
+                        : `No tasks in ${section.name}`}
+                    </Text>
+                  </Pressable>
                 ) : null
               }
             />
           )}
         </View>
       </View>
-      <Dialog
+
+            <Dialog
         open={!!actionTask}
         onOpenChange={(open) => {
           if (!open && !pending) setTaskActionsId(undefined);
@@ -751,54 +1176,502 @@ function BoardWorkspace({
           ) : null}
         </DialogContent>
       </Dialog>
-      <FilterSheet
-        open={filtersOpen}
-        onOpenChange={setFiltersOpen}
-        title="Filter tasks"
-        activeCount={activeFilterCount}
-        onReset={() => {
-          setCategory("all");
-          setPriority("all");
-          setAssignee("all");
-          setMeOnly(false);
-          setSearch("");
+
+      {/* Upgraded Filter Bottom Sheet (Clean Flat Surface, No Nested Boxes) */}
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <DialogContent variant="sheet" className="gap-0 px-5 pt-2.5">
+          <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
+            <View className="flex-row items-center gap-3">
+              <View className="size-10 items-center justify-center rounded-2xl bg-brand-navy">
+                <Icon
+                  as={SlidersHorizontal}
+                  size={17}
+                  className="text-white"
+                />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <View className="flex-row items-center gap-2">
+                  <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+                    Filter tasks
+                  </DialogTitle>
+                  {activeFilterCount + (meOnly ? 1 : 0) > 0 ? (
+                    <View className="rounded-full bg-pastel-info px-2 py-0.5">
+                      <Text className="text-xs font-bold text-primary">
+                        {activeFilterCount + (meOnly ? 1 : 0)} active
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text className="text-xs text-muted-foreground">
+                  Refine cards by focus, assignee, status, priority, or tag
+                </Text>
+              </View>
+            </View>
+          </DialogHeader>
+
+          <SheetScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="py-1"
+          >
+            {/* 1. Quick Focus */}
+            <View className="gap-2.5 border-b border-border/50 py-3.5">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Quick focus
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: meOnly }}
+                  onPress={() => {
+                    setMeOnly((prev) => !prev);
+                    if (!meOnly) setAssignee("all");
+                  }}
+                  className={cn(
+                    "flex-row items-center gap-2 rounded-full border px-3 py-1.5",
+                    meOnly
+                      ? "border-brand-navy bg-brand-navy"
+                      : "border-border/80 bg-secondary/40",
+                  )}
+                >
+                  <Avatar
+                    alt={myName}
+                    className={cn(
+                      "size-4 border",
+                      meOnly ? "border-white/50" : "border-pastel-info-border",
+                    )}
+                  >
+                    {myAvatarUri ? (
+                      <AvatarImage source={{ uri: myAvatarUri }} />
+                    ) : null}
+                    <AvatarFallback
+                      className={meOnly ? "bg-white/20" : "bg-pastel-info"}
+                    >
+                      <Text
+                        className={cn(
+                          "text-[9px] font-bold",
+                          meOnly ? "text-white" : "text-primary",
+                        )}
+                      >
+                        {myInitials}
+                      </Text>
+                    </AvatarFallback>
+                  </Avatar>
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      meOnly ? "text-white" : "text-foreground",
+                    )}
+                  >
+                    Assigned to me
+                  </Text>
+                  {meOnly ? (
+                    <Icon as={Check} size={12} className="text-white" />
+                  ) : null}
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isUrgentHighPreset }}
+                  onPress={() =>
+                    setSelectedPriorities(
+                      isUrgentHighPreset ? [] : ["urgent", "high"],
+                    )
+                  }
+                  className={cn(
+                    "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                    isUrgentHighPreset
+                      ? "border-destructive bg-destructive"
+                      : "border-border/80 bg-secondary/40",
+                  )}
+                >
+                  <Icon
+                    as={Flame}
+                    size={13}
+                    className={
+                      isUrgentHighPreset ? "text-white" : "text-destructive"
+                    }
+                  />
+                  <Text
+                    className={cn(
+                      "text-xs font-semibold",
+                      isUrgentHighPreset ? "text-white" : "text-foreground",
+                    )}
+                  >
+                    Urgent & High
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {/* 2. Assignee (Opens Bottom Sheet) */}
+            <View className="gap-2 border-b border-border/50 py-3.5">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Assignee
+                </Text>
+                {selectedAssigneeMember ? (
+                  <Pressable onPress={() => setAssignee("all")} hitSlop={8}>
+                    <Text className="text-xs font-semibold text-primary">
+                      Clear
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Assignee"
+                onPress={() => {
+                  setAssigneeSearch("");
+                  setFiltersOpen(false);
+                  requestAnimationFrame(() => setAssigneeSheetOpen(true));
+                }}
+                className={cn(
+                  "h-11 flex-row items-center justify-between gap-2.5 rounded-xl border px-3.5 active:opacity-80",
+                  selectedAssigneeMember
+                    ? "border-primary/45 bg-pastel-info/30"
+                    : "border-input bg-secondary/35",
+                )}
+              >
+                {selectedAssigneeMember ? (
+                  <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+                    <BoardAvatars people={[selectedAssigneeMember.user]} />
+                    <Text
+                      numberOfLines={1}
+                      className="flex-1 text-sm font-semibold text-foreground"
+                    >
+                      {selectedAssigneeMember.user.full_name}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text className="flex-1 text-sm text-muted-foreground">
+                    All assignees ({members.length})
+                  </Text>
+                )}
+                <Icon
+                  as={ChevronDown}
+                  size={16}
+                  className="text-muted-foreground"
+                />
+              </Pressable>
+            </View>
+
+            {/* 3. Status Category */}
+            <View className="gap-2.5 border-b border-border/50 py-3.5">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Status category
+                </Text>
+                {category !== "all" ? (
+                  <Pressable onPress={() => setCategory("all")} hitSlop={8}>
+                    <Text className="text-xs font-semibold text-primary">
+                      Clear
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <View className="flex-row flex-wrap gap-2">
+                {BOARD_CATEGORIES.map((label, index) => {
+                  const val = String(index);
+                  const active = category === val;
+                  return (
+                    <Pressable
+                      key={val}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setCategory(active ? "all" : val)}
+                      className={cn(
+                        "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                        active
+                          ? "border-brand-navy bg-brand-navy"
+                          : "border-border/80 bg-secondary/40",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-xs font-semibold",
+                          active ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {label}
+                      </Text>
+                      {active ? (
+                        <Icon as={Check} size={12} className="text-white" />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 4. Priority */}
+            <View className="gap-2.5 border-b border-border/50 py-3.5">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Priority
+                </Text>
+                {selectedPriorities.length > 0 ? (
+                  <Pressable
+                    onPress={() => setSelectedPriorities([])}
+                    hitSlop={8}
+                  >
+                    <Text className="text-xs font-semibold text-primary">
+                      Clear ({selectedPriorities.length})
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <View className="flex-row flex-wrap gap-2">
+                {PRIORITY_OPTIONS.map((item) => {
+                  const active = selectedPriorities.includes(item.value);
+                  return (
+                    <Pressable
+                      key={item.value}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => togglePriority(item.value)}
+                      className={cn(
+                        "flex-row items-center gap-2 rounded-full border px-3.5 py-1.5",
+                        active
+                          ? item.activeClass
+                          : "border-border/80 bg-secondary/40",
+                      )}
+                    >
+                      <View
+                        className={cn(
+                          "size-2 rounded-full",
+                          active ? "bg-white" : item.dot,
+                        )}
+                      />
+                      <Text
+                        className={cn(
+                          "text-xs font-semibold",
+                          active ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {item.label}
+                      </Text>
+                      {active ? (
+                        <Icon as={Check} size={12} className="text-white" />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 5. Tags */}
+            <View className="gap-2.5 py-3.5">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Tags
+                </Text>
+                {selectedTags.length > 0 ? (
+                  <Pressable onPress={() => setSelectedTags([])} hitSlop={8}>
+                    <Text className="text-xs font-semibold text-primary">
+                      Clear ({selectedTags.length})
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {boardTagOptions.length > 0 ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {boardTagOptions.map((tag) => {
+                    const active = selectedTags.includes(tag.value);
+                    return (
+                      <Pressable
+                        key={tag.value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => toggleTag(tag.value)}
+                        className={cn(
+                          "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
+                          active
+                            ? "border-brand-navy bg-brand-navy"
+                            : "border-border/80 bg-secondary/40",
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            "text-xs font-semibold",
+                            active ? "text-white" : "text-foreground",
+                          )}
+                        >
+                          {tag.label}
+                        </Text>
+                        {active ? (
+                          <Icon as={Check} size={12} className="text-white" />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text className="text-xs text-muted-foreground">
+                  {boardTagsQuery.isLoading
+                    ? "Loading board tags..."
+                    : "No tags added to this board yet."}
+                </Text>
+              )}
+            </View>
+          </SheetScrollView>
+
+          <View className="flex-row gap-2.5 border-t border-border/70 pt-3">
+            <Button
+              variant="outline"
+              className="h-11 rounded-xl border-border/80 px-4"
+              onPress={() => {
+                setCategory("all");
+                setSelectedPriorities([]);
+                setAssignee("all");
+                setSelectedTags([]);
+                setMeOnly(false);
+                setSearch("");
+              }}
+            >
+              <Text className="text-sm font-semibold text-muted-foreground">
+                Clear filters
+              </Text>
+            </Button>
+            <Button
+              variant="navy"
+              className="h-11 flex-1 rounded-xl"
+              onPress={() => setFiltersOpen(false)}
+            >
+              <Text className="text-sm font-semibold text-white">
+                Show {visible.length} {visible.length === 1 ? "task" : "tasks"}
+              </Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bottom-Sheet Assignee Picker */}
+      <Dialog
+        open={assigneeSheetOpen}
+        onOpenChange={(open) => {
+          setAssigneeSheetOpen(open);
+          if (!open) {
+            requestAnimationFrame(() => setFiltersOpen(true));
+          }
         }}
-        resetLabel="Clear filters"
-        applyLabel="Apply filters"
       >
-        <FilterChipGroup
-          label="Status category"
-          value={category}
-          options={BOARD_CATEGORIES.map((label, index) => ({
-            value: String(index),
-            label,
-          }))}
-          onChange={setCategory}
-        />
-        <FilterChipGroup
-          label="Priority"
-          value={priority}
-          options={[
-            { value: "urgent", label: "Urgent" },
-            { value: "high", label: "High" },
-            { value: "low", label: "Low" },
-          ]}
-          onChange={setPriority}
-        />
-        <FilterSelect
-          label="Assignee"
-          accessibilityLabel="Assignee"
-          value={assignee}
-          options={members.map((member) => ({
-            value: String(member.id),
-            label: member.user.full_name,
-          }))}
-          onChange={(value) => {
-            setAssignee(value);
-            setMeOnly(false);
-          }}
-        />
-      </FilterSheet>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-2.5">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+            <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+              Assignee
+            </DialogTitle>
+            <Text className="text-xs text-muted-foreground">
+              Filter tasks by board member
+            </Text>
+          </DialogHeader>
+
+          <View className="h-10 flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
+            <Icon as={Search} size={15} className="text-muted-foreground" />
+            <Input
+              accessibilityLabel="Search assignees"
+              placeholder="Search members..."
+              value={assigneeSearch}
+              onChangeText={setAssigneeSearch}
+              className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+            />
+            {assigneeSearch.length > 0 ? (
+              <Pressable
+                onPress={() => setAssigneeSearch("")}
+                className="size-6 items-center justify-center rounded-full bg-secondary"
+              >
+                <Icon as={X} size={12} className="text-muted-foreground" />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <SheetScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="pb-2"
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: assignee === "all" && !meOnly }}
+              onPress={() => {
+                setAssignee("all");
+                setMeOnly(false);
+                setAssigneeSheetOpen(false);
+              }}
+              className="flex-row items-center justify-between border-b border-border/50 py-3 active:opacity-75"
+            >
+              <Text
+                className={cn(
+                  "text-sm",
+                  assignee === "all" && !meOnly
+                    ? "font-bold text-primary"
+                    : "font-semibold text-foreground",
+                )}
+              >
+                All assignees
+              </Text>
+              {assignee === "all" && !meOnly ? (
+                <Icon as={Check} size={16} className="text-primary" />
+              ) : null}
+            </Pressable>
+
+            {filteredSheetMembers.map((member) => {
+              const selected = !meOnly && assignee === String(member.id);
+              const roleMeta = roleBadgeMeta(member.role);
+              return (
+                <Pressable
+                  key={member.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    setAssignee(String(member.id));
+                    setMeOnly(false);
+                    setAssigneeSheetOpen(false);
+                  }}
+                  className="flex-row items-center justify-between gap-3 border-b border-border/50 py-3 active:opacity-75"
+                >
+                  <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                    <BoardAvatars people={[member.user]} />
+                    <View className="min-w-0 flex-1">
+                      <Text
+                        numberOfLines={1}
+                        className={cn(
+                          "text-sm",
+                          selected
+                            ? "font-bold text-primary"
+                            : "font-semibold text-foreground",
+                        )}
+                      >
+                        {member.user.full_name}
+                      </Text>
+                      {member.user.email ? (
+                        <Text
+                          numberOfLines={1}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {member.user.email}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-micro font-medium text-muted-foreground">
+                      {roleMeta.label}
+                    </Text>
+                    {selected ? (
+                      <Icon as={Check} size={16} className="text-primary" />
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </SheetScrollView>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
         <DialogContent variant="sheet" className="gap-3 px-5 pb-5 pt-2.5">
           <View className="mx-auto h-1 w-10 rounded-full bg-border" />
@@ -807,33 +1680,33 @@ function BoardWorkspace({
               Board activity
             </DialogTitle>
           </DialogHeader>
-          <ScrollView
-            style={{ maxHeight: Math.max(260, height * 0.62) }}
+          <SheetScrollView
+            nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerClassName="gap-3 py-1"
             {...activityScroll.scrollViewProps}
           >
-            <ApiFeedback
-              error={activity.error}
-              loading={activity.isLoading}
-              skeletonVariant="compact"
-            />
-            <ActivityGroupList
-              items={
-                activity.data?.pages.flatMap((page) => page.results) ?? []
-              }
-              showEmpty={!activity.isLoading && !activity.isError}
-            />
-            <LoadMore {...activity} />
-          </ScrollView>
+            <View onStartShouldSetResponder={() => true} className="gap-3">
+              <ApiFeedback
+                error={activity.error}
+                loading={activity.isLoading}
+                skeletonVariant="compact"
+              />
+              <ActivityGroupList
+                items={
+                  activity.data?.pages.flatMap((page) => page.results) ?? []
+                }
+                showEmpty={!activity.isLoading && !activity.isError}
+              />
+              <LoadMore {...activity} />
+            </View>
+          </SheetScrollView>
         </DialogContent>
       </Dialog>
+
       <Dialog open={membersOpen} onOpenChange={setMembersOpen}>
-        <DialogContent
-          variant="sheet"
-          className="gap-0 px-5 pb-5 pt-2.5"
-        >
+        <DialogContent variant="sheet" className="gap-0 px-5 pb-5 pt-2.5">
           <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
           <DialogHeader className="border-b border-border/70 pb-3.5 pr-10 text-left">
             <View className="flex-row items-center gap-3">
@@ -885,198 +1758,201 @@ function BoardWorkspace({
               </View>
             </View>
           </DialogHeader>
-          <ScrollView
-            style={{ maxHeight: Math.max(280, height * 0.64) }}
+          <SheetScrollView
+            nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3.5 py-3.5"
+            contentContainerClassName="gap-4 py-3.5"
           >
-            <View className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-              <View className="flex-row items-center justify-between border-b border-border/60 bg-secondary/45 px-3.5 py-2.5">
-                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Team members
-                </Text>
-                <Text className="text-xs font-semibold text-muted-foreground">
-                  {members.length} total
-                </Text>
-              </View>
-              {members.map((member, index) => (
-                <MemberAccessRow
-                  key={member.id}
-                  member={member}
-                  isCurrentUser={
-                    Boolean(authEmail) &&
-                    member.user.email?.toLowerCase() === authEmail.toLowerCase()
-                  }
-                  showDivider={index > 0}
-                />
-              ))}
-            </View>
-
-            {board?.my_role === "owner" ? (
-              <View className="gap-3 rounded-2xl border border-warning/30 bg-pastel-warning/40 p-3.5">
-                <View className="flex-row items-center gap-2.5">
-                  <View className="size-8 items-center justify-center rounded-xl bg-pastel-warning">
-                    <Icon
-                      as={ArrowRightLeft}
-                      size={15}
-                      className="text-warning"
-                    />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-bold text-foreground">
-                      Transfer ownership
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">
-                      Hand over full board control to another member
-                    </Text>
-                  </View>
+            <View onStartShouldSetResponder={() => true} className="gap-4">
+              <View className="gap-1">
+                <View className="flex-row items-center justify-between pb-1">
+                  <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Team members
+                  </Text>
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {members.length} total
+                  </Text>
                 </View>
+                {members.map((member, index) => (
+                  <MemberAccessRow
+                    key={member.id}
+                    member={member}
+                    isCurrentUser={
+                      Boolean(authEmail) &&
+                      member.user.email?.toLowerCase() ===
+                        authEmail.toLowerCase()
+                    }
+                    showDivider={index > 0}
+                  />
+                ))}
+              </View>
 
-                {members.some((member) => member.role !== "owner") ? (
-                  <>
-                    <Select
-                      onValueChange={(option) =>
-                        setTransferTo(Number(option?.value))
-                      }
-                    >
-                      <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background">
-                        <SelectValue placeholder="Choose new owner" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {members
-                          .filter((member) => member.role !== "owner")
-                          .map((member) => (
-                            <SelectItem
-                              key={member.id}
-                              value={String(member.user.id)}
-                              label={member.user.full_name}
-                            />
-                          ))}
-                      </SelectContent>
-                    </Select>
-
-                    <View className="gap-1.5">
-                      <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        After transfer
-                      </Text>
-                      <View className="flex-row gap-1 rounded-xl border border-border/70 bg-background/90 p-1">
-                        <Button
-                          key={`stay-${transferMode === "stay_admin" ? "on" : "off"}`}
-                          variant="ghost"
-                          size="sm"
-                          className={cn(
-                            "h-9 flex-1 rounded-lg",
-                            transferMode === "stay_admin" && "bg-brand-navy",
-                          )}
-                          onPress={() => setTransferMode("stay_admin")}
-                        >
-                          <Text
-                            className={cn(
-                              "text-xs font-semibold",
-                              transferMode === "stay_admin"
-                                ? "text-white"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            Stay as admin
-                          </Text>
-                        </Button>
-                        <Button
-                          key={`leave-${transferMode === "leave" ? "on" : "off"}`}
-                          variant="ghost"
-                          size="sm"
-                          className={cn(
-                            "h-9 flex-1 rounded-lg",
-                            transferMode === "leave" && "bg-destructive",
-                          )}
-                          onPress={() => setTransferMode("leave")}
-                        >
-                          <Text
-                            className={cn(
-                              "text-xs font-semibold",
-                              transferMode === "leave"
-                                ? "text-destructive-foreground"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            Leave board
-                          </Text>
-                        </Button>
-                      </View>
+              {board?.my_role === "owner" ? (
+                <View className="gap-3 border-t border-border/70 pt-3.5">
+                  <View className="flex-row items-center gap-2.5">
+                    <View className="size-8 items-center justify-center rounded-xl bg-pastel-warning">
+                      <Icon
+                        as={ArrowRightLeft}
+                        size={15}
+                        className="text-warning"
+                      />
                     </View>
-
-                    {transferTo ? (
-                      <ConfirmAction
-                        title="Transfer board ownership?"
-                        description="The selected member will become the owner."
-                        triggerVariant="outline"
-                        triggerSize="default"
-                        triggerClassName="h-11 rounded-xl border-0 bg-brand-navy"
-                        triggerTextClassName="font-semibold text-white"
-                        onConfirm={async () => {
-                          await transfer.mutateAsync({
-                            new_owner: transferTo,
-                            mode: transferMode,
-                          });
-                          setMembersOpen(false);
-                          if (transferMode === "leave") router.back();
-                        }}
-                      >
+                    <View className="flex-1">
+                      <Text className="text-sm font-bold text-foreground">
                         Transfer ownership
-                      </ConfirmAction>
-                    ) : null}
-                  </>
-                ) : (
-                  <View className="rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+                      </Text>
+                      <Text className="text-xs text-muted-foreground">
+                        Hand over full board control to another member
+                      </Text>
+                    </View>
+                  </View>
+
+                  {members.some((member) => member.role !== "owner") ? (
+                    <>
+                      <Select
+                        onValueChange={(option) =>
+                          setTransferTo(Number(option?.value))
+                        }
+                      >
+                        <SelectTrigger className="h-11 rounded-xl border-border/80 bg-background">
+                          <SelectValue placeholder="Choose new owner" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {members
+                            .filter((member) => member.role !== "owner")
+                            .map((member) => (
+                              <SelectItem
+                                key={member.id}
+                                value={String(member.user.id)}
+                                label={member.user.full_name}
+                              />
+                            ))}
+                        </SelectContent>
+                      </Select>
+
+                      <View className="gap-1.5">
+                        <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          After transfer
+                        </Text>
+                        <View className="flex-row gap-1 rounded-xl border border-border/70 bg-background/90 p-1">
+                          <Button
+                            key={`stay-${transferMode === "stay_admin" ? "on" : "off"}`}
+                            variant="ghost"
+                            size="sm"
+                            className={cn(
+                              "h-9 flex-1 rounded-lg",
+                              transferMode === "stay_admin" && "bg-brand-navy",
+                            )}
+                            onPress={() => setTransferMode("stay_admin")}
+                          >
+                            <Text
+                              className={cn(
+                                "text-xs font-semibold",
+                                transferMode === "stay_admin"
+                                  ? "text-white"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              Stay as admin
+                            </Text>
+                          </Button>
+                          <Button
+                            key={`leave-${transferMode === "leave" ? "on" : "off"}`}
+                            variant="ghost"
+                            size="sm"
+                            className={cn(
+                              "h-9 flex-1 rounded-lg",
+                              transferMode === "leave" && "bg-destructive",
+                            )}
+                            onPress={() => setTransferMode("leave")}
+                          >
+                            <Text
+                              className={cn(
+                                "text-xs font-semibold",
+                                transferMode === "leave"
+                                  ? "text-destructive-foreground"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              Leave board
+                            </Text>
+                          </Button>
+                        </View>
+                      </View>
+
+                      {transferTo ? (
+                        <ConfirmAction
+                          title="Transfer board ownership?"
+                          description="The selected member will become the owner."
+                          triggerVariant="outline"
+                          triggerSize="default"
+                          triggerClassName="h-11 rounded-xl border-0 bg-brand-navy"
+                          triggerTextClassName="font-semibold text-white"
+                          onConfirm={async () => {
+                            await transfer.mutateAsync({
+                              new_owner: transferTo,
+                              mode: transferMode,
+                            });
+                            setMembersOpen(false);
+                            if (transferMode === "leave") router.back();
+                          }}
+                        >
+                          Transfer ownership
+                        </ConfirmAction>
+                      ) : null}
+                    </>
+                  ) : (
                     <Text className="text-xs text-muted-foreground">
                       Add another member to this board before transferring
                       ownership.
                     </Text>
-                  </View>
-                )}
-              </View>
-            ) : null}
-
-            {canManage && permissions.can("pms.delete_board") ? (
-              <View className="gap-3 rounded-2xl border border-destructive/25 bg-destructive/10 p-3.5">
-                <View className="flex-row items-center gap-2.5">
-                  <View className="size-8 items-center justify-center rounded-xl bg-destructive/15">
-                    <Icon
-                      as={Trash2}
-                      size={15}
-                      className="text-destructive"
-                    />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-bold text-destructive">
-                      Danger zone
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">
-                      Permanently deletes this board, its columns, and all tasks
-                    </Text>
-                  </View>
+                  )}
                 </View>
-                <ConfirmAction
-                  title="Delete board?"
-                  description="This permanently deletes the board, its columns and tasks."
-                  triggerVariant="destructive"
-                  triggerSize="default"
-                  triggerClassName="h-11 rounded-xl"
-                  triggerTextClassName="font-semibold text-destructive-foreground"
-                  onConfirm={async () => {
-                    await deleteBoard.mutateAsync(boardId);
-                    setMembersOpen(false);
-                    router.back();
-                  }}
-                >
-                  Delete board
-                </ConfirmAction>
-              </View>
-            ) : null}
-          </ScrollView>
+              ) : null}
+
+              {canManage && permissions.can("pms.delete_board") ? (
+                <View className="gap-3 border-t border-border/70 pt-3.5">
+                  <View className="flex-row items-center gap-2.5">
+                    <View className="size-8 items-center justify-center rounded-xl bg-destructive/15">
+                      <Icon
+                        as={Trash2}
+                        size={15}
+                        className="text-destructive"
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-sm font-bold text-destructive">
+                        Danger zone
+                      </Text>
+                      <Text className="text-xs text-muted-foreground">
+                        Permanently deletes this board, its columns, and all
+                        tasks
+                      </Text>
+                    </View>
+                  </View>
+                  <ConfirmAction
+                    title="Delete board?"
+                    description="This permanently deletes the board, its columns and tasks."
+                    triggerVariant="destructive"
+                    triggerSize="default"
+                    triggerClassName="h-11 rounded-xl"
+                    triggerTextClassName="font-semibold text-destructive-foreground"
+                    onConfirm={async () => {
+                      await deleteBoard.mutateAsync(boardId);
+                      setMembersOpen(false);
+                      router.back();
+                    }}
+                  >
+                    Delete board
+                  </ConfirmAction>
+                </View>
+              ) : null}
+            </View>
+          </SheetScrollView>
         </DialogContent>
       </Dialog>
+
       {createColumn !== undefined ? (
         <BoardTaskForm
           unitId={unitId}
@@ -1137,8 +2013,8 @@ function MemberAccessRow({
   return (
     <View
       className={cn(
-        "flex-row items-center gap-3 px-3.5 py-3",
-        showDivider && "border-t border-border/60",
+        "flex-row items-center gap-3 py-2.5",
+        showDivider && "border-t border-border/50",
       )}
     >
       <BoardAvatars people={[member.user]} />
@@ -1152,17 +2028,12 @@ function MemberAccessRow({
           </Text>
           {isCurrentUser ? (
             <View className="rounded-md bg-pastel-info px-1.5 py-0.5">
-              <Text className="text-xs font-bold text-primary">
-                You
-              </Text>
+              <Text className="text-xs font-bold text-primary">You</Text>
             </View>
           ) : null}
         </View>
         {member.user.email ? (
-          <Text
-            numberOfLines={1}
-            className="text-xs text-muted-foreground"
-          >
+          <Text numberOfLines={1} className="text-xs text-muted-foreground">
             {member.user.email}
           </Text>
         ) : null}
@@ -1181,3 +2052,4 @@ function MemberAccessRow({
     </View>
   );
 }
+

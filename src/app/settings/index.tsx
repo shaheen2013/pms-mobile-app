@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  FolderKanban,
   KeyRound,
   Monitor,
   Moon,
@@ -17,9 +18,9 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { FeatureScreen } from "@/components/layout/feature-screen";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useBusinessUnitDashboard } from "@/lib/api/hooks/use-business-units";
@@ -53,6 +54,7 @@ export default function WorkspaceSettingsScreen() {
   const parsedUnitId = Number(selectedWorkspace.id);
   const unitId =
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : 0;
+  const insets = useSafeAreaInsets();
 
   const dashboard = useBusinessUnitDashboard(unitId || undefined);
   const { can, isReady, roleName, isSuperuser } = useUnitPermissions(unitId);
@@ -164,35 +166,37 @@ export default function WorkspaceSettingsScreen() {
       label: "Trash & Restore",
       subtitle: "Recover deleted tasks within 30 days",
       icon: Trash2,
-      iconBg: "bg-destructive/10",
+      iconBg: "bg-destructive/12",
       iconColor: "text-destructive",
       onPress: () => router.push("/trash"),
     },
   ];
 
   const roleBadge = roleName?.trim() || (isSuperuser ? "Superuser" : "Member");
+  const activeProductCount = dashboard.data?.total_active_projects;
+  const memberCount = dashboard.data?.total_active_unit_members;
 
   function renderSection(title: string, rows: SettingsRow[]) {
     if (rows.length === 0) return null;
     return (
       <View className="gap-2">
-        <Text className="px-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <Text className="px-0.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
           {title}
         </Text>
-        <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-none">
+        <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
           {rows.map((row, idx) => (
             <Pressable
               key={row.key}
               accessibilityRole="button"
               onPress={row.onPress}
               className={cn(
-                "flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50",
+                "flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50",
                 idx > 0 && "border-t border-border/60",
               )}
             >
               <View
                 className={cn(
-                  "size-9 items-center justify-center rounded-xl",
+                  "size-9 shrink-0 items-center justify-center rounded-xl",
                   row.iconBg,
                 )}
               >
@@ -201,7 +205,7 @@ export default function WorkspaceSettingsScreen() {
               <View className="min-w-0 flex-1 gap-0.5">
                 <Text
                   numberOfLines={1}
-                  className="text-sm font-semibold text-foreground"
+                  className="text-sm font-bold text-foreground"
                 >
                   {row.label}
                 </Text>
@@ -221,7 +225,7 @@ export default function WorkspaceSettingsScreen() {
               />
             </Pressable>
           ))}
-        </Card>
+        </View>
       </View>
     );
   }
@@ -233,7 +237,10 @@ export default function WorkspaceSettingsScreen() {
     >
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="gap-4 px-4 pb-8 pt-5"
+        contentContainerClassName="gap-4 px-4 pt-4"
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom, 16) + 28,
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -242,55 +249,81 @@ export default function WorkspaceSettingsScreen() {
           />
         }
       >
-        {/* Workspace Overview Card */}
-        <Card className="gap-3 rounded-2xl border-pastel-info-border bg-pastel-info/35 p-4 shadow-none">
-          <View className="flex-row items-center gap-3">
-            <View className="size-11 items-center justify-center rounded-xl bg-brand-navy">
-              <Icon as={Building2} size={20} className="text-white" />
+        {/* 2-Band Light-Themed Workspace Overview Card */}
+        <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
+          <View className="flex-row items-center justify-between gap-3 px-4 pb-3.5 pt-3.5">
+            <View className="min-w-0 flex-1 flex-row items-center gap-3">
+              <View className="size-10 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                <Icon as={Building2} size={19} className="text-primary" />
+              </View>
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text
+                  numberOfLines={1}
+                  className="text-base font-extrabold text-foreground"
+                >
+                  {selectedWorkspace.name || "Workspace"}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-xs text-muted-foreground"
+                >
+                  Active business unit
+                </Text>
+              </View>
             </View>
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text
-                numberOfLines={1}
-                className="text-base font-bold text-foreground"
-              >
-                {selectedWorkspace.name || "Workspace"}
-              </Text>
-              <Text className="text-xs text-muted-foreground">
-                {dashboard.data
-                  ? `${dashboard.data.total_active_projects} active products · ${dashboard.data.total_active_unit_members} members`
-                  : "Active business unit"}
-              </Text>
-            </View>
-            <Badge
-              variant="secondary"
-              className="rounded-full border-0 bg-card px-2.5 py-1"
-            >
-              <Text className="text-micro font-semibold text-primary">
+
+            <View className="shrink-0 overflow-hidden rounded-[999px] bg-pastel-info px-2.5 py-1">
+              <Text className="bg-transparent text-micro font-bold text-primary">
                 {roleBadge}
               </Text>
-            </Badge>
+            </View>
           </View>
-        </Card>
+
+          {dashboard.data ? (
+            <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
+              <View className="flex-row items-center gap-1.5">
+                <Icon
+                  as={FolderKanban}
+                  size={11}
+                  className="text-muted-foreground"
+                />
+                <Text className="text-micro font-medium text-muted-foreground">
+                  {activeProductCount}{" "}
+                  {activeProductCount === 1
+                    ? "active project"
+                    : "active projects"}
+                </Text>
+              </View>
+
+              <View className="flex-row items-center gap-1.5">
+                <Icon as={Users} size={11} className="text-muted-foreground" />
+                <Text className="text-micro font-semibold text-foreground">
+                  {memberCount} {memberCount === 1 ? "member" : "members"}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
 
         {renderSection("Team & Access", accessRows)}
         {renderSection("Workspace Tools", workspaceToolRows)}
 
         {/* Notifications & Appearance */}
         <View className="gap-2">
-          <Text className="px-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Text className="px-0.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Preferences
           </Text>
-          <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-none">
+          <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push("/notification-preferences")}
-              className="flex-row items-center gap-3 px-4 py-3 active:bg-secondary/50"
+              className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary/50"
             >
-              <View className="size-9 items-center justify-center rounded-xl bg-pastel-info">
+              <View className="size-9 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
                 <Icon as={Bell} size={17} className="text-primary" />
               </View>
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-sm font-semibold text-foreground">
+                <Text className="text-sm font-bold text-foreground">
                   Notification Preferences
                 </Text>
                 <Text className="text-xs text-muted-foreground">
@@ -305,7 +338,7 @@ export default function WorkspaceSettingsScreen() {
             </Pressable>
 
             <View className="gap-2.5 border-t border-border/60 px-4 py-3.5">
-              <Text className="text-xs font-semibold text-muted-foreground">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Appearance
               </Text>
               <View className="flex-row rounded-xl border border-border/70 bg-secondary/70 p-1">
@@ -325,7 +358,9 @@ export default function WorkspaceSettingsScreen() {
                       <Icon
                         as={opt.icon}
                         size={13}
-                        className={active ? "text-white" : "text-muted-foreground"}
+                        className={
+                          active ? "text-white" : "text-muted-foreground"
+                        }
                       />
                       <Text
                         className={cn(
@@ -340,7 +375,7 @@ export default function WorkspaceSettingsScreen() {
                 })}
               </View>
             </View>
-          </Card>
+          </View>
         </View>
       </ScrollView>
     </FeatureScreen>

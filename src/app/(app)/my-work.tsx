@@ -14,6 +14,7 @@ import {
   Clock3,
   FolderKanban,
   ListChecks,
+  Lock,
   MessageSquare,
   Search,
   SlidersHorizontal,
@@ -50,9 +51,14 @@ import {
 } from "@/features/dashboard/components/create-task-dialog";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
+import {
+  useBusinessUnitProjects,
+  useCurrentEmployee,
+} from "@/lib/api/hooks/use-business-units";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask, TaskPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/use-auth-store";
 
 type TaskSortKey =
   | "earliest_due"
@@ -174,34 +180,214 @@ function taskDueLabel(dueDate: string, today: string): string {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-function priorityPillStyle(priority?: string | null) {
+function priorityPillStyle(priority?: string | null, muted = false) {
   const val = (priority ?? "normal").toLowerCase();
+  const label =
+    val === "urgent"
+      ? "Urgent"
+      : val === "high"
+        ? "High"
+        : val === "low"
+          ? "Low"
+          : "Normal";
+
+  if (muted) {
+    return {
+      label,
+      bg: "bg-muted",
+      text: "text-muted-foreground",
+    };
+  }
+
   if (val === "urgent") {
     return {
-      label: "Urgent",
+      label,
       bg: "bg-destructive/12",
       text: "text-destructive",
     };
   }
   if (val === "high") {
     return {
-      label: "High",
+      label,
       bg: "bg-pastel-warning",
       text: "text-warning",
     };
   }
   if (val === "low") {
     return {
-      label: "Low",
+      label,
       bg: "bg-muted",
       text: "text-muted-foreground",
     };
   }
   return {
-    label: "Normal",
+    label,
     bg: "bg-pastel-info",
     text: "text-primary",
   };
+}
+
+interface SelfIdentity {
+  ids: Set<number>;
+  emails: Set<string>;
+  names: Set<string>;
+}
+
+function matchesSelfRecord(entry: unknown, self: SelfIdentity): boolean {
+  if (entry == null) return false;
+
+  if (typeof entry === "number" || typeof entry === "string") {
+    const num = Number(entry);
+    if (Number.isFinite(num) && num > 0 && self.ids.has(num)) return true;
+    if (typeof entry === "string") {
+      const lower = entry.trim().toLowerCase();
+      if (lower && (self.emails.has(lower) || self.names.has(lower))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (typeof entry === "object") {
+    const obj = entry as {
+      id?: number | string;
+      user_id?: number | string;
+      employee_id?: number | string;
+      member_id?: number | string;
+      email?: string;
+      full_name?: string;
+      name?: string;
+      user?: { id?: number | string; email?: string; full_name?: string };
+      member?: { id?: number | string; email?: string; full_name?: string };
+      employee?: { id?: number | string; email?: string; full_name?: string };
+    };
+
+    const idCandidates = [
+      obj.id,
+      obj.user_id,
+      obj.employee_id,
+      obj.member_id,
+      obj.user?.id,
+      obj.member?.id,
+      obj.employee?.id,
+    ];
+    for (const idVal of idCandidates) {
+      const num = Number(idVal);
+      if (Number.isFinite(num) && num > 0 && self.ids.has(num)) {
+        return true;
+      }
+    }
+
+    const emailCandidates = [
+      obj.email,
+      obj.user?.email,
+      obj.member?.email,
+      obj.employee?.email,
+    ];
+    for (const em of emailCandidates) {
+      if (typeof em === "string" && self.emails.has(em.trim().toLowerCase())) {
+        return true;
+      }
+    }
+
+    const nameCandidates = [
+      obj.full_name,
+      obj.name,
+      obj.user?.full_name,
+      obj.member?.full_name,
+      obj.employee?.full_name,
+    ];
+    for (const nm of nameCandidates) {
+      if (typeof nm === "string" && self.names.has(nm.trim().toLowerCase())) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function isUserAvailableInProject(
+  project: unknown,
+  self: SelfIdentity,
+): boolean {
+  if (!project || typeof project !== "object") return false;
+  const p = project as {
+    is_member?: boolean;
+    members?: unknown[];
+    team_members?: unknown[];
+    assignees?: unknown[];
+  };
+
+  if (typeof p.is_member === "boolean") {
+    return p.is_member;
+  }
+
+  const memberLists = [p.members, p.team_members, p.assignees].filter(
+    Array.isArray,
+  ) as unknown[][];
+
+  if (
+    memberLists.length > 0 &&
+    (self.ids.size > 0 || self.emails.size > 0 || self.names.size > 0)
+  ) {
+    return memberLists.some((list) =>
+      list.some((member) => matchesSelfRecord(member, self)),
+    );
+  }
+
+  return true;
+}
+
+function isTaskAssignedToMe(task: MyTask, self: SelfIdentity): boolean {
+  if (self.ids.size === 0 && self.emails.size === 0 && self.names.size === 0) {
+    return true;
+  }
+
+  const raw = task as MyTask & {
+    is_assigned_to_me?: boolean;
+    assigned_to_me?: boolean;
+    assignee_id?: number | string | null;
+    assignee_ids?: (number | string)[];
+    assignee?: unknown;
+    assigned_to?: unknown;
+    assignees?: unknown[];
+    members?: unknown[];
+  };
+
+  if (typeof raw.is_assigned_to_me === "boolean") {
+    return raw.is_assigned_to_me;
+  }
+  if (typeof raw.assigned_to_me === "boolean") {
+    return raw.assigned_to_me;
+  }
+
+  const candidateRecords: unknown[] = [];
+  if (Array.isArray(raw.assignees)) candidateRecords.push(...raw.assignees);
+  if (Array.isArray(raw.assigned_to)) candidateRecords.push(...raw.assigned_to);
+  else if (raw.assigned_to != null) candidateRecords.push(raw.assigned_to);
+  if (raw.assignee != null) candidateRecords.push(raw.assignee);
+  if (raw.assignee_id != null) candidateRecords.push(raw.assignee_id);
+  if (Array.isArray(raw.assignee_ids)) {
+    candidateRecords.push(...raw.assignee_ids);
+  }
+  if (Array.isArray(raw.members)) candidateRecords.push(...raw.members);
+
+  if (candidateRecords.length === 0) {
+    return true;
+  }
+
+  return candidateRecords.some((entry) => matchesSelfRecord(entry, self));
+}
+
+function resolveTaskProjectId(task: MyTask): number {
+  const raw = task as MyTask & {
+    project?: number | { id?: number | string } | null;
+  };
+  return Number(
+    raw.project_id ??
+      (typeof raw.project === "object" ? raw.project?.id : raw.project),
+  );
 }
 
 export default function MyWorkScreen() {
@@ -211,6 +397,70 @@ export default function MyWorkScreen() {
       ? params.filter
       : "all";
   const insets = useSafeAreaInsets();
+  const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
+  const authUser = useAuthStore((s) => s.user);
+  const me = useCurrentEmployee();
+  const activeUnitId = Number(selectedWorkspace?.id);
+  const projectsQuery = useBusinessUnitProjects(activeUnitId);
+
+  const selfIdentity = useMemo<SelfIdentity>(() => {
+    const ids = new Set<number>();
+    const emails = new Set<string>();
+    const names = new Set<string>();
+
+    const rawEmp = me.data as
+      | (typeof me.data & {
+          user_id?: number | string;
+          user?: { id?: number | string; email?: string; full_name?: string };
+        })
+      | undefined;
+
+    for (const idVal of [
+      rawEmp?.id,
+      rawEmp?.user_id,
+      rawEmp?.user?.id,
+      authUser?.id,
+    ]) {
+      const num = Number(idVal);
+      if (Number.isFinite(num) && num > 0) ids.add(num);
+    }
+
+    for (const em of [
+      rawEmp?.email,
+      rawEmp?.user?.email,
+      authUser?.email,
+    ]) {
+      if (typeof em === "string" && em.trim()) {
+        emails.add(em.trim().toLowerCase());
+      }
+    }
+
+    for (const nm of [
+      rawEmp?.full_name,
+      rawEmp?.user?.full_name,
+      (authUser as { full_name?: string; name?: string } | null)?.full_name,
+      (authUser as { name?: string } | null)?.name,
+    ]) {
+      if (typeof nm === "string" && nm.trim()) {
+        names.add(nm.trim().toLowerCase());
+      }
+    }
+
+    return { ids, emails, names };
+  }, [authUser, me.data]);
+
+  const availableProjectIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const project of projectsQuery.data ?? []) {
+      if (isUserAvailableInProject(project, selfIdentity)) {
+        const pid = Number(project.id);
+        if (Number.isFinite(pid) && pid > 0) {
+          ids.add(pid);
+        }
+      }
+    }
+    return ids;
+  }, [projectsQuery.data, selfIdentity]);
 
   const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>(
     "all",
@@ -226,6 +476,8 @@ export default function MyWorkScreen() {
 
   const query = useMyTasks();
   const tasksScroll = useInfiniteScroll(query);
+
+  // Scope to the selected workspace; keep historical/removed tasks so they render in read-only grayscale
   const allTasks = useMemo(() => {
     const flat = query.data?.pages.flatMap((page) => page.results) ?? [];
     const seen = new Set<number>();
@@ -233,10 +485,80 @@ export default function MyWorkScreen() {
     for (const task of flat) {
       if (seen.has(task.id)) continue;
       seen.add(task.id);
+
+      const rawUnitId = Number(
+        (
+          task as MyTask & {
+            business_unit_id?: number | string | null;
+            business_unit?: number | { id?: number | string } | null;
+          }
+        ).unit_id ??
+          (
+            task as MyTask & {
+              business_unit_id?: number | string | null;
+            }
+          ).business_unit_id ??
+          (typeof (
+            task as MyTask & {
+              business_unit?: number | { id?: number | string } | null;
+            }
+          ).business_unit === "object"
+            ? (
+                task as MyTask & {
+                  business_unit?: { id?: number | string } | null;
+                }
+              ).business_unit?.id
+            : (
+                task as MyTask & {
+                  business_unit?: number | string | null;
+                }
+              ).business_unit),
+      );
+
+      if (
+        Number.isFinite(activeUnitId) &&
+        activeUnitId > 0 &&
+        Number.isFinite(rawUnitId) &&
+        rawUnitId > 0 &&
+        rawUnitId !== activeUnitId
+      ) {
+        continue;
+      }
+
       deduped.push(task);
     }
     return deduped;
-  }, [query.data?.pages]);
+  }, [activeUnitId, query.data?.pages]);
+
+  const isTaskAccessible = useMemo(
+    () => (task: MyTask) => {
+      const raw = task as MyTask & {
+        is_accessible?: boolean;
+        can_access?: boolean;
+        is_removed?: boolean;
+      };
+      if (raw.is_removed === true) return false;
+      if (raw.is_accessible === false || raw.can_access === false) return false;
+
+      const taskProjectId = resolveTaskProjectId(task);
+      if (
+        projectsQuery.isSuccess &&
+        Number.isFinite(taskProjectId) &&
+        taskProjectId > 0 &&
+        !availableProjectIds.has(taskProjectId)
+      ) {
+        return false;
+      }
+
+      if (!isTaskAssignedToMe(task, selfIdentity)) {
+        return false;
+      }
+
+      return true;
+    },
+    [availableProjectIds, projectsQuery.isSuccess, selfIdentity],
+  );
+
   const today = todayKey();
 
   const totalCount = allTasks.length;
@@ -324,7 +646,8 @@ export default function MyWorkScreen() {
     SORT_OPTIONS.find((opt) => opt.key === sortBy) ?? SORT_OPTIONS[0];
 
   function renderTask(task: MyTask, overdue = false) {
-    const pStyle = priorityPillStyle(task.priority);
+    const accessible = isTaskAccessible(task);
+    const pStyle = priorityPillStyle(task.priority, !accessible);
     const checklist = task.checklist_progress;
     const rawTask = task as MyTask & {
       project_title?: string | null;
@@ -339,27 +662,44 @@ export default function MyWorkScreen() {
     return (
       <Pressable
         key={task.id}
-        accessibilityRole="button"
-        accessibilityLabel={`Open task ${task.title}`}
-        onPress={() =>
-          router.push({
-            pathname: "/tasks/[taskId]",
-            params: {
-              taskId: String(task.id),
-              unitId: String(task.unit_id),
-              projectId: String(task.project_id),
-              milestoneId: String(task.milestone_id),
-              sprintId: String(task.sprint),
-            },
-          })
+        disabled={!accessible}
+        accessibilityRole={accessible ? "button" : undefined}
+        accessibilityState={{ disabled: !accessible }}
+        accessibilityLabel={
+          accessible
+            ? `Open task ${task.title}`
+            : `Previous task ${task.title} (access removed)`
         }
-        className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
+        onPress={
+          accessible
+            ? () =>
+                router.push({
+                  pathname: "/tasks/[taskId]",
+                  params: {
+                    taskId: String(task.id),
+                    unitId: String(task.unit_id),
+                    projectId: String(task.project_id),
+                    milestoneId: String(task.milestone_id),
+                    sprintId: String(task.sprint),
+                  },
+                })
+            : undefined
+        }
+        className={cn(
+          "overflow-hidden rounded-2xl border shadow-xs shadow-black/5",
+          accessible
+            ? "border-border/80 bg-card active:opacity-90"
+            : "border-border/60 bg-muted/45 opacity-65",
+        )}
       >
         {/* Top Band: Title First + Single-Layer Priority Pill + Project/Sprint Context */}
         <View className="gap-2 px-4 pb-3 pt-3.5">
           <View className="flex-row items-start justify-between gap-3">
             <Text
-              className="flex-1 text-subhead font-bold leading-5 text-foreground"
+              className={cn(
+                "flex-1 text-subhead font-bold leading-5",
+                accessible ? "text-foreground" : "text-muted-foreground",
+              )}
               numberOfLines={2}
             >
               {task.title}
@@ -399,21 +739,36 @@ export default function MyWorkScreen() {
           ) : null}
         </View>
 
-        {/* Tinted Footer Strip: Status & Due Date on Left, Checklist / Comments / Hours on Right */}
-        <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
+        {/* Tinted Footer Strip: Status & Due Date on Left, Checklist / Comments / Hours / Removed Badge on Right */}
+        <View
+          className={cn(
+            "flex-row items-center justify-between gap-2 border-t px-4 py-2",
+            accessible
+              ? "border-border/50 bg-muted/35"
+              : "border-border/40 bg-muted/60",
+          )}
+        >
           <View className="min-w-0 flex-1 flex-row items-center gap-2">
             {task.status_name ? (
               <View
                 className={cn(
                   "overflow-hidden rounded-[999px] px-2 py-0.5",
-                  completed ? "bg-pastel-success" : "bg-pastel-info",
+                  !accessible
+                    ? "bg-muted"
+                    : completed
+                      ? "bg-pastel-success"
+                      : "bg-pastel-info",
                 )}
               >
                 <Text
                   numberOfLines={1}
                   className={cn(
                     "bg-transparent text-micro font-semibold",
-                    completed ? "text-success" : "text-primary",
+                    !accessible
+                      ? "text-muted-foreground"
+                      : completed
+                        ? "text-success"
+                        : "text-primary",
                   )}
                 >
                   {task.status_name}
@@ -422,7 +777,7 @@ export default function MyWorkScreen() {
             ) : null}
 
             {task.due_date ? (
-              overdue ? (
+              overdue && accessible ? (
                 <View className="overflow-hidden rounded-[999px] bg-destructive/12 px-2 py-0.5">
                   <Text className="bg-transparent text-micro font-semibold text-destructive">
                     {taskDueLabel(task.due_date, today)}
@@ -448,6 +803,19 @@ export default function MyWorkScreen() {
           </View>
 
           <View className="flex-row items-center gap-2.5">
+            {!accessible ? (
+              <View className="flex-row items-center gap-1 overflow-hidden rounded-[999px] bg-muted px-2 py-0.5">
+                <Icon
+                  as={Lock}
+                  size={10}
+                  className="text-muted-foreground"
+                />
+                <Text className="text-micro font-semibold text-muted-foreground">
+                  Removed
+                </Text>
+              </View>
+            ) : null}
+
             {checklist && checklist.total > 0 ? (
               <View className="flex-row items-center gap-1">
                 <Icon
@@ -481,7 +849,12 @@ export default function MyWorkScreen() {
                   size={11}
                   className="text-muted-foreground"
                 />
-                <Text className="text-micro font-semibold text-foreground">
+                <Text
+                  className={cn(
+                    "text-micro font-semibold",
+                    accessible ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
                   {loggedTimeLabel(task.total_working_time)}
                 </Text>
               </View>
@@ -590,8 +963,11 @@ export default function MyWorkScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
+            refreshing={query.isRefetching || projectsQuery.isRefetching}
+            onRefresh={() => {
+              void projectsQuery.refetch();
+              void query.refetch();
+            }}
           />
         }
         {...tasksScroll.scrollViewProps}
@@ -761,7 +1137,8 @@ export default function MyWorkScreen() {
           </View>
         ) : null}
 
-        {query.isLoading && allTasks.length === 0 ? (
+        {(query.isLoading || projectsQuery.isLoading) &&
+        allTasks.length === 0 ? (
           <CardListSkeleton count={3} />
         ) : null}
 
@@ -867,7 +1244,10 @@ export default function MyWorkScreen() {
 
           <LoadMore {...query} label="Load more tasks" />
 
-          {!query.isLoading && !query.isError && filtered.length === 0 ? (
+          {!query.isLoading &&
+          !projectsQuery.isLoading &&
+          !query.isError &&
+          filtered.length === 0 ? (
             <EmptyState
               icon={CircleCheck}
               title="All clear for now"
@@ -876,7 +1256,9 @@ export default function MyWorkScreen() {
                   ? "Complete a task and it will appear here."
                   : search.trim() || priorityFilter !== "all"
                     ? "No tasks match your current filters."
-                    : "No assigned tasks found in this view."
+                    : selectedWorkspace?.name
+                      ? `No assigned or previous tasks found in ${selectedWorkspace.name}.`
+                      : "No assigned or previous tasks found in this view."
               }
             />
           ) : null}

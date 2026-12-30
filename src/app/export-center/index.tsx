@@ -2,30 +2,42 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   FileSpreadsheet,
   FolderKanban,
   RotateCcw,
+  Search,
+  X,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import {
+  LayoutAnimation,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { FeatureScreen } from "@/components/layout/feature-screen";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  SheetScrollView,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { BoardAvatars } from "@/features/boards/board-ui";
 import {
   EXPORT_SHEETS,
   type ExportFormat,
@@ -92,7 +104,7 @@ function formatRunAgo(raw?: string | null): string {
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(ms).toLocaleDateString(undefined, {
+  return new Date(ms).toLocaleDateString([], {
     month: "short",
     day: "numeric",
   });
@@ -104,7 +116,7 @@ function statusTone(status: ExportStatus) {
   }
   if (status === "failed") {
     return {
-      bg: "bg-destructive/10",
+      bg: "bg-destructive/12",
       text: "text-destructive",
       label: "Failed",
     };
@@ -119,8 +131,11 @@ function statusTone(status: ExportStatus) {
 export default function ExportCenterScreen() {
   const selectedWorkspace = useAuthStore((s) => s.selectedWorkspace);
   const unitId = Number(selectedWorkspace.id);
+  const insets = useSafeAreaInsets();
 
   const [tab, setTab] = useState<ExportTab>("new");
+  const [productSheetOpen, setProductSheetOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
   const [selectedProjectState, setSelectedProjectState] = useState<{
     unitId: number;
     id?: number;
@@ -163,7 +178,6 @@ export default function ExportCenterScreen() {
     exporter: string | null;
   }): boolean {
     if (perms.isSuperuser) return true;
-    // When exporter metadata is missing, allow the attempt and let the server decide.
     if (!run.exporter_id && !run.exporter_email && !run.exporter) return true;
     if (!me.data?.id && !me.data?.email) return true;
     if (run.exporter_id && run.exporter_id === me.data.id) return true;
@@ -189,6 +203,12 @@ export default function ExportCenterScreen() {
     const active = list.filter((p) => p.active);
     return active.length > 0 ? active : list;
   }, [projectsQuery.data]);
+
+  const filteredSheetProjects = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return selectableProjects;
+    return selectableProjects.filter((p) => p.title.toLowerCase().includes(q));
+  }, [selectableProjects, productSearch]);
 
   const resolvedProject = useMemo(() => {
     if (selectedProjectId) {
@@ -237,16 +257,13 @@ export default function ExportCenterScreen() {
     );
   }
 
-  function renderSectionGroup(
-    title: string,
-    items: ProductExportSection[],
-  ) {
+  function renderSectionGroup(title: string, items: ProductExportSection[]) {
     return (
       <View className="gap-2">
-        <Text className="px-0.5 text-xs font-semibold text-muted-foreground">
+        <Text className="px-0.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
           {title}
         </Text>
-        <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-none">
+        <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
           {items.map((section, idx) => {
             const checked = sections.includes(section);
             const label = EXPORT_SHEETS[section].label;
@@ -258,6 +275,7 @@ export default function ExportCenterScreen() {
                 onPress={() => toggleSection(section)}
                 className={cn(
                   "flex-row items-center justify-between gap-3 px-4 py-3 active:bg-secondary/50",
+                  checked && "bg-pastel-info/20",
                   idx > 0 && "border-t border-border/60",
                 )}
               >
@@ -265,7 +283,7 @@ export default function ExportCenterScreen() {
                   className={cn(
                     "flex-1 text-sm",
                     checked
-                      ? "font-semibold text-foreground"
+                      ? "font-bold text-foreground"
                       : "font-medium text-muted-foreground",
                   )}
                 >
@@ -273,20 +291,20 @@ export default function ExportCenterScreen() {
                 </Text>
                 <View
                   className={cn(
-                    "size-5 items-center justify-center rounded-md border",
+                    "size-5.5 items-center justify-center rounded-full border",
                     checked
                       ? "border-primary bg-primary"
-                      : "border-border bg-card",
+                      : "border-border bg-background",
                   )}
                 >
                   {checked ? (
-                    <Icon as={Check} size={13} className="text-white" />
+                    <Icon as={Check} size={12} className="text-white" />
                   ) : null}
                 </View>
               </Pressable>
             );
           })}
-        </Card>
+        </View>
       </View>
     );
   }
@@ -296,295 +314,378 @@ export default function ExportCenterScreen() {
       title="Export Center"
       subtitle="Export product workbooks & history"
     >
-      <ScrollView
-        className="flex-1 bg-background"
-        contentContainerClassName="gap-3.5 px-4 pb-8 pt-5"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={projectsQuery.isRefetching || historyQuery.isRefetching}
-            onRefresh={() => {
-              void projectsQuery.refetch();
-              void historyQuery.refetch();
-            }}
-          />
-        }
-      >
-        {/* Segmented Tabs */}
-        <View className="flex-row rounded-2xl border border-border/80 bg-card p-1">
-          {(
-            [
-              { key: "new" as const, label: "New Export" },
-              {
-                key: "history" as const,
-                label: "History",
-                count: historyCount,
-              },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => setTab(item.key)}
-                className={cn(
-                  "flex-1 flex-row items-center justify-center gap-1.5 rounded-xl py-2.5",
-                  active && "bg-brand-navy",
-                )}
-              >
-                <Text
-                  className={cn(
-                    "text-xs font-semibold",
-                    active ? "text-white" : "text-muted-foreground",
-                  )}
+      <View className="flex-1 bg-background">
+        {/* Sticky Flush Underline Mother Tab Bar */}
+        <Tabs
+          value={tab}
+          onValueChange={(next) => setTab(next as ExportTab)}
+        >
+          <TabsList className="h-12 w-full flex-row rounded-none border-b border-border bg-card px-2 py-0">
+            {(
+              [
+                { key: "new" as const, label: "New Export" },
+                {
+                  key: "history" as const,
+                  label: "History",
+                  count: historyCount > 0 ? historyCount : undefined,
+                },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.key;
+              return (
+                <TabsTrigger
+                  key={item.key}
+                  value={item.key}
+                  className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
                 >
-                  {item.label}
-                </Text>
-                {"count" in item && item.count > 0 ? (
-                  <Text
-                    className={cn(
-                      "text-micro font-semibold",
-                      active ? "text-white/80" : "text-muted-foreground",
-                    )}
-                  >
-                    {item.count}
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <ApiFeedback
-          error={
-            projectsQuery.error ??
-            historyQuery.error ??
-            createExport.error ??
-            regenerate.error
-          }
-          loading={
-            tab === "new"
-              ? projectsQuery.isLoading
-              : historyQuery.isLoading
-          }
-          skeletonVariant="cards"
-        />
-
-        {successMessage ? (
-          <View className="flex-row items-center gap-2 rounded-2xl border border-success/30 bg-pastel-success px-3.5 py-3">
-            <Icon as={CheckCircle2} size={16} className="text-success" />
-            <Text className="flex-1 text-xs font-semibold text-success">
-              {successMessage}
-            </Text>
-          </View>
-        ) : null}
-
-        {/* New Export Tab */}
-        {tab === "new" ? (
-          selectableProjects.length === 0 && !projectsQuery.isLoading ? (
-            <EmptyState
-              icon={FolderKanban}
-              title="No products available"
-              description="Add or activate a product in this workspace to run an export."
-            />
-          ) : (
-            <View className="gap-4">
-              {/* Product Picker */}
-              <View className="gap-1.5">
-                <Text className="px-0.5 text-xs font-semibold text-muted-foreground">
-                  Product
-                </Text>
-                <Select
-                  value={
-                    resolvedProject
-                      ? {
-                          value: String(resolvedProject.id),
-                          label: resolvedProject.title,
-                        }
-                      : undefined
-                  }
-                  onValueChange={(option) => {
-                    if (option?.value) setSelectedProjectId(Number(option.value));
-                  }}
-                >
-                  <SelectTrigger
-                    accessibilityLabel="Select product to export"
-                    className="h-12 rounded-xl border-border/80 bg-card px-3.5 shadow-none"
-                  >
-                    <SelectValue placeholder="Choose a product" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectableProjects.map((project) => (
-                      <SelectItem
-                        key={project.id}
-                        value={String(project.id)}
-                        label={project.title}
-                      />
-                    ))}
-                  </SelectContent>
-                </Select>
-              </View>
-
-              {/* Output Format */}
-              <View className="gap-1.5">
-                <Text className="px-0.5 text-xs font-semibold text-muted-foreground">
-                  Format
-                </Text>
-                <View className="flex-row gap-2">
-                  {FORMAT_OPTIONS.map((opt) => {
-                    const active = format === opt.key;
-                    return (
-                      <Pressable
-                        key={opt.key}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: active }}
-                        onPress={() => setFormat(opt.key)}
+                  <View className="flex-row items-center justify-center gap-1.5">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        active
+                          ? "text-sm font-bold text-foreground"
+                          : "text-sm font-medium text-muted-foreground"
+                      }
+                    >
+                      {item.label}
+                    </Text>
+                    {"count" in item && item.count !== undefined ? (
+                      <View
                         className={cn(
-                          "flex-1 items-center justify-center rounded-full border py-2.5",
-                          active
-                            ? "border-brand-navy bg-brand-navy"
-                            : "border-border/80 bg-card",
+                          "min-w-5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
+                          active ? "bg-pastel-info" : "bg-muted",
                         )}
                       >
                         <Text
                           className={cn(
-                            "text-xs font-semibold",
-                            active ? "text-white" : "text-foreground",
+                            "text-micro font-bold leading-none",
+                            active ? "text-primary" : "text-muted-foreground",
                           )}
                         >
-                          {opt.label}
+                          {item.count > 99 ? "99+" : item.count}
                         </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Sections Header + Select All / Clear */}
-              <View className="flex-row items-center justify-between px-0.5">
-                <Text className="text-xs font-semibold text-foreground">
-                  Worksheets ({sections.length + 1} included)
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() =>
-                    setSections(
-                      sections.length === ALL_SECTIONS.length
-                        ? []
-                        : [...ALL_SECTIONS],
-                    )
-                  }
-                >
-                  <Text className="text-xs font-semibold text-primary">
-                    {sections.length === ALL_SECTIONS.length
-                      ? "Clear sections"
-                      : "Select all"}
-                  </Text>
-                </Pressable>
-              </View>
-
-              {renderSectionGroup("Delivery", DELIVERY_SECTIONS)}
-              {renderSectionGroup("Knowledge & Vault", KNOWLEDGE_SECTIONS)}
-
-              {/* Include Archived Switch */}
-              <Card className="flex-row items-center justify-between gap-3 rounded-2xl border-border/80 bg-card px-4 py-3.5 shadow-none">
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold text-foreground">
-                    Include archived items
-                  </Text>
-                  <Text className="text-xs text-muted-foreground">
-                    Export archived tasks and milestones as well
-                  </Text>
-                </View>
-                <Switch
-                  checked={includeArchived}
-                  accessibilityLabel="Include archived items"
-                  onCheckedChange={setIncludeArchived}
-                />
-              </Card>
-
-              <Button
-                variant="navy"
-                className="h-12 gap-2 rounded-full"
-                disabled={!resolvedProject || createExport.isPending}
-                onPress={handleExport}
-              >
-                <Icon as={Download} size={16} className="text-white" />
-                <Text className="text-sm font-semibold text-white">
-                  {createExport.isPending ? "Generating export..." : "Export workbook"}
-                </Text>
-              </Button>
-            </View>
-          )
-        ) : null}
-
-        {/* History Tab */}
-        {tab === "history" ? (
-          <View className="gap-3">
-            {!historyQuery.isLoading && runs.length === 0 ? (
-              <EmptyState
-                icon={FileSpreadsheet}
-                title="No exports yet"
-                description="Exports you run in this workspace will appear here for quick regeneration."
-              />
-            ) : null}
-
-            {runs.length > 0 ? (
-              <Card className="overflow-hidden rounded-2xl border-border/80 bg-card py-0 shadow-none">
-                {runs.map((run, idx) => {
-                  const tone = statusTone(run.status);
-                  const sizeLabel = formatBytes(run.size_bytes);
-                  const ago = formatRunAgo(run.created_at);
-                  const isRegenerating =
-                    regenerate.isPending && regeneratingId === run.id;
-                  const metaParts = [
-                    run.product,
-                    `${run.sheets.length} sheets`,
-                    sizeLabel,
-                    ago,
-                  ].filter(Boolean);
-
-                  return (
+                      </View>
+                    ) : null}
+                  </View>
+                  {active ? (
                     <View
-                      key={run.id}
-                      className={cn(
-                        "gap-2 px-4 py-3.5",
-                        idx > 0 && "border-t border-border/60",
-                      )}
-                    >
-                      <View className="flex-row items-start justify-between gap-2">
-                        <View className="min-w-0 flex-1 gap-1">
+                      pointerEvents="none"
+                      className="absolute inset-x-0 bottom-0 h-[2.5px] bg-primary"
+                    />
+                  ) : null}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
+
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-3.5 px-4 pt-3.5"
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom, 16) + 28,
+          }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={
+                projectsQuery.isRefetching || historyQuery.isRefetching
+              }
+              onRefresh={() => {
+                void projectsQuery.refetch();
+                void historyQuery.refetch();
+              }}
+            />
+          }
+        >
+          <ApiFeedback
+            error={
+              projectsQuery.error ??
+              historyQuery.error ??
+              createExport.error ??
+              regenerate.error
+            }
+            loading={
+              tab === "new" ? projectsQuery.isLoading : historyQuery.isLoading
+            }
+            skeletonVariant="cards"
+          />
+
+          {successMessage ? (
+            <View className="flex-row items-center gap-2.5 rounded-2xl border border-success/30 bg-pastel-success px-3.5 py-3">
+              <Icon as={CheckCircle2} size={16} className="text-success" />
+              <Text className="flex-1 text-xs font-semibold text-success">
+                {successMessage}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss export notice"
+                hitSlop={8}
+                onPress={() => setSuccessMessage(null)}
+              >
+                <Icon as={X} size={14} className="text-success" />
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* New Export Tab */}
+          {tab === "new" ? (
+            selectableProjects.length === 0 && !projectsQuery.isLoading ? (
+              <EmptyState
+                icon={FolderKanban}
+                title="No products available"
+                description="Add or activate a product in this workspace to run an export."
+              />
+            ) : (
+              <View className="gap-4">
+                {/* Product Bottom-Sheet Selector Card */}
+                <View className="gap-1.5">
+                  <Text className="px-0.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Product
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Select product to export"
+                    onPress={() => {
+                      setProductSearch("");
+                      setProductSheetOpen(true);
+                    }}
+                    className="flex-row items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-3 shadow-xs shadow-black/5 active:bg-secondary/40"
+                  >
+                    <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                      <View className="size-9 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                        <Icon
+                          as={FolderKanban}
+                          size={17}
+                          className="text-primary"
+                        />
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        className="flex-1 text-sm font-bold text-foreground"
+                      >
+                        {resolvedProject?.title ?? "Choose a product"}
+                      </Text>
+                    </View>
+                    <View className="size-7 items-center justify-center rounded-full bg-secondary">
+                      <Icon
+                        as={ChevronDown}
+                        size={14}
+                        className="text-foreground"
+                      />
+                    </View>
+                  </Pressable>
+                </View>
+
+                {/* Output Format */}
+                <View className="gap-1.5">
+                  <Text className="px-0.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Format
+                  </Text>
+                  <View className="flex-row gap-2">
+                    {FORMAT_OPTIONS.map((opt) => {
+                      const active = format === opt.key;
+                      return (
+                        <Pressable
+                          key={opt.key}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setFormat(opt.key)}
+                          className={cn(
+                            "flex-1 items-center justify-center rounded-full border py-2.5",
+                            active
+                              ? "border-brand-navy bg-brand-navy"
+                              : "border-border/80 bg-card",
+                          )}
+                        >
                           <Text
-                            numberOfLines={1}
-                            className="text-subhead font-bold text-foreground"
+                            className={cn(
+                              "text-xs font-semibold",
+                              active ? "text-white" : "text-foreground",
+                            )}
                           >
-                            {run.file_name}
+                            {opt.label}
                           </Text>
-                          <Text
-                            numberOfLines={1}
-                            className="text-xs text-muted-foreground"
-                          >
-                            {metaParts.join(" · ")}
-                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* Worksheets Header + Select All / Clear */}
+                <View className="flex-row items-center justify-between px-0.5 pt-0.5">
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      Worksheets
+                    </Text>
+                    <View className="overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
+                      <Text className="text-micro font-bold text-primary">
+                        {sections.length} selected
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      LayoutAnimation.configureNext(
+                        LayoutAnimation.Presets.easeInEaseOut,
+                      );
+                      setSections(
+                        sections.length === ALL_SECTIONS.length
+                          ? []
+                          : [...ALL_SECTIONS],
+                      );
+                    }}
+                  >
+                    <Text className="text-xs font-bold text-primary">
+                      {sections.length === ALL_SECTIONS.length
+                        ? "Clear all"
+                        : "Select all"}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {renderSectionGroup("Delivery", DELIVERY_SECTIONS)}
+                {renderSectionGroup("Knowledge & Vault", KNOWLEDGE_SECTIONS)}
+
+                {/* Include Archived Switch */}
+                <View className="flex-row items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3.5 shadow-xs shadow-black/5">
+                  <View className="flex-1 gap-0.5">
+                    <Text className="text-sm font-bold text-foreground">
+                      Include archived items
+                    </Text>
+                    <Text className="text-xs text-muted-foreground">
+                      Export archived tasks and milestones as well
+                    </Text>
+                  </View>
+                  <Switch
+                    checked={includeArchived}
+                    accessibilityLabel="Include archived items"
+                    onCheckedChange={setIncludeArchived}
+                  />
+                </View>
+              </View>
+            )
+          ) : null}
+
+          {/* History Tab: Enhanced 2-Band Export Cards */}
+          {tab === "history" ? (
+            <View className="gap-3">
+              {!historyQuery.isLoading && runs.length === 0 ? (
+                <EmptyState
+                  icon={FileSpreadsheet}
+                  title="No exports yet"
+                  description="Exports you run in this workspace will appear here for quick regeneration."
+                />
+              ) : null}
+
+              {runs.map((run) => {
+                const tone = statusTone(run.status);
+                const sizeLabel = formatBytes(run.size_bytes);
+                const ago = formatRunAgo(run.created_at);
+                const isRegenerating =
+                  regenerate.isPending && regeneratingId === run.id;
+
+                const sheetLabels = run.sheets
+                  .map((key) =>
+                    key in EXPORT_SHEETS
+                      ? EXPORT_SHEETS[key as ProductExportSection].label
+                      : key.replace(/_/g, " "),
+                  )
+                  .filter(Boolean);
+
+                const exporterPerson = run.exporter
+                  ? {
+                      id: run.exporter_id ?? run.id,
+                      name: run.exporter,
+                      image: null,
+                    }
+                  : null;
+
+                return (
+                  <View
+                    key={run.id}
+                    className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5"
+                  >
+                    {/* Top Band: Format Squircle + Product Title + Status Pill + File/Sheet Summary */}
+                    <View className="gap-2.5 px-4 pb-3 pt-3.5">
+                      <View className="flex-row items-start justify-between gap-2.5">
+                        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                          <View className="size-10 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
+                            <Icon
+                              as={FileSpreadsheet}
+                              size={18}
+                              className="text-primary"
+                            />
+                          </View>
+
+                          <View className="min-w-0 flex-1 gap-0.5">
+                            <View className="flex-row items-center gap-1.5">
+                              <Text
+                                numberOfLines={1}
+                                className="shrink text-subhead font-bold text-foreground"
+                              >
+                                {run.product || run.file_name}
+                              </Text>
+                              <View className="shrink-0 overflow-hidden rounded-[999px] bg-secondary px-2 py-0.5">
+                                <Text className="bg-transparent text-micro font-bold uppercase text-foreground">
+                                  {run.format}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <Text
+                              numberOfLines={1}
+                              className="text-xs text-muted-foreground"
+                            >
+                              {[run.file_name, sizeLabel]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </Text>
+                          </View>
                         </View>
 
-                        <Badge
-                          variant="secondary"
+                        <View
                           className={cn(
-                            "rounded-full border-0 px-2.5 py-0.5",
+                            "shrink-0 overflow-hidden rounded-[999px] px-2.5 py-0.5",
                             tone.bg,
                           )}
                         >
                           <Text
-                            className={cn("text-micro font-semibold", tone.text)}
+                            className={cn(
+                              "bg-transparent text-micro font-bold",
+                              tone.text,
+                            )}
                           >
                             {tone.label}
                           </Text>
-                        </Badge>
+                        </View>
                       </View>
+
+                      {/* Included Worksheet Pills */}
+                      {sheetLabels.length > 0 ? (
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          {sheetLabels.slice(0, 3).map((label) => (
+                            <View
+                              key={label}
+                              className="overflow-hidden rounded-[999px] bg-muted/80 px-2.5 py-0.5"
+                            >
+                              <Text className="text-micro font-medium text-muted-foreground">
+                                {label}
+                              </Text>
+                            </View>
+                          ))}
+                          {sheetLabels.length > 3 ? (
+                            <View className="overflow-hidden rounded-[999px] bg-pastel-info/70 px-2 py-0.5">
+                              <Text className="text-micro font-bold text-primary">
+                                +{sheetLabels.length - 3} more
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null}
 
                       {run.error ? (
                         <View className="flex-row items-center gap-1.5 rounded-xl bg-destructive/10 px-3 py-2">
@@ -601,85 +702,184 @@ export default function ExportCenterScreen() {
                           </Text>
                         </View>
                       ) : null}
-
-                      <View className="flex-row items-center justify-between gap-2 pt-0.5">
-                        <View className="flex-row items-center gap-1.5">
-                          <Badge
-                            variant="secondary"
-                            className="rounded-md border-0 bg-secondary px-2 py-0.5"
-                          >
-                            <Text className="text-micro font-bold uppercase text-muted-foreground">
-                              {run.format}
-                            </Text>
-                          </Badge>
-                          {run.exporter ? (
-                            <View className="flex-row items-center gap-1">
-                              <Icon
-                                as={Clock}
-                                size={11}
-                                className="text-muted-foreground"
-                              />
-                              <Text
-                                numberOfLines={1}
-                                className="text-xs text-muted-foreground"
-                              >
-                                {run.exporter}
-                              </Text>
-                            </View>
-                          ) : null}
-                        </View>
-
-                        {canRegenerateRun(run) ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 gap-1 rounded-full border-0 bg-pastel-info px-3"
-                            disabled={regenerate.isPending}
-                            onPress={() => {
-                              setSuccessMessage(null);
-                              setRegeneratingId(run.id);
-                              regenerate.mutate(run, {
-                                onSuccess: (res) => {
-                                  setSuccessMessage(
-                                    res.shared
-                                      ? `Regenerated ${res.fileName}.`
-                                      : "Regeneration started.",
-                                  );
-                                },
-                                onSettled: () => setRegeneratingId(null),
-                              });
-                            }}
-                          >
-                            <Icon
-                              as={RotateCcw}
-                              size={12}
-                              className="text-primary"
-                            />
-                            <Text className="text-xs font-semibold text-primary">
-                              {isRegenerating ? "Working..." : "Regenerate"}
-                            </Text>
-                          </Button>
-                        ) : (
-                          <Badge
-                            variant="secondary"
-                            className="rounded-full border-0 bg-muted px-2.5 py-1"
-                          >
-                            <Text className="text-micro font-medium text-muted-foreground">
-                              Owner only
-                            </Text>
-                          </Badge>
-                        )}
-                      </View>
                     </View>
-                  );
-                })}
-              </Card>
-            ) : null}
 
-            <LoadMore {...historyQuery} />
+                    {/* Tinted Footer Strip: Exporter Avatar + Timestamp on Left, Regenerate CTA on Right */}
+                    <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2">
+                      <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                        {exporterPerson ? (
+                          <BoardAvatars people={[exporterPerson]} max={1} />
+                        ) : (
+                          <Icon
+                            as={Clock}
+                            size={12}
+                            className="text-muted-foreground"
+                          />
+                        )}
+                        <Text
+                          numberOfLines={1}
+                          className="flex-1 text-micro font-medium text-muted-foreground"
+                        >
+                          {[run.exporter?.split(" ")[0], ago]
+                            .filter(Boolean)
+                            .join(" · ") || "Completed"}
+                        </Text>
+                      </View>
+
+                      {canRegenerateRun(run) ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1 rounded-full border-0 bg-pastel-info px-3"
+                          disabled={regenerate.isPending}
+                          onPress={() => {
+                            setSuccessMessage(null);
+                            setRegeneratingId(run.id);
+                            regenerate.mutate(run, {
+                              onSuccess: (res) => {
+                                setSuccessMessage(
+                                  res.shared
+                                    ? `Regenerated ${res.fileName}.`
+                                    : "Regeneration started.",
+                                );
+                              },
+                              onSettled: () => setRegeneratingId(null),
+                            });
+                          }}
+                        >
+                          <Icon
+                            as={RotateCcw}
+                            size={11}
+                            className="text-primary"
+                          />
+                          <Text className="text-micro font-bold text-primary">
+                            {isRegenerating ? "Working..." : "Regenerate"}
+                          </Text>
+                        </Button>
+                      ) : (
+                        <View className="overflow-hidden rounded-[999px] bg-card px-2.5 py-0.5">
+                          <Text className="text-micro font-medium text-muted-foreground">
+                            Owner only
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+
+              <LoadMore {...historyQuery} />
+            </View>
+          ) : null}
+        </ScrollView>
+
+        {/* Sticky Bottom Export CTA Bar (New Export Tab) */}
+        {tab === "new" && selectableProjects.length > 0 ? (
+          <View
+            style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            className="border-t border-border/80 bg-card px-4 pt-3 shadow-sm shadow-black/5"
+          >
+            <Button
+              variant="navy"
+              className="h-11 w-full gap-2 rounded-xl"
+              disabled={!resolvedProject || createExport.isPending}
+              onPress={handleExport}
+            >
+              <Icon as={Download} size={16} className="text-white" />
+              <Text className="text-sm font-semibold text-white">
+                {createExport.isPending
+                  ? "Generating export..."
+                  : "Export workbook"}
+              </Text>
+            </Button>
           </View>
         ) : null}
-      </ScrollView>
+      </View>
+
+      {/* Bottom Sheet: Select Product to Export */}
+      <Dialog open={productSheetOpen} onOpenChange={setProductSheetOpen}>
+        <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
+          <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+          <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+            <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+              Choose product
+            </DialogTitle>
+            <Text className="text-xs text-muted-foreground">
+              Select a workspace product to export
+            </Text>
+          </DialogHeader>
+
+          {selectableProjects.length > 5 ? (
+            <View className="h-10 flex-row items-center gap-2 rounded-xl border border-border/80 bg-background px-3">
+              <Icon as={Search} size={14} className="text-muted-foreground" />
+              <Input
+                value={productSearch}
+                onChangeText={setProductSearch}
+                placeholder="Search products..."
+                className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-sm shadow-none sm:h-full"
+              />
+            </View>
+          ) : null}
+
+          <SheetScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerClassName="gap-1.5 pb-2"
+          >
+            {filteredSheetProjects.map((project) => {
+              const selected = resolvedProject?.id === project.id;
+              return (
+                <Pressable
+                  key={project.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    setSelectedProjectId(project.id);
+                    setProductSheetOpen(false);
+                  }}
+                  className={cn(
+                    "flex-row items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 active:bg-secondary/40",
+                    selected
+                      ? "border-primary/45 bg-pastel-info/45"
+                      : "border-border/75 bg-card",
+                  )}
+                >
+                  <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                    <View
+                      className={cn(
+                        "size-9 shrink-0 items-center justify-center rounded-xl",
+                        selected ? "bg-brand-navy" : "bg-pastel-info",
+                      )}
+                    >
+                      <Icon
+                        as={FolderKanban}
+                        size={16}
+                        className={selected ? "text-white" : "text-primary"}
+                      />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      className={cn(
+                        "flex-1 text-sm",
+                        selected
+                          ? "font-bold text-primary"
+                          : "font-semibold text-foreground",
+                      )}
+                    >
+                      {project.title}
+                    </Text>
+                  </View>
+
+                  {selected ? (
+                    <View className="size-6 items-center justify-center rounded-full bg-pastel-info">
+                      <Icon as={Check} size={13} className="text-primary" />
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </SheetScrollView>
+        </DialogContent>
+      </Dialog>
     </FeatureScreen>
   );
 }
