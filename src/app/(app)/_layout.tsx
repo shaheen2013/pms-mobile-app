@@ -17,11 +17,15 @@ export default function AppLayout() {
             tabBar={(props) => <AppTabBar {...props} />}
           >
             <Tabs.Screen name="home" options={{ title: "Home" }} />
-            <Tabs.Screen name="boards" options={{ title: "Boards" }} />
-            <Tabs.Screen name="milestones" options={{ title: "Milestones", href: null }} />
-            <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
+            <Tabs.Screen name="boards" options={{ title: "Board" }} />
             <Tabs.Screen name="my-work" options={{ title: "My Work" }} />
+            <Tabs.Screen name="products" options={{ title: "Products" }} />
             <Tabs.Screen name="account" options={{ title: "Profile" }} />
+            <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
+            <Tabs.Screen
+              name="milestones"
+              options={{ title: "Milestones", href: null }}
+            />
           </Tabs>
         </View>
       </View>

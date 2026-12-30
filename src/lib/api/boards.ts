@@ -216,6 +216,31 @@ export const BOARD_OPERATIONS = {
   },
 } as const satisfies Record<string, ApiOperation>;
 
+function sanitizeTagPayload(rawTags: unknown): string[] | undefined {
+  if (!Array.isArray(rawTags)) return undefined;
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const item of rawTags) {
+    const rawStr =
+      typeof item === "string"
+        ? item
+        : item && typeof item === "object"
+          ? ((item as { tag?: string; name?: string; label?: string }).tag ??
+            (item as { name?: string }).name ??
+            (item as { label?: string }).label ??
+            "")
+          : "";
+    const trimmed = typeof rawStr === "string" ? rawStr.trim() : "";
+    if (!trimmed || /^\d+$/.test(trimmed)) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      clean.push(trimmed);
+    }
+  }
+  return clean;
+}
+
 export async function fetchAllBoards(
   unitId: number,
   client: ApiRequestClient = apiClient,
@@ -304,9 +329,21 @@ export async function createBoardTask(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BoardTask> {
+  const rawInput = input as BoardTaskInput & { tags?: unknown };
+  const sanitizedTags = sanitizeTagPayload(rawInput.tags);
+  const payload =
+    rawInput.tags !== undefined
+      ? {
+          ...rawInput,
+          ...(sanitizedTags && sanitizedTags.length > 0
+            ? { tags: sanitizedTags }
+            : { tags: undefined }),
+        }
+      : rawInput;
+
   const res = await client.request(BOARD_OPERATIONS.createTask, {
     path: { unitId, boardId, columnId },
-    body: input,
+    body: payload,
     signal,
   });
   return res as BoardTask;
@@ -321,9 +358,16 @@ export async function updateBoardTask(
   client: ApiRequestClient = apiClient,
   signal?: AbortSignal,
 ): Promise<BoardTask> {
+  const rawInput = input as BoardTaskUpdateInput & { tags?: unknown };
+  const sanitizedTags = sanitizeTagPayload(rawInput.tags);
+  const payload =
+    rawInput.tags !== undefined
+      ? { ...rawInput, tags: sanitizedTags ?? [] }
+      : rawInput;
+
   const res = await client.request(BOARD_OPERATIONS.updateTask, {
     path: { unitId, boardId, columnId, taskId },
-    body: input,
+    body: payload,
     signal,
   });
   return res as BoardTask;

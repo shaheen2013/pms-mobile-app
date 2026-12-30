@@ -365,7 +365,6 @@ export default function DashboardScreen() {
     return ids;
   }, [projects, selfIdentity]);
 
-  // Check all database project sources for this workspace and include every active project
   const activeProjectsList = useMemo(() => {
     const seen = new Set<number>();
     const list: { id: number; title: string; active: boolean }[] = [];
@@ -402,7 +401,7 @@ export default function DashboardScreen() {
         const title =
           (typeof p.title === "string" && p.title.trim()) ||
           (typeof p.name === "string" && p.name.trim()) ||
-          `Project #${pid}`;
+          `Product #${pid}`;
         list.push({ id: pid, title, active: true });
       }
     }
@@ -423,7 +422,6 @@ export default function DashboardScreen() {
     ? Math.min(100, Math.max(0, Math.round(dashboard.tasks.completion_rate)))
     : 0;
 
-  // Only show accessible, assigned active tasks belonging to projects the user is still a member of in this workspace
   const priorityTasks = useMemo(() => {
     if (unitId && projectsQuery.isLoading && !projectsQuery.data) {
       return [];
@@ -447,7 +445,6 @@ export default function DashboardScreen() {
       if (raw.is_removed === true) continue;
       if (raw.is_accessible === false || raw.can_access === false) continue;
 
-      // 1. Scope strictly to the active workspace
       const taskUnitId = resolveTaskUnitId(task);
       if (
         unitId &&
@@ -458,7 +455,6 @@ export default function DashboardScreen() {
         continue;
       }
 
-      // 2. Verify the user is still a member of that project
       const taskProjectId = resolveTaskProjectId(task);
       if (
         projectsQuery.isSuccess &&
@@ -469,7 +465,6 @@ export default function DashboardScreen() {
         continue;
       }
 
-      // 3. Verify the user is assigned to this task
       if (!isTaskAssignedToMe(task, selfIdentity)) {
         continue;
       }
@@ -665,7 +660,7 @@ export default function DashboardScreen() {
               </Button>
             </View>
 
-            {/* Expandable My Tasks Today Section (Collapsed by Default) */}
+            {/* Expandable My Tasks Today Section */}
             <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-none">
               <Button
                 variant="ghost"
@@ -791,7 +786,7 @@ export default function DashboardScreen() {
                         <Text className="flex-1 text-xs font-medium text-muted-foreground">
                           {myTasksQuery.isLoading || projectsQuery.isLoading
                             ? "Loading your tasks..."
-                            : "All caught up! No active tasks in your projects."}
+                            : "All caught up! No active tasks in your products."}
                         </Text>
                       </CardContent>
 
@@ -983,7 +978,7 @@ export default function DashboardScreen() {
                     <Button
                       variant="ghost"
                       className="h-auto flex-col items-start gap-2 rounded-2xl p-3.5 sm:h-auto"
-                      onPress={() => router.push("/projects")}
+                      onPress={() => router.push("/products")}
                     >
                       <View className="w-full flex-row items-center justify-between">
                         <View className="size-8 items-center justify-center rounded-xl bg-primary/12">
@@ -1012,7 +1007,7 @@ export default function DashboardScreen() {
                           </Text>
                         </View>
                         <Text className="text-xs font-medium text-muted-foreground">
-                          Active Projects
+                          Active Products
                         </Text>
                       </View>
                     </Button>
@@ -1064,7 +1059,7 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* 6. All Active Projects List */}
+        {/* 6. All Active Products List */}
         <View className="gap-2">
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
@@ -1073,7 +1068,7 @@ export default function DashboardScreen() {
                 aria-level={2}
                 className="text-base font-bold tracking-tight"
               >
-                Active Projects
+                Active Products
               </Text>
               {activeProjectsList.length > 0 ? (
                 <View className="min-w-5 items-center justify-center overflow-hidden rounded-[999px] bg-pastel-info px-2 py-0.5">
@@ -1086,7 +1081,7 @@ export default function DashboardScreen() {
             <Button
               variant="link"
               className="h-8 px-0"
-              onPress={() => router.push("/projects")}
+              onPress={() => router.push("/products")}
             >
               <Text className="text-xs font-semibold text-primary">
                 See all
@@ -1139,8 +1134,8 @@ export default function DashboardScreen() {
               <CardContent className="p-4">
                 <Text className="text-xs text-muted-foreground">
                   {dashboardQuery.isLoading || projectsQuery.isLoading
-                    ? "Loading active projects..."
-                    : "No active projects found in this workspace."}
+                    ? "Loading active products..."
+                    : "No active products found in this workspace."}
                 </Text>
               </CardContent>
             </Card>
