@@ -344,9 +344,9 @@ export default function AccountScreen() {
                 </Text>
               </AvatarFallback>
             </Avatar>
-            <View className="absolute bottom-0 right-0 size-6 items-center justify-center rounded-full border-2 border-card bg-brand-navy">
+            {/* <View className="absolute bottom-0 right-0 size-6 items-center justify-center rounded-full border-2 border-card bg-brand-navy">
               <Icon as={Pencil} size={11} className="text-white" />
-            </View>
+            </View> */}
           </View>
 
           <View className="min-w-0 flex-1 gap-0.5">
