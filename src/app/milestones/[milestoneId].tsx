@@ -512,10 +512,8 @@ export default function MilestoneSprintsScreen() {
   );
   const milestoneStatusInfo = getMilestoneStatusInfo({
     status: milestoneDetail?.status,
-    is_active: milestoneDetail?.is_active,
     end_date: milestoneDetail?.end_date,
     pct: milestonePct,
-    sprints_count: sprints.length,
   });
 
   function selectAllSprints() {
@@ -837,21 +835,24 @@ export default function MilestoneSprintsScreen() {
                         </View>
 
                         <View className="flex-row items-center gap-2">
-                          <View
-                            className={cn(
-                              "overflow-hidden rounded-[999px] px-2.5 py-0.5",
-                              activeSprintTone.pillBg,
-                            )}
-                          >
-                            <Text
+                          {/* No status to show until the milestone loads. */}
+                          {activeSprint || milestoneDetail ? (
+                            <View
                               className={cn(
-                                "bg-transparent text-micro font-bold",
-                                activeSprintTone.pillText,
+                                "overflow-hidden rounded-[999px] px-2.5 py-0.5",
+                                activeSprintTone.pillBg,
                               )}
                             >
-                              {activeSprintCatLabel}
-                            </Text>
-                          </View>
+                              <Text
+                                className={cn(
+                                  "bg-transparent text-micro font-bold",
+                                  activeSprintTone.pillText,
+                                )}
+                              >
+                                {activeSprintCatLabel}
+                              </Text>
+                            </View>
+                          ) : null}
 
                           {heroSubtitle ? (
                             <Text className="text-xs font-medium text-muted-foreground">
