@@ -321,6 +321,9 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
           next: null,
         };
       }
+      if (op.path.endsWith("/milestone-status/")) {
+        return [];
+      }
       if (op.path.endsWith("/statuses/")) {
         return [
           { id: 1, name: "Backlog", label: null, position: 1, color: "#475569", category: 0, category_label: "Not started", tasks: [] },
@@ -369,7 +372,7 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     });
 
     const screen = await render(<MilestoneSprintsScreen />, { wrapper: Wrapper });
-    await screen.findByText("Sprint 1,043");
+    await screen.findByText("All sprints");
     await screen.findByText("Fix sync bug");
     expect(screen.getByText("High")).toBeTruthy();
     expect(screen.getByText("MK")).toBeTruthy();
@@ -377,7 +380,7 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
 
     // Open Choose sprint sheet and switch to Sprint 776
     await fireEvent.press(
-      screen.getByLabelText("Change sprint, currently Sprint 1,043"),
+      screen.getByLabelText("Change sprint, currently All sprints"),
     );
     await screen.findByText("2 total");
     await fireEvent.press(screen.getByText("Sprint 776"));

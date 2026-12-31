@@ -66,11 +66,13 @@ import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import {
   useAddChecklistItem,
+  useCreateMilestoneTask,
   useCreateTask,
   useDeleteDependency,
   useDeleteTask,
   useDeleteTaskAttachment,
   useExtraTaskAction,
+  useMilestoneTaskStatuses,
   useSprintStatuses,
   useTaskActivity,
   useTaskAttachments,
@@ -87,11 +89,11 @@ import {
   useUpdateTaskStatus,
 } from "@/lib/api/hooks/use-pms";
 import { qk } from "@/lib/api/query-keys";
-import type {
-  SprintChecklistItem,
-  SprintStatus,
-  SprintTask,
-} from "@/lib/api/types";
+import type { SprintChecklistItem } from "@/lib/api/types";
+import {
+  resolveSubtaskStatusLabel,
+  resolveTaskStatus,
+} from "@/lib/milestone-status";
 import { cn } from "@/lib/utils";
 import { hasRichTextMedia } from "@/lib/rich-text";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
@@ -140,63 +142,21 @@ function formatLoggedMinutes(value: number): string {
   return `${minutes}m`;
 }
 
-function resolveTaskStatusInfo(task: SprintTask, statuses: SprintStatus[]) {
-  const rawStatus = task.status as
-    | number
-    | string
-    | { id?: number | string; name?: string | null; label?: string | null }
-    | null
-    | undefined;
-  const rawStatusObj =
-    rawStatus && typeof rawStatus === "object" ? rawStatus : null;
-  const parsedStatusId = rawStatusObj
-    ? Number(rawStatusObj.id)
-    : Number(rawStatus);
-  const statusId =
-    Number.isFinite(parsedStatusId) && parsedStatusId > 0
-      ? parsedStatusId
-      : undefined;
-  const byId = statusId
-    ? statuses.find((item) => item.id === statusId)
-    : undefined;
-  const candidateName =
-    task.status_name?.trim() ||
-    task.sprint_status_name?.trim() ||
-    rawStatusObj?.label?.trim() ||
-    rawStatusObj?.name?.trim() ||
-    task.original_status_name?.trim() ||
-    "";
-  const byName =
-    !byId && candidateName
-      ? statuses.find(
-          (item) =>
-            (item.label ?? item.name).trim().toLowerCase() ===
-              candidateName.toLowerCase() ||
-            item.name.trim().toLowerCase() === candidateName.toLowerCase(),
-        )
-      : undefined;
-  const activeStatus = byId ?? byName;
-  const label =
-    candidateName ||
-    activeStatus?.label?.trim() ||
-    activeStatus?.name?.trim() ||
-    "";
-  return {
-    statusId: statusId ?? activeStatus?.id,
-    activeStatus,
-    label,
-  };
-}
-
-function statusPillStyle(category?: number, statusName?: string) {
+function statusPillStyle(
+  category?: number,
+  statusName?: string,
+  milestoneCategory?: number,
+) {
   const lower = (statusName ?? "").toLowerCase();
-  if (lower.includes("review")) {
+  if (milestoneCategory === 2 || lower.includes("review")) {
     return {
       trigger: "border-pastel-planning-border bg-pastel-planning",
       text: "text-planning",
     };
   }
   if (
+    milestoneCategory === 3 ||
+    (milestoneCategory !== undefined && milestoneCategory >= 5) ||
     category === 2 ||
     category === 3 ||
     lower.includes("done") ||
@@ -209,6 +169,7 @@ function statusPillStyle(category?: number, statusName?: string) {
     };
   }
   if (
+    milestoneCategory === 1 ||
     category === 1 ||
     lower.includes("progress") ||
     lower.includes("design")
@@ -399,9 +360,21 @@ export default function TaskDetailScreen() {
   const [workDate, setWorkDate] = useState(() => formatLocalYmd(new Date()));
   const me = useCurrentEmployee();
 
+  const permissions = useTaskPermissions(scope.unitId, scope.projectId);
+  const milestoneStatusesQuery = useMilestoneTaskStatuses(
+    scope.unitId,
+    scope.projectId,
+    scope.milestoneId,
+    { canInitialize: permissions.can("pms.change_milestone") },
+  );
+  const usesMilestoneStatuses = milestoneStatusesQuery.usesMilestoneStatuses;
+
   const taskQuery = useTaskDetail(scope);
   const commentsQuery = useTaskComments(scope);
-  const statusesQuery = useSprintStatuses(scope);
+  const statusesQuery = useSprintStatuses(
+    scope,
+    milestoneStatusesQuery.shouldFallbackToSprintStatuses,
+  );
   const subtasksQuery = useTaskSubtasks(scope);
   const dependenciesQuery = useTaskDependencies(scope);
   const attachmentsQuery = useTaskAttachments(scope);
@@ -417,6 +390,7 @@ export default function TaskDetailScreen() {
   const updateTask = useUpdateTask(scope);
   const deleteTask = useDeleteTask(scope);
   const createSubtask = useCreateTask(scope);
+  const createMilestoneSubtask = useCreateMilestoneTask(scope);
 
   // Consistent Bottom Sheet States
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
@@ -431,7 +405,6 @@ export default function TaskDetailScreen() {
   const deleteDependency = useDeleteDependency(scope);
   const deleteAttachment = useDeleteTaskAttachment(scope);
   const extra = useExtraTaskAction(scope);
-  const permissions = useTaskPermissions(scope.unitId, scope.projectId);
   const [actionError, setActionError] = useState<unknown>();
   const [editingChecklist, setEditingChecklist] = useState<{
     id: number;
@@ -474,15 +447,68 @@ export default function TaskDetailScreen() {
         void qc.invalidateQueries({
           queryKey: qk.tasks.activity(scope.taskId),
         });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.sprintList(
+            scope.unitId,
+            scope.projectId,
+            scope.milestoneId,
+            scope.sprintId,
+          ),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.tasks.myTasks(),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.milestones.statuses(
+            scope.unitId,
+            scope.projectId,
+            scope.milestoneId,
+          ),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.milestones.statusTasks(
+            scope.unitId,
+            scope.projectId,
+            scope.milestoneId,
+          ),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.sprints.all(
+            scope.unitId,
+            scope.projectId,
+            scope.milestoneId,
+          ),
+        });
+        void qc.invalidateQueries({
+          queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+        });
       },
     });
     return () => handle.stop();
-  }, [scope.taskId, qc]);
+  }, [
+    scope.taskId,
+    scope.unitId,
+    scope.projectId,
+    scope.milestoneId,
+    scope.sprintId,
+    qc,
+  ]);
 
   const task = taskQuery.data;
-  const statuses = statusesQuery.data ?? [];
-  const resolvedStatus = task ? resolveTaskStatusInfo(task, statuses) : null;
+  const statuses = usesMilestoneStatuses
+    ? milestoneStatusesQuery.statuses
+    : (statusesQuery.data ?? []);
+  const allMilestoneStatuses = milestoneStatusesQuery.allStatuses;
+  const resolvedStatus = task
+    ? resolveTaskStatus(task, statuses, {
+        usesMilestoneStatuses,
+        allMilestoneStatuses,
+      })
+    : null;
   const subtasks = subtasksQuery.data ?? [];
+  const subtaskFallbackMilestoneStatus = new Map(
+    (task?.subtasks ?? []).map((st) => [st.id, st.milestone_status ?? null]),
+  );
   const dependencies = dependenciesQuery.data ?? [];
   const attachments = attachmentsQuery.data ?? [];
   const checklist = checklistQuery.data ?? [];
@@ -504,23 +530,39 @@ export default function TaskDetailScreen() {
     const initialStatus =
       statuses.find((item) => item.category === 0)?.id ??
       resolvedStatus?.statusId ??
-      task.status;
+      (usesMilestoneStatuses ? undefined : task.status);
     const inheritedAssignees = task.assignees
       .map((person) => person.project_member_id || person.id)
       .filter((id) => id > 0);
-    await createSubtask.mutateAsync({
-      title: trimmed,
-      description: "",
-      status: initialStatus,
-      original_status: initialStatus,
-      sprint: scope.sprintId,
-      priority: task.priority,
-      start_date: null,
-      due_date: task.due_date ?? null,
-      position: subtasks.length,
-      parent: scope.taskId,
-      assignees: inheritedAssignees,
-    });
+    if (usesMilestoneStatuses && initialStatus) {
+      await createMilestoneSubtask.mutateAsync({
+        statusId: initialStatus,
+        input: {
+          title: trimmed,
+          description: "",
+          priority: task.priority,
+          start_date: null,
+          due_date: task.due_date ?? null,
+          parent: scope.taskId,
+          assignees: inheritedAssignees,
+          ...(scope.sprintId ? { sprint_id: scope.sprintId } : {}),
+        },
+      });
+    } else if (initialStatus) {
+      await createSubtask.mutateAsync({
+        title: trimmed,
+        description: "",
+        status: initialStatus,
+        original_status: initialStatus,
+        sprint: scope.sprintId,
+        priority: task.priority,
+        start_date: null,
+        due_date: task.due_date ?? null,
+        position: subtasks.length,
+        parent: scope.taskId,
+        assignees: inheritedAssignees,
+      });
+    }
     setNewSubtaskTitle("");
     void qc.invalidateQueries({ queryKey: qk.tasks.subtasks(scope.taskId) });
   }
@@ -729,8 +771,18 @@ export default function TaskDetailScreen() {
               }}
               refreshControl={
                 <RefreshControl
-                  refreshing={taskQuery.isRefetching}
-                  onRefresh={() => void taskQuery.refetch()}
+                  refreshing={
+                    taskQuery.isRefetching ||
+                    milestoneStatusesQuery.isRefetching
+                  }
+                  onRefresh={() => {
+                    void taskQuery.refetch();
+                    void milestoneStatusesQuery.refetch();
+                    void subtasksQuery.refetch();
+                    if (milestoneStatusesQuery.shouldFallbackToSprintStatuses) {
+                      void statusesQuery.refetch();
+                    }
+                  }}
                 />
               }
             >
@@ -742,6 +794,7 @@ export default function TaskDetailScreen() {
                   updateTask.error ??
                   deleteTask.error ??
                   createSubtask.error ??
+                  createMilestoneSubtask.error ??
                   toggleChecklist.error ??
                   addChecklist.error ??
                   trackTime.error ??
@@ -775,13 +828,25 @@ export default function TaskDetailScreen() {
                 <View className="flex-row flex-wrap items-center gap-2">
                   {(() => {
                     const activeStatus = resolvedStatus?.activeStatus;
-                    const statusLabel = resolvedStatus?.label ?? "Status";
-                    const style = statusPillStyle(
-                      activeStatus?.category,
-                      statusLabel,
-                    );
+                    const waitingForMilestoneStatus =
+                      milestoneStatusesQuery.isLoading &&
+                      !usesMilestoneStatuses &&
+                      typeof task.milestone_status === "number" &&
+                      task.milestone_status > 0;
+                    const statusLabel = waitingForMilestoneStatus
+                      ? "Loading..."
+                      : resolvedStatus?.label || "Status";
+                    const style = waitingForMilestoneStatus
+                      ? statusPillStyle(undefined, "")
+                      : statusPillStyle(
+                          resolvedStatus?.category ?? activeStatus?.category,
+                          statusLabel,
+                          resolvedStatus?.milestoneCategory,
+                        );
                     const canOpenStatusSheet =
-                      permissions.canChange && statuses.length > 0;
+                      !waitingForMilestoneStatus &&
+                      permissions.canChange &&
+                      statuses.length > 0;
 
                     return (
                       <Pressable
@@ -1064,6 +1129,7 @@ export default function TaskDetailScreen() {
                         className="h-10 rounded-xl px-3.5"
                         disabled={
                           createSubtask.isPending ||
+                          createMilestoneSubtask.isPending ||
                           !permissions.canAdd ||
                           !newSubtaskTitle.trim()
                         }
@@ -1107,23 +1173,12 @@ export default function TaskDetailScreen() {
                             </Text>
                             <View className="overflow-hidden rounded-[999px] bg-secondary px-2.5 py-0.5">
                               <Text className="bg-transparent text-micro font-semibold text-muted-foreground">
-                                {(() => {
-                                  if (
-                                    typeof sub.status === "object" &&
-                                    sub.status
-                                  ) {
-                                    return sub.status.name?.trim() || "Todo";
-                                  }
-                                  const matched = statuses.find(
-                                    (st) => st.id === Number(sub.status),
-                                  );
-                                  return (
-                                    sub.status_name?.trim() ||
-                                    matched?.label?.trim() ||
-                                    matched?.name?.trim() ||
-                                    "Todo"
-                                  );
-                                })()}
+                                {resolveSubtaskStatusLabel(sub, statuses, {
+                                  usesMilestoneStatuses,
+                                  allMilestoneStatuses,
+                                  fallbackMilestoneStatusId:
+                                    subtaskFallbackMilestoneStatus.get(sub.id),
+                                })}
                               </Text>
                             </View>
                           </Pressable>
@@ -1538,27 +1593,32 @@ export default function TaskDetailScreen() {
           setStatusSheetOpen(open);
           if (!open) updateStatus.reset();
         }}
-        task={
-          task
-            ? {
-                ...task,
-                status: resolvedStatus?.statusId ?? task.status,
-              }
-            : null
-        }
+        task={task ?? null}
         statuses={statuses}
+        allStatuses={usesMilestoneStatuses ? allMilestoneStatuses : undefined}
+        selectedStatusId={
+          resolvedStatus?.statusId ??
+          (usesMilestoneStatuses ? task?.milestone_status : task?.status) ??
+          null
+        }
         canMoveToStatus={permissions.canMoveToStatus}
         pending={updateStatus.isPending}
         error={updateStatus.error}
         onSelectStatus={(statusId) => {
           if (!task) return;
-          if ((resolvedStatus?.statusId ?? task.status) === statusId) {
+          const currentId =
+            resolvedStatus?.statusId ??
+            (usesMilestoneStatuses ? task.milestone_status : task.status);
+          if (currentId === statusId) {
             setStatusSheetOpen(false);
             return;
           }
-          updateStatus.mutate(statusId, {
-            onSuccess: () => setStatusSheetOpen(false),
-          });
+          updateStatus.mutate(
+            { statusId, useMilestoneStatus: usesMilestoneStatuses },
+            {
+              onSuccess: () => setStatusSheetOpen(false),
+            },
+          );
         }}
       />
 

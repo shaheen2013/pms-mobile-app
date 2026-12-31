@@ -39,8 +39,10 @@ import { Text } from "@/components/ui/text";
 import { TaskFields } from "@/features/tasks/task-fields";
 import { useBusinessUnitProjects } from "@/lib/api/hooks/use-business-units";
 import {
+  useCreateMilestoneTask,
   useCreateTask,
   useMilestoneSprints,
+  useMilestoneTaskStatuses,
   useProjectMilestones,
   useSprintStatuses,
 } from "@/lib/api/hooks/use-pms";
@@ -50,6 +52,7 @@ import type {
   SprintTask,
   SprintTaskInput,
 } from "@/lib/api/types";
+import { filterPickerStatuses } from "@/lib/milestone-status";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -260,18 +263,44 @@ function CreateTaskForm({
     milestoneId: milestone?.id ?? 0,
     sprintId: sprint?.id ?? 0,
   };
-  const statuses = useSprintStatuses(scope);
+  const permissions = useTaskPermissions(unitId, scope.projectId);
+  const milestoneStatuses = useMilestoneTaskStatuses(
+    hasValidUnit ? unitId : undefined,
+    project?.id,
+    milestone?.id,
+    {
+      isStatus: milestone?.is_status,
+      canInitialize: permissions.can("pms.change_milestone"),
+      enabled: Boolean(hasValidUnit && project?.id && milestone?.id),
+    },
+  );
+  const usesMilestoneStatuses = milestoneStatuses.usesMilestoneStatuses;
+  const statuses = useSprintStatuses(
+    scope,
+    milestoneStatuses.shouldFallbackToSprintStatuses,
+  );
   const sortedStatuses = useMemo(
-    () => sortSprintStatuses(statuses.data ?? []),
-    [statuses.data],
+    () =>
+      sortSprintStatuses(
+        usesMilestoneStatuses
+          ? filterPickerStatuses(milestoneStatuses.statuses)
+          : (statuses.data ?? []),
+      ),
+    [usesMilestoneStatuses, milestoneStatuses.statuses, statuses.data],
   );
   const [statusId, setStatusId] = useState<number>();
   const selectedStatus =
     sortedStatuses.find((s) => s.id === statusId) ??
     pickDefaultSprintStatus(sortedStatuses);
 
-  const permissions = useTaskPermissions(unitId, scope.projectId);
   const create = useCreateTask(scope);
+  const createMilestoneTask = useCreateMilestoneTask(scope);
+  const createPending = create.isPending || createMilestoneTask.isPending;
+  const createError = create.error ?? createMilestoneTask.error;
+  const resetCreate = useCallback(() => {
+    create.reset();
+    createMilestoneTask.reset();
+  }, [create, createMilestoneTask]);
 
   const canSubmitScope = Boolean(
     hasValidUnit &&
@@ -282,33 +311,45 @@ function CreateTaskForm({
       permissions.canAdd,
   );
 
+  const statusesError = usesMilestoneStatuses
+    ? undefined
+    : statuses.error ??
+      ((statuses.data?.length ?? 0) === 0 ? milestoneStatuses.error : undefined);
+  const statusesLoading =
+    milestoneStatuses.isLoading ||
+    (milestoneStatuses.shouldFallbackToSprintStatuses && statuses.isLoading);
+  const statusesFetching =
+    milestoneStatuses.isFetching ||
+    (milestoneStatuses.shouldFallbackToSprintStatuses && statuses.isFetching);
+
   const queryError =
     projects.error ??
     milestones.error ??
     sprints.error ??
     permissions.error ??
-    statuses.error;
+    statusesError;
   const isScopeLoading =
     projects.isLoading ||
     permissions.isLoading ||
     milestones.isLoading ||
     sprints.isLoading ||
-    statuses.isLoading;
+    statusesLoading;
 
   const retryFailedQueries = useCallback(() => {
     if (projects.error) void projects.refetch();
     if (milestones.error) void milestones.refetch();
     if (sprints.error) void sprints.refetch();
     if (permissions.error) permissions.refetch();
+    if (milestoneStatuses.error) void milestoneStatuses.refetch();
     if (statuses.error) void statuses.refetch();
-  }, [milestones, permissions, projects, sprints, statuses]);
+  }, [milestones, milestoneStatuses, permissions, projects, sprints, statuses]);
 
   const shouldShowFields = Boolean(
     hasValidUnit &&
       project &&
       !permissions.error &&
       permissions.canAdd &&
-      (canSubmitScope || (milestone && sprint && statuses.isFetching)),
+      (canSubmitScope || (milestone && sprint && statusesFetching)),
   );
 
   const pickerConfigs: Record<
@@ -411,19 +452,19 @@ function CreateTaskForm({
         setMilestoneId(undefined);
         setSprintId(undefined);
         setStatusId(undefined);
-        create.reset();
+        resetCreate();
       }
     } else if (kind === "milestone") {
       if (id !== milestone?.id) {
         setMilestoneId(id);
         setSprintId(undefined);
         setStatusId(undefined);
-        create.reset();
+        resetCreate();
       }
     } else if (id !== sprint?.id) {
       setSprintId(id);
       setStatusId(undefined);
-      create.reset();
+      resetCreate();
     }
     closeRightPicker();
   }
@@ -457,7 +498,7 @@ function CreateTaskForm({
         : `"${milestone.name}" has no sprints yet. Pick another milestone with a sprint, or open this milestone to create one.`;
     }
     if (!selectedStatus) {
-      return statuses.error
+      return statusesError
         ? null
         : `"${sprint.name}" has no task statuses configured yet. Choose another sprint or add a status column.`;
     }
@@ -477,7 +518,7 @@ function CreateTaskForm({
       milestones.error ||
       sprints.error ||
       permissions.error ||
-      statuses.error,
+      statusesError,
   );
 
   const isCreateDisabled =
@@ -486,7 +527,7 @@ function CreateTaskForm({
     (defaultAssignSelf && assigneesLoading) ||
     isScopeLoading ||
     Boolean(queryError) ||
-    create.isPending;
+    createPending;
 
   const currentPicker = activePicker ? pickerConfigs[activePicker] : null;
   const trimmedPickerSearch = pickerSearch.trim().toLowerCase();
@@ -632,7 +673,7 @@ function CreateTaskForm({
                     onPress={() => {
                       if (st.id === selectedStatus?.id) return;
                       setStatusId(st.id);
-                      create.reset();
+                      resetCreate();
                     }}
                     className={cn(
                       "flex-row items-center gap-1.5 rounded-full border px-3.5 py-1.5",
@@ -708,8 +749,8 @@ function CreateTaskForm({
           <TaskFields
             unitId={unitId}
             projectId={scope.projectId}
-            pending={create.isPending}
-            error={create.error}
+            pending={createPending}
+            error={createError}
             embedded
             defaultAssignSelf={defaultAssignSelf}
             minDate={milestone?.start_date || undefined}
@@ -718,6 +759,35 @@ function CreateTaskForm({
             onSubmitReady={handleSubmitReady}
             onSave={(input) => {
               if (!canSubmitScope || !selectedStatus || !sprint) return;
+              const onSuccess = (createdTask?: SprintTask) =>
+                done({
+                  task: createdTask,
+                  unitId,
+                  projectId: scope.projectId,
+                  projectTitle: project?.title,
+                  milestoneId: scope.milestoneId,
+                  milestoneName: milestone?.name,
+                  sprintId: scope.sprintId,
+                  sprintName: sprint?.name,
+                });
+              if (usesMilestoneStatuses) {
+                createMilestoneTask.mutate(
+                  {
+                    statusId: selectedStatus.id,
+                    input: {
+                      title: input.title ?? "",
+                      description: input.description ?? "",
+                      priority: input.priority ?? "normal",
+                      start_date: input.start_date ?? null,
+                      due_date: input.due_date ?? null,
+                      assignees: input.assignees ?? [],
+                      sprint_id: scope.sprintId,
+                    },
+                  },
+                  { onSuccess },
+                );
+                return;
+              }
               create.mutate(
                 {
                   title: "",
@@ -732,19 +802,7 @@ function CreateTaskForm({
                   sprint: scope.sprintId,
                   position: 0,
                 } as SprintTaskInput,
-                {
-                  onSuccess: (createdTask) =>
-                    done({
-                      task: createdTask,
-                      unitId,
-                      projectId: scope.projectId,
-                      projectTitle: project?.title,
-                      milestoneId: scope.milestoneId,
-                      milestoneName: milestone?.name,
-                      sprintId: scope.sprintId,
-                      sprintName: sprint?.name,
-                    }),
-                },
+                { onSuccess },
               );
             }}
           />
@@ -756,7 +814,7 @@ function CreateTaskForm({
         <Button
           variant="outline"
           className="h-11 rounded-xl border-border/80 px-4"
-          disabled={create.isPending}
+          disabled={createPending}
           onPress={onClose}
         >
           <Text className="text-sm font-semibold text-muted-foreground">
@@ -771,7 +829,7 @@ function CreateTaskForm({
         >
           <Icon as={Plus} size={16} className="text-white" />
           <Text className="text-sm font-semibold text-white">
-            {create.isPending ? "Creating..." : "Create task"}
+            {createPending ? "Creating..." : "Create task"}
           </Text>
         </Button>
       </View>

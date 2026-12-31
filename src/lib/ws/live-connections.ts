@@ -164,6 +164,22 @@ export function useLiveConnections() {
                 payload: incoming.payload ?? {},
               });
             }
+            const summaryType =
+              incoming.content_object_summary?.type?.toLowerCase();
+            if (summaryType === "task" || summaryType === "milestone") {
+              void qc.invalidateQueries({
+                queryKey: qk.tasks.all,
+                refetchType: "active",
+              });
+              void qc.invalidateQueries({
+                queryKey: ["milestones"],
+                refetchType: "active",
+              });
+              void qc.invalidateQueries({
+                queryKey: ["sprints"],
+                refetchType: "active",
+              });
+            }
           }
         } catch {
           /* Ignore non-JSON notification frames. */
