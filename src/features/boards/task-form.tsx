@@ -30,8 +30,9 @@ import {
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
 import {
-  buildEditedDescription,
-  type RichMediaBlockItem,
+  parseEditableDescriptionBlocks,
+  type RichBlockNode,
+  serializeDescriptionBlocks,
 } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
@@ -183,10 +184,9 @@ export function BoardTaskForm({
       columns.find((column) => column.category !== DONE_COLUMN_CATEGORY)?.id,
   );
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [descriptionMedia, setDescriptionMedia] = useState<
-    RichMediaBlockItem[]
-  >([]);
+  const [descriptionBlocks, setDescriptionBlocks] = useState<RichBlockNode[]>(
+    () => parseEditableDescriptionBlocks(""),
+  );
   const [priority, setPriority] = useState<BoardPriority>("low");
   const [selectedTags, setSelectedTags] = useState<BoardTagChoice[]>([]);
   const [manualTagInput, setManualTagInput] = useState("");
@@ -294,7 +294,7 @@ export function BoardTaskForm({
         columnId: column.id,
         input: {
           title: cleanTitle,
-          description: buildEditedDescription(description, descriptionMedia),
+          description: serializeDescriptionBlocks(descriptionBlocks),
           priority,
           assignee_ids: assignees,
           start_date: normalizedStart,
@@ -319,10 +319,8 @@ export function BoardTaskForm({
         <BoardTaskFormBody
           title={title}
           setTitle={setTitle}
-          description={description}
-          setDescription={setDescription}
-          descriptionMedia={descriptionMedia}
-          setDescriptionMedia={setDescriptionMedia}
+          descriptionBlocks={descriptionBlocks}
+          setDescriptionBlocks={setDescriptionBlocks}
           columns={columns}
           columnId={columnId}
           setColumnId={setColumnId}
@@ -356,10 +354,8 @@ export function BoardTaskForm({
 function BoardTaskFormBody({
   title,
   setTitle,
-  description,
-  setDescription,
-  descriptionMedia,
-  setDescriptionMedia,
+  descriptionBlocks,
+  setDescriptionBlocks,
   columns,
   columnId,
   setColumnId,
@@ -387,10 +383,8 @@ function BoardTaskFormBody({
 }: {
   title: string;
   setTitle: (v: string) => void;
-  description: string;
-  setDescription: (v: string) => void;
-  descriptionMedia: RichMediaBlockItem[];
-  setDescriptionMedia: (next: RichMediaBlockItem[]) => void;
+  descriptionBlocks: RichBlockNode[];
+  setDescriptionBlocks: (next: RichBlockNode[]) => void;
   columns: BoardColumn[];
   columnId?: number;
   setColumnId: (id: number) => void;
@@ -461,11 +455,9 @@ function BoardTaskFormBody({
           />
           <DescriptionEditor
             accessibilityLabel="Task description"
-            placeholder="Add details (optional)"
-            value={description}
-            onChangeText={setDescription}
-            media={descriptionMedia}
-            onChangeMedia={setDescriptionMedia}
+            placeholder="Add details, headings, highlights, or images"
+            blocks={descriptionBlocks}
+            onChangeBlocks={setDescriptionBlocks}
             onFocus={onInputFocus}
             disabled={pending}
           />

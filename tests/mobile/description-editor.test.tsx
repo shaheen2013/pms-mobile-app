@@ -24,11 +24,19 @@ import {
   pickDescriptionImage,
 } from "@/components/ui/description-editor";
 import {
+  applyLinkToRange,
+  applyStylePatchToRange,
   buildEditedDescription,
   createImageBlockItem,
   extractRichTextMedia,
   MAX_INLINE_IMAGE_BYTES,
+  parseEditableDescriptionBlocks,
+  type RichBlockNode,
   type RichMediaBlockItem,
+  serializeDescriptionBlocks,
+  splitInlineNodesAt,
+  toggleStyleInRange,
+  updateInlineNodesFromTextChange,
 } from "@/lib/rich-text";
 
 let mockNativeImagePickerPresent = true;
@@ -295,11 +303,11 @@ describe("DescriptionEditor UI", () => {
       wrapper: Wrapper,
     });
 
-    await fireEvent.press(screen.getByLabelText("Insert image"));
-    expect(await screen.findByText("Choose from gallery")).toBeTruthy();
-    expect(screen.getByText("Take a photo")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Insert"));
+    expect(await screen.findByText("Choose photo")).toBeTruthy();
+    expect(screen.getByText("Camera")).toBeTruthy();
 
-    await fireEvent.press(screen.getByLabelText("Choose image from gallery"));
+    await fireEvent.press(screen.getByLabelText("Choose photo"));
     await waitFor(() => expect(onMedia).toHaveBeenCalledTimes(1));
     expect(onMedia.mock.calls[0]![0]![0]).toMatchObject({
       type: "image",
@@ -307,7 +315,7 @@ describe("DescriptionEditor UI", () => {
       url: "data:image/jpeg;base64,/9j/4AAQ",
     });
 
-    expect(await screen.findByText("1 attachment")).toBeTruthy();
+    expect(await screen.findByText("1")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Remove shot.jpg"));
     expect(onMedia.mock.calls[1]![0]).toEqual([]);
   });
@@ -339,13 +347,264 @@ describe("DescriptionEditor UI", () => {
       wrapper: Wrapper,
     });
 
-    await fireEvent.press(screen.getByLabelText("Insert image"));
-    await fireEvent.press(await screen.findByLabelText("Capture image with camera"));
+    await fireEvent.press(screen.getByLabelText("Insert"));
+    await fireEvent.press(await screen.findByLabelText("Camera"));
     await waitFor(() => expect(onMedia).toHaveBeenCalledTimes(1));
     expect(onMedia.mock.calls[0]![0]![0]).toMatchObject({
       type: "image",
       name: "cam.png",
       url: "data:image/png;base64,iVBORw0KGgo=",
     });
+  });
+});
+
+describe("Rich text BlockNote helpers", () => {
+  test("applies bold, highlight, textColor, link, split, and preserves styles on typing", () => {
+    const base = [{ type: "text", text: "Hello world", styles: {} }];
+    const bolded = toggleStyleInRange(base, 6, 11, "bold");
+    expect(bolded).toEqual([
+      { type: "text", text: "Hello ", styles: {} },
+      { type: "text", text: "world", styles: { bold: true } },
+    ]);
+
+    const highlighted = applyStylePatchToRange(bolded, 6, 11, {
+      backgroundColor: "yellow",
+      textColor: "red",
+    });
+    expect(highlighted[1]).toEqual({
+      type: "text",
+      text: "world",
+      styles: { bold: true, backgroundColor: "yellow", textColor: "red" },
+    });
+
+    // Typing plain prefix keeps bold + yellow highlight intact on "world"
+    const edited = updateInlineNodesFromTextChange(
+      highlighted,
+      "Hey Hello world",
+      {},
+    );
+    expect(edited[edited.length - 1]).toEqual({
+      type: "text",
+      text: "world",
+      styles: { bold: true, backgroundColor: "yellow", textColor: "red" },
+    });
+
+    const [left, right] = splitInlineNodesAt(highlighted, 6);
+    expect(left).toEqual([{ type: "text", text: "Hello ", styles: {} }]);
+    expect(right[0]).toEqual({
+      type: "text",
+      text: "world",
+      styles: { bold: true, backgroundColor: "yellow", textColor: "red" },
+    });
+
+    const linked = applyLinkToRange(base, 6, 11, "https://example.com");
+    expect(linked[1]).toEqual({
+      type: "link",
+      href: "https://example.com",
+      content: [{ type: "text", text: "world", styles: {} }],
+    });
+  });
+
+  test("round-trips headings, highlight, bold, image, and table BlockNote JSON", () => {
+    const webDoc = JSON.stringify([
+      {
+        id: "h1",
+        type: "heading",
+        props: { level: 1 },
+        content: [
+          { type: "text", text: "Release ", styles: {} },
+          {
+            type: "text",
+            text: "Checklist",
+            styles: { bold: true, backgroundColor: "yellow" },
+          },
+        ],
+      },
+      {
+        id: "t1",
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [[{ type: "text", text: "A", styles: {} }]] }],
+        },
+      },
+      {
+        id: "img1",
+        type: "image",
+        props: {
+          url: "data:image/png;base64,iVBORw0KGgo=",
+          name: "shot.png",
+          caption: "",
+        },
+      },
+    ]);
+
+    const blocks = parseEditableDescriptionBlocks(webDoc);
+    expect(blocks.map((b) => b.type)).toEqual(["heading", "table", "image"]);
+    expect(serializeDescriptionBlocks(blocks, webDoc)).toBe(webDoc);
+
+    // Unstyled plain text serializes cleanly as plain text
+    const plain = parseEditableDescriptionBlocks("Just a note");
+    expect(serializeDescriptionBlocks(plain)).toBe("Just a note");
+    expect(serializeDescriptionBlocks(parseEditableDescriptionBlocks(""))).toBe(
+      "",
+    );
+  });
+});
+
+describe("DescriptionEditor rich formatting toolbar", () => {
+  function RichHarness({
+    initialRaw = "",
+    onChangeRaw,
+  }: {
+    initialRaw?: string;
+    onChangeRaw?: (raw: string) => void;
+  }) {
+    const [blocks, setBlocks] = useState<RichBlockNode[]>(() =>
+      parseEditableDescriptionBlocks(initialRaw),
+    );
+    return (
+      <DescriptionEditor
+        accessibilityLabel="Card description"
+        blocks={blocks}
+        onChangeBlocks={(next) => {
+          setBlocks(next);
+          onChangeRaw?.(serializeDescriptionBlocks(next, initialRaw));
+        }}
+      />
+    );
+  }
+
+  test("applies Heading 1, Bold, Yellow Highlight, Checklist, Divider, and Preview", async () => {
+    const snapshots: string[] = [];
+    const screen = await render(
+      <RichHarness onChangeRaw={(raw) => snapshots.push(raw)} />,
+      { wrapper: Wrapper },
+    );
+
+    const input = screen.getByLabelText("Card description");
+    await fireEvent.press(screen.getByLabelText("Format text"));
+    await fireEvent.press(await screen.findByLabelText("Heading 1"));
+    await fireEvent.press(screen.getByText("Done"));
+    await fireEvent.changeText(input, "Important Note");
+
+    let latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    expect(latest[0]).toMatchObject({
+      type: "heading",
+      props: { level: 1 },
+    });
+
+    // Select "Important" and apply Bold + Yellow highlight
+    await fireEvent(input, "selectionChange", {
+      nativeEvent: { selection: { start: 0, end: 9 } },
+    });
+    await fireEvent.press(screen.getByLabelText("Bold"));
+    await fireEvent.press(screen.getByLabelText("Highlight color"));
+    await fireEvent.press(await screen.findByLabelText("Highlight Yellow"));
+
+    latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    const headingContent = latest[0]?.content as {
+      text: string;
+      styles: Record<string, unknown>;
+    }[];
+    expect(headingContent[0]).toEqual({
+      type: "text",
+      text: "Important",
+      styles: { bold: true, backgroundColor: "yellow" },
+    });
+
+    // Insert a divider block via the "+" Insert sheet
+    await fireEvent.press(screen.getByLabelText("Insert"));
+    await fireEvent.press(await screen.findByLabelText("Insert divider"));
+    latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    expect(latest.some((b) => b.type === "divider")).toBe(true);
+
+    // Toggle Preview mode and return to Edit mode cleanly
+    await fireEvent.press(screen.getByLabelText("Preview description"));
+    expect(await screen.findByText("Important Note")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Edit description"));
+    expect(screen.getByLabelText("Card description")).toBeTruthy();
+  });
+
+  test("inserts a link via the Link sheet and preserves BlockNote href", async () => {
+    const snapshots: string[] = [];
+    const screen = await render(
+      <RichHarness onChangeRaw={(raw) => snapshots.push(raw)} />,
+      { wrapper: Wrapper },
+    );
+
+    await fireEvent.press(screen.getByLabelText("Insert"));
+    await fireEvent.press(await screen.findByLabelText("Link"));
+    await fireEvent.changeText(
+      await screen.findByLabelText("Link URL"),
+      "mediusware.com",
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Link text"),
+      "Mediusware",
+    );
+    await fireEvent.press(screen.getByText("Apply link"));
+
+    const latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    expect(latest[0]?.content).toEqual([
+      {
+        type: "link",
+        href: "https://mediusware.com",
+        content: [{ type: "text", text: "Mediusware", styles: {} }],
+      },
+    ]);
+  });
+
+  test("supports applying Bold before focusing the input", async () => {
+    const snapshots: string[] = [];
+    const screen = await render(
+      <RichHarness onChangeRaw={(raw) => snapshots.push(raw)} />,
+      { wrapper: Wrapper },
+    );
+
+    await fireEvent.press(screen.getByLabelText("Bold"));
+    expect(await screen.findByText("Bold")).toBeTruthy();
+    const input = screen.getByLabelText("Card description");
+    await fireEvent(input, "focus");
+    await fireEvent.changeText(input, "Urgent");
+
+    const latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    expect(latest[0]?.content).toEqual([
+      { type: "text", text: "Urgent", styles: { bold: true } },
+    ]);
+  });
+
+  test("shows preserved Web table indicator and keeps table intact on edit", async () => {
+    const initialRaw = JSON.stringify([
+      {
+        id: "p1",
+        type: "paragraph",
+        content: [{ type: "text", text: "Intro", styles: {} }],
+      },
+      {
+        id: "tbl1",
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [[{ type: "text", text: "Cell", styles: {} }]] }],
+        },
+      },
+    ]);
+    const snapshots: string[] = [];
+    const screen = await render(
+      <RichHarness
+        initialRaw={initialRaw}
+        onChangeRaw={(raw) => snapshots.push(raw)}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.getByText("Table from web (preserved on save)")).toBeTruthy();
+    await fireEvent.changeText(
+      screen.getByLabelText("Card description"),
+      "Intro updated",
+    );
+    const latest = JSON.parse(snapshots[snapshots.length - 1]!) as RichBlockNode[];
+    expect(latest.map((b) => b.type)).toEqual(["paragraph", "table"]);
   });
 });

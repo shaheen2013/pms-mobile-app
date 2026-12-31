@@ -93,10 +93,11 @@ import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
 import {
-  buildEditedDescription,
-  extractRichTextMedia,
   hasRichTextMedia,
-  type RichMediaBlockItem,
+  parseEditableDescriptionBlocks,
+  parseRichTextBlocks,
+  type RichBlockNode,
+  serializeDescriptionBlocks,
 } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -344,10 +345,9 @@ function BoardTaskContent({
 
   const [editingHero, setEditingHero] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
-  const [draftDescription, setDraftDescription] = useState("");
-  const [draftDescriptionMedia, setDraftDescriptionMedia] = useState<
-    RichMediaBlockItem[]
-  >([]);
+  const [draftDescriptionBlocks, setDraftDescriptionBlocks] = useState<
+    RichBlockNode[]
+  >(() => parseEditableDescriptionBlocks(""));
   const [heroError, setHeroError] = useState<unknown>();
 
   const [draftTags, setDraftTags] = useState<TaskTagChoice[]>([]);
@@ -499,8 +499,7 @@ function BoardTaskContent({
   function startInlineHeroEdit() {
     if (!task || !canEdit) return;
     setDraftTitle(task.title);
-    setDraftDescription(messageText(task.description));
-    setDraftDescriptionMedia(extractRichTextMedia(task.description));
+    setDraftDescriptionBlocks(parseEditableDescriptionBlocks(task.description));
     setHeroError(undefined);
     setEditingHero(true);
   }
@@ -513,9 +512,8 @@ function BoardTaskContent({
       return;
     }
     setHeroError(undefined);
-    const nextDescription = buildEditedDescription(
-      draftDescription,
-      draftDescriptionMedia,
+    const nextDescription = serializeDescriptionBlocks(
+      draftDescriptionBlocks,
       task.description,
     );
     try {
@@ -738,7 +736,12 @@ function BoardTaskContent({
   const activePriority = normalizedPriorityOf(task?.priority);
   const descriptionBody = task ? messageText(task.description) : "";
   const descriptionHasContent = Boolean(
-    descriptionBody || (task && hasRichTextMedia(task.description)),
+    descriptionBody ||
+      (task &&
+        (hasRichTextMedia(task.description) ||
+          parseRichTextBlocks(task.description)?.some(
+            (block) => block.type === "divider",
+          ))),
   );
 
   return (
@@ -1037,11 +1040,9 @@ function BoardTaskContent({
                         />
                         <DescriptionEditor
                           accessibilityLabel="Card description"
-                          value={draftDescription}
-                          onChangeText={setDraftDescription}
-                          media={draftDescriptionMedia}
-                          onChangeMedia={setDraftDescriptionMedia}
-                          placeholder="Add context, links, or acceptance criteria..."
+                          blocks={draftDescriptionBlocks}
+                          onChangeBlocks={setDraftDescriptionBlocks}
+                          placeholder="Add context, headings, highlights, or links..."
                           disabled={update.isPending}
                         />
                         <View className="flex-row items-center justify-end gap-2">

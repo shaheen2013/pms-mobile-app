@@ -453,3 +453,789 @@ export function buildEditedDescription(
 
   return JSON.stringify([...textBlocks, ...media.map((item) => item.block)]);
 }
+
+export const RICH_TEXT_COLOR_OPTIONS = [
+  { key: "default", label: "Default", color: undefined },
+  { key: "gray", label: "Gray", color: "#9b9a97" },
+  { key: "brown", label: "Brown", color: "#64473a" },
+  { key: "red", label: "Red", color: "#e03e3e" },
+  { key: "orange", label: "Orange", color: "#d9730d" },
+  { key: "yellow", label: "Yellow", color: "#dfab01" },
+  { key: "green", label: "Green", color: "#4d6461" },
+  { key: "blue", label: "Blue", color: "#0b6e99" },
+  { key: "purple", label: "Purple", color: "#6940a5" },
+  { key: "pink", label: "Pink", color: "#ad1a72" },
+] as const;
+
+export const RICH_BG_COLOR_OPTIONS = [
+  { key: "default", label: "None", color: undefined },
+  { key: "yellow", label: "Yellow", color: "#fbf3db" },
+  { key: "green", label: "Green", color: "#ddedea" },
+  { key: "blue", label: "Blue", color: "#ddebf1" },
+  { key: "purple", label: "Purple", color: "#eae4f2" },
+  { key: "pink", label: "Pink", color: "#f4dfeb" },
+  { key: "red", label: "Red", color: "#fbe4e4" },
+  { key: "orange", label: "Orange", color: "#f6e9d9" },
+  { key: "gray", label: "Gray", color: "#ebeced" },
+  { key: "brown", label: "Brown", color: "#e9e5e3" },
+] as const;
+
+export const RICH_TEXT_COLORS: Record<string, string> = Object.fromEntries(
+  RICH_TEXT_COLOR_OPTIONS.filter((item) => item.color).map((item) => [
+    item.key,
+    item.color as string,
+  ]),
+);
+
+export const RICH_BG_COLORS: Record<string, string> = Object.fromEntries(
+  RICH_BG_COLOR_OPTIONS.filter((item) => item.color).map((item) => [
+    item.key,
+    item.color as string,
+  ]),
+);
+
+export type RichInlineStyleKey =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strike"
+  | "code";
+
+export interface RichInlineStyles {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  code?: boolean;
+  textColor?: string;
+  backgroundColor?: string;
+}
+
+export type RichBlockKind =
+  | "paragraph"
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "bulletListItem"
+  | "numberedListItem"
+  | "checkListItem"
+  | "quote"
+  | "codeBlock"
+  | "divider";
+
+const EDITABLE_TEXT_BLOCK_TYPES = new Set<string>([
+  "paragraph",
+  "heading",
+  "bulletListItem",
+  "numberedListItem",
+  "checkListItem",
+  "toggleListItem",
+  "quote",
+  "codeBlock",
+]);
+
+let editableBlockSeq = 0;
+
+export function nextEditableBlockId(): string {
+  editableBlockSeq += 1;
+  return `blk-${Date.now()}-${editableBlockSeq}`;
+}
+
+export function createEmptyParagraphBlock(): RichBlockNode {
+  return {
+    id: nextEditableBlockId(),
+    type: "paragraph",
+    content: [],
+  };
+}
+
+export function createDividerBlock(): RichBlockNode {
+  return {
+    id: nextEditableBlockId(),
+    type: "divider",
+  };
+}
+
+export function isEditableTextBlock(block: RichBlockNode): boolean {
+  const type = block.type ?? "paragraph";
+  return EDITABLE_TEXT_BLOCK_TYPES.has(type);
+}
+
+export function isMediaBlock(block: RichBlockNode): boolean {
+  return MEDIA_BLOCK_TYPES.has(block.type ?? "");
+}
+
+export function getBlockKind(block: RichBlockNode): RichBlockKind {
+  const type = block.type ?? "paragraph";
+  if (type === "heading") {
+    const level = Number(block.props?.level ?? 1);
+    if (level <= 1) return "heading1";
+    if (level === 2) return "heading2";
+    return "heading3";
+  }
+  if (
+    type === "bulletListItem" ||
+    type === "numberedListItem" ||
+    type === "checkListItem" ||
+    type === "quote" ||
+    type === "codeBlock" ||
+    type === "divider"
+  ) {
+    return type;
+  }
+  return "paragraph";
+}
+
+export function setBlockKind(
+  block: RichBlockNode,
+  kind: RichBlockKind,
+): RichBlockNode {
+  if (kind === "divider") {
+    return { id: block.id ?? nextEditableBlockId(), type: "divider" };
+  }
+  const baseProps: Record<string, unknown> = { ...(block.props ?? {}) };
+  delete baseProps.level;
+  if (kind !== "checkListItem") {
+    delete baseProps.checked;
+  }
+
+  let type: string = kind;
+  if (kind === "heading1" || kind === "heading2" || kind === "heading3") {
+    type = "heading";
+    baseProps.level = kind === "heading1" ? 1 : kind === "heading2" ? 2 : 3;
+  } else if (kind === "checkListItem") {
+    baseProps.checked = Boolean(block.props?.checked);
+  }
+
+  const next: RichBlockNode = {
+    ...block,
+    id: block.id ?? nextEditableBlockId(),
+    type,
+    content: getBlockInlineNodes(block),
+  };
+  if (Object.keys(baseProps).length > 0) {
+    next.props = baseProps;
+  } else {
+    delete next.props;
+  }
+  return next;
+}
+
+function cleanInlineStyles(
+  raw?: Record<string, string | boolean | undefined> | RichInlineStyles,
+): RichInlineStyles {
+  if (!raw) return {};
+  const next: RichInlineStyles = {};
+  if (raw.bold === true) next.bold = true;
+  if (raw.italic === true) next.italic = true;
+  if (raw.underline === true) next.underline = true;
+  if (raw.strike === true) next.strike = true;
+  if (raw.code === true) next.code = true;
+  if (
+    typeof raw.textColor === "string" &&
+    raw.textColor !== "default" &&
+    raw.textColor in RICH_TEXT_COLORS
+  ) {
+    next.textColor = raw.textColor;
+  }
+  if (
+    typeof raw.backgroundColor === "string" &&
+    raw.backgroundColor !== "default" &&
+    raw.backgroundColor in RICH_BG_COLORS
+  ) {
+    next.backgroundColor = raw.backgroundColor;
+  }
+  return next;
+}
+
+function stylesEqual(a?: RichInlineStyles, b?: RichInlineStyles): boolean {
+  const ca = cleanInlineStyles(a);
+  const cb = cleanInlineStyles(b);
+  return (
+    ca.bold === cb.bold &&
+    ca.italic === cb.italic &&
+    ca.underline === cb.underline &&
+    ca.strike === cb.strike &&
+    ca.code === cb.code &&
+    ca.textColor === cb.textColor &&
+    ca.backgroundColor === cb.backgroundColor
+  );
+}
+
+function hasStyles(styles?: Record<string, string | boolean | undefined>): boolean {
+  return Object.keys(cleanInlineStyles(styles)).length > 0;
+}
+
+function nodeToCharMeta(
+  node: RichInlineNode,
+): { char: string; styles: RichInlineStyles; href?: string; mention?: RichInlineNode }[] {
+  if (node.type === "mention") {
+    const name =
+      node.props?.name ?? node.props?.full_name ?? node.props?.label ?? "";
+    const text = name ? `@${name}` : "";
+    if (!text) return [];
+    return [{ char: text, styles: {}, mention: node }];
+  }
+  if (node.type === "link") {
+    const href = typeof node.href === "string" ? node.href : undefined;
+    const inner = Array.isArray(node.content)
+      ? node.content
+      : typeof node.content === "string"
+        ? [{ type: "text", text: node.content, styles: {} }]
+        : [];
+    const chars: {
+      char: string;
+      styles: RichInlineStyles;
+      href?: string;
+    }[] = [];
+    for (const child of inner) {
+      if (!child || typeof child !== "object") continue;
+      const text = typeof child.text === "string" ? child.text : "";
+      const styles = cleanInlineStyles(child.styles);
+      for (let i = 0; i < text.length; i += 1) {
+        chars.push({ char: text[i]!, styles, href });
+      }
+    }
+    return chars;
+  }
+  const text = typeof node.text === "string" ? node.text : "";
+  const styles = cleanInlineStyles(node.styles);
+  const chars: { char: string; styles: RichInlineStyles }[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    chars.push({ char: text[i]!, styles });
+  }
+  return chars;
+}
+
+function expandNodesToUnits(nodes: readonly RichInlineNode[]) {
+  const units: {
+    text: string;
+    styles: RichInlineStyles;
+    href?: string;
+    mention?: RichInlineNode;
+  }[] = [];
+  for (const node of nodes) {
+    if (!node || typeof node !== "object") continue;
+    for (const item of nodeToCharMeta(node)) {
+      units.push({
+        text: item.char,
+        styles: item.styles,
+        href: item.href,
+        mention: item.mention,
+      });
+    }
+  }
+  return units;
+}
+
+function collapseUnitsToNodes(
+  units: readonly {
+    text: string;
+    styles: RichInlineStyles;
+    href?: string;
+    mention?: RichInlineNode;
+  }[],
+): RichInlineNode[] {
+  const out: RichInlineNode[] = [];
+  let i = 0;
+  while (i < units.length) {
+    const unit = units[i]!;
+    if (unit.mention) {
+      out.push(unit.mention);
+      i += 1;
+      continue;
+    }
+    if (unit.href) {
+      const href = unit.href;
+      const linkRuns: RichInlineNode[] = [];
+      while (i < units.length && !units[i]!.mention && units[i]!.href === href) {
+        const currentStyles = cleanInlineStyles(units[i]!.styles);
+        let text = "";
+        while (
+          i < units.length &&
+          !units[i]!.mention &&
+          units[i]!.href === href &&
+          stylesEqual(units[i]!.styles, currentStyles)
+        ) {
+          text += units[i]!.text;
+          i += 1;
+        }
+        if (text) {
+          linkRuns.push({
+            type: "text",
+            text,
+            styles: currentStyles as Record<string, string | boolean | undefined>,
+          });
+        }
+      }
+      if (linkRuns.length > 0) {
+        out.push({ type: "link", href, content: linkRuns });
+      }
+      continue;
+    }
+    const currentStyles = cleanInlineStyles(unit.styles);
+    let text = "";
+    while (
+      i < units.length &&
+      !units[i]!.mention &&
+      !units[i]!.href &&
+      stylesEqual(units[i]!.styles, currentStyles)
+    ) {
+      text += units[i]!.text;
+      i += 1;
+    }
+    if (text) {
+      out.push({
+        type: "text",
+        text,
+        styles: currentStyles as Record<string, string | boolean | undefined>,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Expands character-level units cleanly without breaking atomic mention tokens
+ * so selection indices stay aligned with plain-text rendering.
+ */
+function expandUnitsToCharOffsets(
+  nodes: readonly RichInlineNode[],
+): {
+  text: string;
+  styles: RichInlineStyles;
+  href?: string;
+  mention?: RichInlineNode;
+  start: number;
+  end: number;
+}[] {
+  const raw = expandNodesToUnits(nodes);
+  let cursor = 0;
+  return raw.map((unit) => {
+    const start = cursor;
+    cursor += unit.text.length;
+    return { ...unit, start, end: cursor };
+  });
+}
+
+export function normalizeInlineNodes(
+  nodes: readonly RichInlineNode[],
+): RichInlineNode[] {
+  return collapseUnitsToNodes(expandNodesToUnits(nodes));
+}
+
+export function getBlockInlineNodes(block: RichBlockNode): RichInlineNode[] {
+  if (typeof block.content === "string") {
+    return block.content
+      ? [{ type: "text", text: block.content, styles: {} }]
+      : [];
+  }
+  if (Array.isArray(block.content)) {
+    const normalized: RichInlineNode[] = [];
+    for (const item of block.content) {
+      if (typeof item === "string") {
+        if (item) normalized.push({ type: "text", text: item, styles: {} });
+      } else if (item && typeof item === "object") {
+        normalized.push(item);
+      }
+    }
+    return normalizeInlineNodes(normalized);
+  }
+  return [];
+}
+
+export function inlineNodesToPlainText(
+  nodes: readonly RichInlineNode[],
+): string {
+  return nodes
+    .map((node) => {
+      if (typeof node === "string") return node;
+      if (!node || typeof node !== "object") return "";
+      if (node.type === "mention") {
+        const name =
+          node.props?.name ?? node.props?.full_name ?? node.props?.label ?? "";
+        return name ? `@${name}` : "";
+      }
+      if (node.type === "link") {
+        return inlineContentToPlainText(node.content);
+      }
+      return typeof node.text === "string" ? node.text : "";
+    })
+    .join("");
+}
+
+export function hasAnyInlineFormatting(
+  nodes: readonly RichInlineNode[],
+): boolean {
+  return nodes.some((node) => {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === "link" || node.type === "mention") return true;
+    return hasStyles(node.styles);
+  });
+}
+
+export function getActiveStylesInRange(
+  nodes: readonly RichInlineNode[],
+  start: number,
+  end: number,
+): RichInlineStyles {
+  const units = expandUnitsToCharOffsets(nodes);
+  if (units.length === 0) return {};
+  const totalLen = units[units.length - 1]!.end;
+  const lo = Math.max(0, Math.min(start, end));
+  const hi = Math.min(totalLen, Math.max(start, end));
+
+  if (lo === hi) {
+    const probe = lo > 0 ? lo - 1 : 0;
+    const hit = units.find((u) => probe >= u.start && probe < u.end);
+    return hit && !hit.mention ? cleanInlineStyles(hit.styles) : {};
+  }
+
+  const covered = units.filter((u) => !u.mention && u.end > lo && u.start < hi);
+  if (covered.length === 0) return {};
+  const first = cleanInlineStyles(covered[0]!.styles);
+  const result: RichInlineStyles = {};
+  if (covered.every((u) => u.styles.bold)) result.bold = true;
+  if (covered.every((u) => u.styles.italic)) result.italic = true;
+  if (covered.every((u) => u.styles.underline)) result.underline = true;
+  if (covered.every((u) => u.styles.strike)) result.strike = true;
+  if (covered.every((u) => u.styles.code)) result.code = true;
+  if (
+    first.textColor &&
+    covered.every((u) => u.styles.textColor === first.textColor)
+  ) {
+    result.textColor = first.textColor;
+  }
+  if (
+    first.backgroundColor &&
+    covered.every((u) => u.styles.backgroundColor === first.backgroundColor)
+  ) {
+    result.backgroundColor = first.backgroundColor;
+  }
+  return result;
+}
+
+function mergeStylePatch(
+  base: RichInlineStyles,
+  patch: Partial<RichInlineStyles>,
+): RichInlineStyles {
+  const next: RichInlineStyles = { ...cleanInlineStyles(base) };
+  for (const key of ["bold", "italic", "underline", "strike", "code"] as const) {
+    if (key in patch) {
+      if (patch[key]) next[key] = true;
+      else delete next[key];
+    }
+  }
+  if ("textColor" in patch) {
+    if (
+      patch.textColor &&
+      patch.textColor !== "default" &&
+      patch.textColor in RICH_TEXT_COLORS
+    ) {
+      next.textColor = patch.textColor;
+    } else {
+      delete next.textColor;
+    }
+  }
+  if ("backgroundColor" in patch) {
+    if (
+      patch.backgroundColor &&
+      patch.backgroundColor !== "default" &&
+      patch.backgroundColor in RICH_BG_COLORS
+    ) {
+      next.backgroundColor = patch.backgroundColor;
+    } else {
+      delete next.backgroundColor;
+    }
+  }
+  return next;
+}
+
+export function applyStylePatchToRange(
+  nodes: readonly RichInlineNode[],
+  start: number,
+  end: number,
+  patch: Partial<RichInlineStyles>,
+): RichInlineNode[] {
+  const units = expandUnitsToCharOffsets(nodes);
+  const lo = Math.max(0, Math.min(start, end));
+  const hi = Math.max(start, end);
+  if (lo === hi) return normalizeInlineNodes(nodes);
+
+  const next = units.map((unit) => {
+    if (unit.mention || unit.end <= lo || unit.start >= hi) {
+      return unit;
+    }
+    return {
+      ...unit,
+      styles: mergeStylePatch(unit.styles, patch),
+    };
+  });
+  return collapseUnitsToNodes(next);
+}
+
+export function toggleStyleInRange(
+  nodes: readonly RichInlineNode[],
+  start: number,
+  end: number,
+  styleKey: RichInlineStyleKey,
+): RichInlineNode[] {
+  const active = getActiveStylesInRange(nodes, start, end);
+  return applyStylePatchToRange(nodes, start, end, {
+    [styleKey]: !active[styleKey],
+  });
+}
+
+export function applyLinkToRange(
+  nodes: readonly RichInlineNode[],
+  start: number,
+  end: number,
+  href: string,
+  label?: string,
+): RichInlineNode[] {
+  const normalizedHref = safeRichLinkHref(href);
+  if (!normalizedHref) return normalizeInlineNodes(nodes);
+  const units = expandUnitsToCharOffsets(nodes);
+  const lo = Math.max(0, Math.min(start, end));
+  const hi = Math.max(start, end);
+
+  if (lo === hi) {
+    const linkText = label?.trim() || normalizedHref;
+    const inserted = [...linkText].map((ch) => ({
+      text: ch,
+      styles: {} as RichInlineStyles,
+      href: normalizedHref,
+    }));
+    const out: {
+      text: string;
+      styles: RichInlineStyles;
+      href?: string;
+      mention?: RichInlineNode;
+    }[] = [];
+    let placed = false;
+    for (const unit of units) {
+      if (!placed && unit.start >= lo) {
+        out.push(...inserted);
+        placed = true;
+      }
+      out.push(unit);
+    }
+    if (!placed) out.push(...inserted);
+    return collapseUnitsToNodes(out);
+  }
+
+  return collapseUnitsToNodes(
+    units.map((unit) =>
+      unit.mention || unit.end <= lo || unit.start >= hi
+        ? unit
+        : { ...unit, href: normalizedHref },
+    ),
+  );
+}
+
+export function updateInlineNodesFromTextChange(
+  prevNodes: readonly RichInlineNode[],
+  nextText: string,
+  activeStyles: RichInlineStyles = {},
+): RichInlineNode[] {
+  const prevUnits = expandUnitsToCharOffsets(prevNodes);
+  const prevText = prevUnits.map((u) => u.text).join("");
+  if (nextText === prevText) return normalizeInlineNodes(prevNodes);
+
+  let prefixLen = 0;
+  const maxPrefix = Math.min(prevText.length, nextText.length);
+  while (prefixLen < maxPrefix && prevText[prefixLen] === nextText[prefixLen]) {
+    prefixLen += 1;
+  }
+
+  let suffixLen = 0;
+  const maxSuffix = Math.min(
+    prevText.length - prefixLen,
+    nextText.length - prefixLen,
+  );
+  while (
+    suffixLen < maxSuffix &&
+    prevText[prevText.length - 1 - suffixLen] ===
+      nextText[nextText.length - 1 - suffixLen]
+  ) {
+    suffixLen += 1;
+  }
+
+  const keepBeforeEnd = prefixLen;
+  const keepAfterStart = prevText.length - suffixLen;
+  const insertedText = nextText.slice(prefixLen, nextText.length - suffixLen);
+  const cleanActive = cleanInlineStyles(activeStyles);
+
+  const out: {
+    text: string;
+    styles: RichInlineStyles;
+    href?: string;
+    mention?: RichInlineNode;
+  }[] = [];
+
+  for (const unit of prevUnits) {
+    if (unit.end <= keepBeforeEnd) {
+      out.push(unit);
+    } else if (unit.mention && unit.start < keepAfterStart && unit.end > keepBeforeEnd) {
+      // Partial edit inside a mention degrades it to plain text matching nextText.
+      const keepLeft = Math.max(0, keepBeforeEnd - unit.start);
+      const keepRight = Math.max(0, unit.end - keepAfterStart);
+      const keptStart = unit.text.slice(0, keepLeft);
+      const keptEnd = keepRight > 0 ? unit.text.slice(unit.text.length - keepRight) : "";
+      for (const ch of keptStart) out.push({ text: ch, styles: {} });
+      if (unit.start <= keepBeforeEnd && unit.end >= keepAfterStart && insertedText) {
+        for (const ch of insertedText) out.push({ text: ch, styles: cleanActive });
+      }
+      for (const ch of keptEnd) out.push({ text: ch, styles: {} });
+    }
+  }
+
+  const alreadyInserted = prevUnits.some(
+    (u) => u.mention && u.start <= keepBeforeEnd && u.end >= keepAfterStart && u.start < keepAfterStart && u.end > keepBeforeEnd,
+  );
+  if (!alreadyInserted && insertedText) {
+    for (const ch of insertedText) {
+      out.push({ text: ch, styles: cleanActive });
+    }
+  }
+
+  for (const unit of prevUnits) {
+    if (unit.start >= keepAfterStart) {
+      out.push(unit);
+    }
+  }
+
+  return collapseUnitsToNodes(out);
+}
+
+export function splitInlineNodesAt(
+  nodes: readonly RichInlineNode[],
+  offset: number,
+): [RichInlineNode[], RichInlineNode[]] {
+  const units = expandUnitsToCharOffsets(nodes);
+  const totalLen = units.length > 0 ? units[units.length - 1]!.end : 0;
+  const clamped = Math.max(0, Math.min(offset, totalLen));
+  const left = units.filter(
+    (u) => u.end <= clamped || (u.start < clamped && u.end > clamped),
+  );
+  const right = units.filter((u) => u.start >= clamped);
+  return [collapseUnitsToNodes(left), collapseUnitsToNodes(right)];
+}
+
+/**
+ * Ensures every block has a stable id for editing while keeping Web BlockNote
+ * structure (headings, bold, highlights, lists, images, tables, mentions).
+ */
+export function parseEditableDescriptionBlocks(
+  raw?: string | null,
+): RichBlockNode[] {
+  const parsed = parseRichTextBlocks(raw);
+  if (parsed && parsed.length > 0) {
+    return parsed.map((block) => ({
+      ...block,
+      id: block.id ?? nextEditableBlockId(),
+      ...(isEditableTextBlock(block)
+        ? { content: getBlockInlineNodes(block) }
+        : {}),
+    }));
+  }
+  const trimmed = (raw ?? "").replace(/\r\n/g, "\n");
+  if (!trimmed) {
+    return [createEmptyParagraphBlock()];
+  }
+  return trimmed.split("\n").map((line) => ({
+    id: nextEditableBlockId(),
+    type: "paragraph",
+    content: line ? [{ type: "text", text: line, styles: {} }] : [],
+  }));
+}
+
+export function hasBlockRichFormatting(
+  blocks: readonly RichBlockNode[],
+): boolean {
+  return blocks.some((block) => {
+    const type = block.type ?? "paragraph";
+    if (type !== "paragraph") return true;
+    if (Array.isArray(block.children) && block.children.length > 0) return true;
+    if (hasAnyInlineFormatting(getBlockInlineNodes(block))) return true;
+    return false;
+  });
+}
+
+function canonicalBlocksForCompare(blocks: readonly RichBlockNode[]): string {
+  return JSON.stringify(
+    blocks.map((block) => ({
+      type: block.type ?? "paragraph",
+      props: block.props ?? {},
+      content: isEditableTextBlock(block)
+        ? getBlockInlineNodes(block)
+        : block.content,
+      children: Array.isArray(block.children) ? block.children : [],
+    })),
+  );
+}
+
+/**
+ * Serializes editable BlockNote blocks back to the task `description` string:
+ * - Preserves `originalRaw` verbatim when unchanged.
+ * - Returns `""` when empty (only empty paragraph(s)).
+ * - Returns BlockNote JSON whenever any rich formatting, heading, list, quote,
+ *   code block, divider, link, mention, media, or table block is present.
+ * - Returns plain text when strictly unstyled paragraph text.
+ */
+export function serializeDescriptionBlocks(
+  blocks: readonly RichBlockNode[],
+  originalRaw?: string | null,
+): string {
+  if (originalRaw) {
+    const originalParsed = parseRichTextBlocks(originalRaw);
+    if (
+      originalParsed &&
+      canonicalBlocksForCompare(originalParsed) ===
+        canonicalBlocksForCompare(blocks)
+    ) {
+      return originalRaw;
+    }
+  }
+
+  const isMeaningful = (block: RichBlockNode): boolean => {
+    if (!isEditableTextBlock(block)) return true;
+    const type = block.type ?? "paragraph";
+    if (type !== "paragraph") return true;
+    if (Array.isArray(block.children) && block.children.length > 0) return true;
+    return inlineNodesToPlainText(getBlockInlineNodes(block)).length > 0;
+  };
+
+  const trimmedBlocks = [...blocks];
+  while (
+    trimmedBlocks.length > 1 &&
+    !isMeaningful(trimmedBlocks[trimmedBlocks.length - 1]!)
+  ) {
+    trimmedBlocks.pop();
+  }
+
+  if (
+    trimmedBlocks.length === 0 ||
+    (trimmedBlocks.length === 1 && !isMeaningful(trimmedBlocks[0]!))
+  ) {
+    return "";
+  }
+
+  if (!hasBlockRichFormatting(trimmedBlocks)) {
+    return trimmedBlocks
+      .map((block) => inlineNodesToPlainText(getBlockInlineNodes(block)))
+      .join("\n")
+      .trimEnd();
+  }
+
+  return JSON.stringify(
+    trimmedBlocks.map((block) => {
+      if (!isEditableTextBlock(block)) return block;
+      const normalized: RichBlockNode = {
+        ...block,
+        content: getBlockInlineNodes(block),
+      };
+      return normalized;
+    }),
+  );
+}

@@ -1,5 +1,4 @@
 import { ApiError } from "@/lib/api/client";
-import { messageText } from "@/lib/api/communication";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
@@ -24,9 +23,9 @@ import type {
   TaskPriority,
 } from "@/lib/api/types";
 import {
-  buildEditedDescription,
-  extractRichTextMedia,
-  type RichMediaBlockItem,
+  parseEditableDescriptionBlocks,
+  type RichBlockNode,
+  serializeDescriptionBlocks,
 } from "@/lib/rich-text";
 
 const INLINE_ERROR_KEYS = new Set([
@@ -151,12 +150,9 @@ export function TaskFields({
   const members = useProjectMembers(unitId, projectId);
   const me = useCurrentEmployee();
   const [title, setTitle] = useState(task?.title ?? "");
-  const [description, setDescription] = useState(
-    messageText(task?.description ?? ""),
+  const [descriptionBlocks, setDescriptionBlocks] = useState<RichBlockNode[]>(
+    () => parseEditableDescriptionBlocks(task?.description),
   );
-  const [descriptionMedia, setDescriptionMedia] = useState<
-    RichMediaBlockItem[]
-  >(() => extractRichTextMedia(task?.description));
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "normal",
   );
@@ -228,9 +224,8 @@ export function TaskFields({
     setValidation(undefined);
     onSave({
       title: title.trim(),
-      description: buildEditedDescription(
-        description,
-        descriptionMedia,
+      description: serializeDescriptionBlocks(
+        descriptionBlocks,
         task?.description,
       ),
       priority,
@@ -240,8 +235,7 @@ export function TaskFields({
     });
   }, [
     assignees,
-    description,
-    descriptionMedia,
+    descriptionBlocks,
     due,
     effectiveMax,
     effectiveMin,
@@ -299,11 +293,9 @@ export function TaskFields({
       ) : null}
       <DescriptionEditor
         accessibilityLabel="Task description"
-        placeholder="Description"
-        value={description}
-        onChangeText={setDescription}
-        media={descriptionMedia}
-        onChangeMedia={setDescriptionMedia}
+        placeholder="Description, headings, highlights..."
+        blocks={descriptionBlocks}
+        onChangeBlocks={setDescriptionBlocks}
         disabled={pending}
       />
       {fieldErrors?.description ? (
