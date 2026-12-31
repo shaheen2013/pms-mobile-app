@@ -15,6 +15,7 @@ import {
   Zap,
 } from "lucide-react-native";
 import { RefreshControl, ScrollView, View } from "react-native";
+import { useMyTasksMilestoneStatusMap } from "@/lib/api/hooks/use-milestone-statuses";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask } from "@/lib/api/types";
 
@@ -50,15 +51,6 @@ const PRIORITY_RANK: Record<string, number> = {
   normal: 2,
   low: 3,
 };
-
-function isCompletedTask(task: MyTask): boolean {
-  const status = (task.status_name ?? "").toLowerCase();
-  return (
-    status.includes("done") ||
-    status.includes("complete") ||
-    status.includes("closed")
-  );
-}
 
 function isProjectActive(project: unknown): boolean {
   if (!project || typeof project !== "object") return false;
@@ -279,6 +271,12 @@ export default function DashboardScreen() {
   const boardStatsQuery = useBoardsOverviewStats(unitId);
 
   const myTasksQuery = useMyTasks();
+  const myTasksFlat = useMemo(
+    () => myTasksQuery.data?.pages.flatMap((p) => p.results) ?? [],
+    [myTasksQuery.data?.pages],
+  );
+  const { resolve: resolveMyTaskStatus } =
+    useMyTasksMilestoneStatusMap(myTasksFlat);
   const { roleName, isSuperuser } = useUnitPermissions(unitId ?? 0);
 
   const dashboard = dashboardQuery.data;
@@ -428,15 +426,14 @@ export default function DashboardScreen() {
       return [];
     }
 
-    const flat = myTasksQuery.data?.pages.flatMap((p) => p.results) ?? [];
     const seen = new Set<number>();
     const accessibleActive: MyTask[] = [];
 
-    for (const task of flat) {
+    for (const task of myTasksFlat) {
       if (seen.has(task.id)) continue;
       seen.add(task.id);
 
-      if (isCompletedTask(task)) continue;
+      if (resolveMyTaskStatus(task).isCompleted) continue;
 
       const raw = task as MyTask & {
         is_accessible?: boolean;
@@ -481,10 +478,11 @@ export default function DashboardScreen() {
       .slice(0, 3);
   }, [
     availableProjectIds,
-    myTasksQuery.data?.pages,
+    myTasksFlat,
     projectsQuery.data,
     projectsQuery.isLoading,
     projectsQuery.isSuccess,
+    resolveMyTaskStatus,
     selfIdentity,
     unitId,
   ]);
@@ -749,7 +747,8 @@ export default function DashboardScreen() {
                                   <Text className="text-xs font-medium text-muted-foreground">
                                     {task.due_date
                                       ? `Due ${task.due_date}`
-                                      : task.status_name}
+                                      : resolveMyTaskStatus(task).label ||
+                                        task.status_name}
                                   </Text>
                                 </View>
                               </View>

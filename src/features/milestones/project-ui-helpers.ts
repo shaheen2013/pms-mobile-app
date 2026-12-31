@@ -248,13 +248,17 @@ export function getSprintYear(sprint: SprintListItem): string | null {
   return parts ? String(parts.year) : null;
 }
 
-export function getTaskStatusTone(statusName?: string | null): SemanticTone {
+export function getTaskStatusTone(
+  statusName?: string | null,
+  milestoneCategory?: number,
+): SemanticTone {
   const s = (statusName ?? "").toLowerCase().trim();
   if (
     s.includes("done") ||
     s.includes("complete") ||
     s.includes("resolved") ||
-    s.includes("approved")
+    s.includes("approved") ||
+    s.includes("paid")
   ) {
     return "success";
   }
@@ -273,6 +277,15 @@ export function getTaskStatusTone(statusName?: string | null): SemanticTone {
     return "destructive";
   }
   if (s.includes("todo") || s.includes("to do") || s.includes("dev")) {
+    return "info";
+  }
+  if (milestoneCategory === 3 || (milestoneCategory !== undefined && milestoneCategory >= 5)) {
+    return "success";
+  }
+  if (milestoneCategory === 1 || milestoneCategory === 2) {
+    return "warning";
+  }
+  if (milestoneCategory === 0) {
     return "info";
   }
   return "neutral";

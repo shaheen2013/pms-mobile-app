@@ -41,6 +41,24 @@ export const qk = {
       ["milestones", unitId, projectId, "detail", milestoneId] as const,
     overview: (unitId: number, projectId: number) =>
       ["milestones", unitId, projectId, "overview"] as const,
+    statuses: (unitId: number, projectId: number, milestoneId: number) =>
+      ["milestones", unitId, projectId, "statuses", milestoneId] as const,
+    statusTasks: (
+      unitId: number,
+      projectId: number,
+      milestoneId: number,
+      sprintId?: number,
+    ) =>
+      sprintId !== undefined
+        ? ([
+            "milestones",
+            unitId,
+            projectId,
+            "status-tasks",
+            milestoneId,
+            sprintId,
+          ] as const)
+        : (["milestones", unitId, projectId, "status-tasks", milestoneId] as const),
   },
 
   sprints: {

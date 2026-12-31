@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   History,
+  Layers,
   MoreVertical,
   Pencil,
   Plus,
@@ -66,6 +67,7 @@ import { MoveTaskSheet } from "@/features/milestones/move-task-sheet";
 import {
   formatDateRange,
   formatShortDate,
+  getMilestoneStatusInfo,
   getMilestoneSummaryFromList,
   getSprintCategory,
   getSprintCategoryLabel,
@@ -77,10 +79,14 @@ import {
 import { getApiErrorMessage } from "@/lib/api/config";
 import { useTaskPermissions } from "@/lib/api/hooks/use-permissions";
 import {
+  useAllMilestoneSprintTasks,
+  useCreateMilestoneTask,
   useCreateSprint,
   useCreateTask,
   useDeleteSprint,
   useMilestoneSprints,
+  useMilestoneSprintStatusTasks,
+  useMilestoneTaskStatuses,
   useProjectMilestones,
   useSprintStatuses,
   useSprintTasks,
@@ -90,9 +96,16 @@ import {
   useFavorites,
   useToggleFavorite,
 } from "@/lib/api/hooks/use-search-favorites";
+import { updateMilestoneStatusTask } from "@/lib/api/milestones";
 import { qk } from "@/lib/api/query-keys";
 import { updateSprintTaskStatus } from "@/lib/api/tasks";
 import type { SprintStatus, SprintTask } from "@/lib/api/types";
+import {
+  filterPickerStatuses,
+  getStatusDisplayName,
+  resolveTaskStatus,
+  type ResolvedTaskStatus,
+} from "@/lib/milestone-status";
 import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -129,10 +142,14 @@ export default function MilestoneSprintsScreen() {
     [sprints],
   );
 
-  const activeSprint =
-    sprints.find((s) => s.id === selectedSprintId) ??
-    currentSprint ??
-    sprints[0];
+  // Undefined means "All sprints" (all tasks across the milestone, matching PMS Web).
+  const isAllSprints = selectedSprintId === undefined;
+  const activeSprint = isAllSprints
+    ? undefined
+    : (sprints.find((s) => s.id === selectedSprintId) ??
+      currentSprint ??
+      sprints[0]);
+  const defaultCreateSprint = activeSprint ?? currentSprint ?? sprints[0];
 
   const activeSprintIndex = activeSprint
     ? sprints.findIndex((s) => s.id === activeSprint.id)
@@ -142,16 +159,46 @@ export default function MilestoneSprintsScreen() {
     unitId,
     projectId,
     milestoneId,
-    sprintId: activeSprint?.id ?? 0,
+    sprintId: defaultCreateSprint?.id ?? 0,
   };
+
+  const milestoneDetail = getMilestoneSummaryFromList(
+    milestonesQuery.data,
+    milestoneId,
+  );
+  const permissions = useTaskPermissions(unitId, projectId);
+  const canEditMilestone = permissions.can("pms.change_milestone");
+
+  const milestoneStatusesQuery = useMilestoneTaskStatuses(
+    unitId,
+    projectId,
+    milestoneId,
+    {
+      isStatus: milestoneDetail?.is_status,
+      canInitialize: canEditMilestone,
+      enabled: !milestonesQuery.isLoading || milestoneDetail !== undefined,
+    },
+  );
+  const usesMilestoneStatuses = milestoneStatusesQuery.usesMilestoneStatuses;
 
   const tasksQuery = useSprintTasks(
     activeSprint ? scope : { unitId, projectId, milestoneId },
   );
+  const allSprintsTasksQuery = useAllMilestoneSprintTasks(
+    unitId,
+    projectId,
+    milestoneId,
+    sprints,
+    isAllSprints &&
+      milestoneStatusesQuery.shouldFallbackToSprintStatuses &&
+      sprints.length > 0,
+  );
   const statusesQuery = useSprintStatuses(
-    activeSprint ? scope : { unitId, projectId, milestoneId },
+    defaultCreateSprint ? scope : { unitId, projectId, milestoneId },
+    milestoneStatusesQuery.shouldFallbackToSprintStatuses,
   );
   const createTaskMutation = useCreateTask(scope);
+  const createMilestoneTaskMutation = useCreateMilestoneTask(scope);
   const createSprint = useCreateSprint(unitId, projectId, milestoneId);
   const updateSprint = useUpdateSprint(unitId, projectId, milestoneId);
   const deleteSprint = useDeleteSprint(unitId, projectId, milestoneId);
@@ -160,7 +207,6 @@ export default function MilestoneSprintsScreen() {
     "",
     Number.isInteger(milestoneId) && milestoneId > 0,
   );
-  const permissions = useTaskPermissions(unitId, projectId);
 
   const canAddSprint = permissions.can("pms.add_sprint");
   const canEditSprint = permissions.can("pms.change_sprint");
@@ -209,17 +255,45 @@ export default function MilestoneSprintsScreen() {
 
   const qc = useQueryClient();
   const moveTaskMutation = useMutation({
-    mutationFn: ({ taskId, statusId }: { taskId: number; statusId: number }) =>
-      updateSprintTaskStatus({ ...scope, taskId }, statusId),
-    onSuccess: () => {
+    mutationFn: ({
+      taskId,
+      statusId,
+      sprintId,
+    }: {
+      taskId: number;
+      statusId: number;
+      sprintId?: number;
+    }) =>
+      usesMilestoneStatuses
+        ? updateMilestoneStatusTask(
+            { unitId, projectId, milestoneId, taskId },
+            { milestone_status: statusId },
+          )
+        : updateSprintTaskStatus(
+            {
+              unitId,
+              projectId,
+              milestoneId,
+              sprintId: sprintId || scope.sprintId,
+              taskId,
+            },
+            statusId,
+          ),
+    onSuccess: (_data, variables) => {
       setMovingTask(null);
       void qc.invalidateQueries({ queryKey: qk.tasks.all });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.statuses(unitId, projectId, milestoneId),
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.milestones.statusTasks(unitId, projectId, milestoneId),
+      });
       void qc.invalidateQueries({
         queryKey: qk.sprints.boardView(
           unitId,
           projectId,
           milestoneId,
-          activeSprint?.id ?? 0,
+          variables.sprintId || scope.sprintId,
         ),
       });
       void qc.invalidateQueries({
@@ -231,66 +305,191 @@ export default function MilestoneSprintsScreen() {
       void qc.invalidateQueries({
         queryKey: qk.projectDashboard(unitId, projectId),
       });
+      void qc.invalidateQueries({
+        queryKey: qk.businessUnitDashboard(unitId),
+      });
+      void qc.invalidateQueries({
+        queryKey: ["unit-overview", unitId],
+      });
     },
   });
 
-  const statuses = useMemo(
+  const sprintStatuses = useMemo(
     () => statusesQuery.data ?? [],
     [statusesQuery.data],
   );
-  const tasks = useMemo(() => {
-    const direct = tasksQuery.data ?? [];
-    if (direct.length > 0) return direct;
-    return statuses.flatMap((st) =>
-      (st.tasks ?? []).map((t) => ({
-        ...t,
-        status_name: t.status_name || st.name,
-      })),
-    );
-  }, [tasksQuery.data, statuses]);
+  const statuses = useMemo(
+    () =>
+      usesMilestoneStatuses ? milestoneStatusesQuery.statuses : sprintStatuses,
+    [usesMilestoneStatuses, milestoneStatusesQuery.statuses, sprintStatuses],
+  );
+  const allMilestoneStatuses = milestoneStatusesQuery.allStatuses;
+  const createStatuses = useMemo(
+    () =>
+      usesMilestoneStatuses ? filterPickerStatuses(statuses) : statuses,
+    [usesMilestoneStatuses, statuses],
+  );
 
-  const defaultStatus = statuses[0]?.id;
+  const directTasks = useMemo(
+    () => (isAllSprints ? [] : (tasksQuery.data ?? [])),
+    [isAllSprints, tasksQuery.data],
+  );
+  const hasNonEmptyMilestoneStatuses = useMemo(
+    () =>
+      milestoneStatusesQuery.rawStatuses.some(
+        (st) => !st.is_archived && (st.task_count === undefined || st.task_count > 0),
+      ),
+    [milestoneStatusesQuery.rawStatuses],
+  );
+  // In "All sprints" mode, fetch across all milestone statuses directly (matches PMS Web, includes no-feature tasks).
+  // In single-sprint mode, fetch only when `/sprints/{sprintId}/tasks/` omits `milestone_status` or returns empty.
+  const shouldFetchMilestoneStatusTasks =
+    usesMilestoneStatuses &&
+    hasNonEmptyMilestoneStatuses &&
+    (isAllSprints ||
+      (Boolean(activeSprint?.id) &&
+        (directTasks.length > 0
+          ? directTasks.every((t) => t.milestone_status == null)
+          : tasksQuery.isFetched && (activeSprint?.total_task_count ?? 0) > 0)));
+
+  const milestoneStatusTasksQuery = useMilestoneSprintStatusTasks(
+    unitId,
+    projectId,
+    milestoneId,
+    isAllSprints ? undefined : activeSprint?.id,
+    milestoneStatusesQuery.rawStatuses,
+    shouldFetchMilestoneStatusTasks,
+  );
+  const statusIdByTaskId = milestoneStatusTasksQuery.data?.statusByTaskId;
+
+  const taskItems = useMemo<
+    { task: SprintTask; resolved: ResolvedTaskStatus }[]
+  >(() => {
+    let rawTasks: SprintTask[];
+    if (isAllSprints) {
+      if (usesMilestoneStatuses) {
+        rawTasks = milestoneStatusTasksQuery.data?.tasks ?? [];
+      } else if (allSprintsTasksQuery.data.length > 0) {
+        rawTasks = allSprintsTasksQuery.data;
+      } else {
+        rawTasks = sprintStatuses.flatMap((st) =>
+          (st.tasks ?? []).map((t) => ({
+            ...t,
+            status_name: t.status_name || getStatusDisplayName(st),
+          })),
+        );
+      }
+    } else if (directTasks.length > 0) {
+      rawTasks = directTasks;
+    } else if (
+      usesMilestoneStatuses &&
+      (milestoneStatusTasksQuery.data?.tasks.length ?? 0) > 0
+    ) {
+      rawTasks = milestoneStatusTasksQuery.data!.tasks;
+    } else if (!usesMilestoneStatuses) {
+      rawTasks = sprintStatuses.flatMap((st) =>
+        (st.tasks ?? []).map((t) => ({
+          ...t,
+          status_name: t.status_name || getStatusDisplayName(st),
+        })),
+      );
+    } else {
+      rawTasks = [];
+    }
+
+    return rawTasks.map((task) => ({
+      task,
+      resolved: resolveTaskStatus(task, statuses, {
+        usesMilestoneStatuses,
+        allMilestoneStatuses,
+        milestoneStatusIdOverride: statusIdByTaskId?.[task.id],
+      }),
+    }));
+  }, [
+    isAllSprints,
+    usesMilestoneStatuses,
+    milestoneStatusTasksQuery.data,
+    allSprintsTasksQuery.data,
+    directTasks,
+    sprintStatuses,
+    statuses,
+    allMilestoneStatuses,
+    statusIdByTaskId,
+  ]);
+
+  const defaultStatus =
+    createStatuses.find((st) => st.category === 0)?.id ??
+    createStatuses[0]?.id;
+  const statusesResolving =
+    (milestonesQuery.isLoading && milestoneDetail === undefined) ||
+    milestoneStatusesQuery.isLoading ||
+    (shouldFetchMilestoneStatusTasks && milestoneStatusTasksQuery.isLoading) ||
+    (isAllSprints && !usesMilestoneStatuses && allSprintsTasksQuery.isLoading);
   const tasksLoading =
-    tasks.length === 0 && tasksQuery.isLoading && statusesQuery.isLoading;
+    statusesResolving ||
+    (taskItems.length === 0 &&
+      (tasksQuery.isLoading || statusesQuery.isLoading));
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const t of tasks) {
-      const key = t.status_name || "Other";
+    for (const { resolved } of taskItems) {
+      const key = resolved.label || "Other";
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     const ordered: [string, number][] = [];
     for (const st of statuses) {
-      const c = counts.get(st.name);
+      const label = getStatusDisplayName(st);
+      const c = counts.get(label);
       if (c && c > 0) {
-        ordered.push([st.name, c]);
-        counts.delete(st.name);
+        ordered.push([label, c]);
+        counts.delete(label);
       }
     }
     for (const entry of counts.entries()) {
       ordered.push(entry);
     }
     return ordered;
-  }, [statuses, tasks]);
+  }, [statuses, taskItems]);
+
+  const effectiveStatusFilter =
+    statusFilter !== "all" && statusCounts.some(([name]) => name === statusFilter)
+      ? statusFilter
+      : "all";
 
   const filteredTasks = useMemo(() => {
     const q = taskSearch.trim().toLowerCase();
-    return tasks.filter((t) => {
+    return taskItems.filter(({ task, resolved }) => {
       if (
-        statusFilter !== "all" &&
-        (t.status_name || "Other") !== statusFilter
+        effectiveStatusFilter !== "all" &&
+        (resolved.label || "Other") !== effectiveStatusFilter
       ) {
         return false;
       }
-      if (q && !t.title.toLowerCase().includes(q)) return false;
+      if (q && !task.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [tasks, statusFilter, taskSearch]);
+  }, [taskItems, effectiveStatusFilter, taskSearch]);
 
-  const milestoneDetail = getMilestoneSummaryFromList(
-    milestonesQuery.data,
-    milestoneId,
-  );
+  const movingTaskResolvedStatusId = useMemo(() => {
+    if (!movingTask) return null;
+    const resolved = resolveTaskStatus(movingTask, statuses, {
+      usesMilestoneStatuses,
+      allMilestoneStatuses,
+      milestoneStatusIdOverride: statusIdByTaskId?.[movingTask.id],
+    });
+    return (
+      resolved.statusId ??
+      (usesMilestoneStatuses ? movingTask.milestone_status : movingTask.status) ??
+      null
+    );
+  }, [
+    movingTask,
+    statuses,
+    usesMilestoneStatuses,
+    allMilestoneStatuses,
+    statusIdByTaskId,
+  ]);
+
   const milestoneName =
     milestoneDetail?.name ?? params.title ?? "Milestone Sprints";
   const milestonePct = milestoneDetail
@@ -301,6 +500,30 @@ export default function MilestoneSprintsScreen() {
             sprints.length,
         )
       : 0;
+  const milestoneTotalTasks =
+    milestoneDetail?.total_task_count ??
+    sprints.reduce((acc, s) => acc + (s.total_task_count ?? 0), 0);
+  const milestoneCompletedTasks =
+    milestoneDetail?.completed_task_count ??
+    sprints.reduce((acc, s) => acc + (s.complete_task_count ?? 0), 0);
+  const milestoneDates = formatDateRange(
+    milestoneDetail?.start_date,
+    milestoneDetail?.end_date,
+  );
+  const milestoneStatusInfo = getMilestoneStatusInfo({
+    status: milestoneDetail?.status,
+    is_active: milestoneDetail?.is_active,
+    end_date: milestoneDetail?.end_date,
+    pct: milestonePct,
+    sprints_count: sprints.length,
+  });
+
+  function selectAllSprints() {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setSelectedSprintId(undefined);
+    setStatusFilter("all");
+  }
+
   function selectSprintById(sprintId: number) {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setSelectedSprintId(sprintId);
@@ -321,24 +544,39 @@ export default function MilestoneSprintsScreen() {
       return;
     }
     const targetStatus = newStatusId ?? defaultStatus;
-    if (!activeSprint || !targetStatus) {
+    if (!defaultCreateSprint || !targetStatus) {
       setCreateError("Sprint statuses are still loading.");
       return;
     }
     setCreateError(null);
     try {
-      await createTaskMutation.mutateAsync({
-        title: trimmed,
-        description: newDescription.trim(),
-        status: targetStatus,
-        original_status: targetStatus,
-        sprint: activeSprint.id,
-        priority: newPriority,
-        start_date: newStartDate || null,
-        due_date: newDueDate || null,
-        position: tasks.length + 1,
-        assignees: [],
-      });
+      if (usesMilestoneStatuses) {
+        await createMilestoneTaskMutation.mutateAsync({
+          statusId: targetStatus,
+          input: {
+            title: trimmed,
+            description: newDescription.trim(),
+            priority: newPriority,
+            start_date: newStartDate || null,
+            due_date: newDueDate || null,
+            assignees: [],
+            sprint_id: defaultCreateSprint.id,
+          },
+        });
+      } else {
+        await createTaskMutation.mutateAsync({
+          title: trimmed,
+          description: newDescription.trim(),
+          status: targetStatus,
+          original_status: targetStatus,
+          sprint: defaultCreateSprint.id,
+          priority: newPriority,
+          start_date: newStartDate || null,
+          due_date: newDueDate || null,
+          position: taskItems.length + 1,
+          assignees: [],
+        });
+      }
       setNewTitle("");
       setNewDescription("");
       setNewStartDate("");
@@ -373,23 +611,38 @@ export default function MilestoneSprintsScreen() {
 
   const activeSprintPct = activeSprint
     ? Math.min(100, Math.max(0, Math.round(activeSprint.progress_percent)))
-    : 0;
+    : milestonePct;
   const activeSprintCategory = activeSprint
     ? getSprintCategory(activeSprint)
     : "running";
   const activeSprintCatLabel = activeSprint
     ? getSprintCategoryLabel(activeSprintCategory)
-    : "";
+    : milestoneStatusInfo.label;
   const activeSprintTone = getToneClasses(
-    getSprintCategoryTone(activeSprintCategory),
+    activeSprint
+      ? getSprintCategoryTone(activeSprintCategory)
+      : milestoneStatusInfo.tone,
   );
   const activeSprintDates = activeSprint
     ? formatDateRange(activeSprint.start_date, activeSprint.end_date)
-    : "";
+    : milestoneDates;
   const isViewingNonCurrent =
     Boolean(currentSprint) &&
     Boolean(activeSprint) &&
     currentSprint!.id !== activeSprint!.id;
+  const showTaskSection =
+    sprints.length > 0 || (usesMilestoneStatuses && taskItems.length > 0);
+  const heroCompletedCount = activeSprint
+    ? activeSprint.complete_task_count
+    : milestoneCompletedTasks;
+  const heroTotalCount = activeSprint
+    ? activeSprint.total_task_count
+    : milestoneTotalTasks;
+  const heroSubtitle = activeSprint
+    ? sprints.length > 1
+      ? `${activeSprintIndex + 1} of ${sprints.length} sprints`
+      : null
+    : `${sprints.length.toLocaleString()} ${sprints.length === 1 ? "sprint" : "sprints"}`;
 
   return (
     <View className="flex-1 bg-muted dark:bg-background">
@@ -474,18 +727,45 @@ export default function MilestoneSprintsScreen() {
             refreshControl={
               <RefreshControl
                 refreshing={
-                  sprintsQuery.isRefetching || tasksQuery.isRefetching
+                  sprintsQuery.isRefetching ||
+                  tasksQuery.isRefetching ||
+                  milestoneStatusesQuery.isRefetching ||
+                  milestoneStatusTasksQuery.isRefetching ||
+                  allSprintsTasksQuery.isRefetching
                 }
                 onRefresh={() => {
+                  void milestonesQuery.refetch();
                   void sprintsQuery.refetch();
-                  void tasksQuery.refetch();
+                  void milestoneStatusesQuery.refetch();
+                  if (!isAllSprints) {
+                    void tasksQuery.refetch();
+                  }
+                  if (shouldFetchMilestoneStatusTasks) {
+                    void milestoneStatusTasksQuery.refetch();
+                  }
+                  if (
+                    isAllSprints &&
+                    milestoneStatusesQuery.shouldFallbackToSprintStatuses
+                  ) {
+                    void allSprintsTasksQuery.refetch();
+                  }
+                  if (milestoneStatusesQuery.shouldFallbackToSprintStatuses) {
+                    void statusesQuery.refetch();
+                  }
                 }}
               />
             }
           >
             <ApiFeedback
               error={
-                tasksQuery.error ?? statusesQuery.error ?? permissions.error
+                (isAllSprints ? allSprintsTasksQuery.error : tasksQuery.error) ??
+                (usesMilestoneStatuses
+                  ? milestoneStatusTasksQuery.error
+                  : statusesQuery.error ??
+                    (sprintStatuses.length === 0
+                      ? milestoneStatusesQuery.error
+                      : undefined)) ??
+                permissions.error
               }
               loading={sprintsQuery.isLoading && sprints.length === 0}
               skeletonVariant="cards"
@@ -512,22 +792,30 @@ export default function MilestoneSprintsScreen() {
             ) : null}
 
             
-                        {/* 1. Hero Sprint Header & Switcher Card */}
-            {activeSprint ? (
+            {/* 1. Hero Milestone / Sprint Header & Switcher Card */}
+            {showTaskSection ? (
               <View className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5">
-                {/* Tappable Hero Band: Sprint Title + Dropdown Trigger + Status + Progress */}
+                {/* Tappable Hero Band: Title + Dropdown Trigger + Status + Progress */}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Change sprint, currently ${activeSprint.name}`}
+                  accessibilityLabel={
+                    activeSprint
+                      ? `Change sprint, currently ${activeSprint.name}`
+                      : "Change sprint, currently All sprints"
+                  }
+                  disabled={sprints.length === 0}
                   onPress={() => setChooseSprintOpen(true)}
                   className="gap-3.5 px-4 pb-3.5 pt-4 active:bg-secondary/35"
                 >
                   <View className="flex-row items-center justify-between gap-3">
                     <View className="min-w-0 flex-1 flex-row items-center gap-3">
                       <View className="size-10 shrink-0 items-center justify-center rounded-xl bg-pastel-info">
-  <Icon as={Zap} size={18} className="text-primary" />
-</View>
-
+                        <Icon
+                          as={activeSprint ? Zap : Layers}
+                          size={18}
+                          className="text-primary"
+                        />
+                      </View>
 
                       <View className="min-w-0 flex-1 gap-1">
                         <View className="flex-row items-center gap-1.5">
@@ -535,15 +823,17 @@ export default function MilestoneSprintsScreen() {
                             numberOfLines={1}
                             className="shrink text-lg font-extrabold tracking-tight text-foreground"
                           >
-                            {activeSprint.name}
+                            {activeSprint ? activeSprint.name : "All sprints"}
                           </Text>
-                          <View className="size-6 shrink-0 items-center justify-center rounded-full bg-secondary">
-                            <Icon
-                              as={ChevronDown}
-                              size={14}
-                              className="text-foreground"
-                            />
-                          </View>
+                          {sprints.length > 0 ? (
+                            <View className="size-6 shrink-0 items-center justify-center rounded-full bg-secondary">
+                              <Icon
+                                as={ChevronDown}
+                                size={14}
+                                className="text-foreground"
+                              />
+                            </View>
+                          ) : null}
                         </View>
 
                         <View className="flex-row items-center gap-2">
@@ -563,9 +853,9 @@ export default function MilestoneSprintsScreen() {
                             </Text>
                           </View>
 
-                          {sprints.length > 1 ? (
+                          {heroSubtitle ? (
                             <Text className="text-xs font-medium text-muted-foreground">
-                              {activeSprintIndex + 1} of {sprints.length} sprints
+                              {heroSubtitle}
                             </Text>
                           ) : null}
                         </View>
@@ -594,7 +884,7 @@ export default function MilestoneSprintsScreen() {
                   </View>
                 </Pressable>
 
-                {/* Tinted Footer Strip: Full Date Range on Left, Task Count on Right */}
+                {/* Tinted Footer Strip: Date Range on Left, Task Count on Right */}
                 <View className="flex-row items-center justify-between gap-2 border-t border-border/50 bg-muted/35 px-4 py-2.5">
                   <View className="flex-row items-center gap-1.5">
                     <Icon
@@ -603,7 +893,8 @@ export default function MilestoneSprintsScreen() {
                       className="text-muted-foreground"
                     />
                     <Text className="text-xs font-medium text-muted-foreground">
-                      {activeSprintDates || "No sprint dates"}
+                      {activeSprintDates ||
+                        (activeSprint ? "No sprint dates" : "No milestone dates")}
                     </Text>
                   </View>
 
@@ -614,14 +905,13 @@ export default function MilestoneSprintsScreen() {
                       className="text-muted-foreground"
                     />
                     <Text className="text-xs font-semibold text-foreground">
-                      {activeSprint.complete_task_count}/
-                      {activeSprint.total_task_count} tasks done
+                      {heroCompletedCount}/{heroTotalCount} tasks done
                     </Text>
                   </View>
                 </View>
 
-                {/* Quick-Return Strip when viewing a non-current sprint */}
-                {isViewingNonCurrent && currentSprint ? (
+                {/* Quick-Return Strip when viewing All sprints or a non-current sprint */}
+                {(isAllSprints || isViewingNonCurrent) && currentSprint ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => selectSprintById(currentSprint.id)}
@@ -672,7 +962,7 @@ export default function MilestoneSprintsScreen() {
             ) : null}
 
             {/* 2. Pinned Search Toggle + Status Filter Chips + Unified 2-Band Task Cards */}
-            {activeSprint ? (
+            {showTaskSection ? (
               <View className="gap-3">
                 <View className="flex-row items-center gap-2">
                   <Pressable
@@ -709,11 +999,13 @@ export default function MilestoneSprintsScreen() {
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityState={{ selected: statusFilter === "all" }}
+                      accessibilityState={{
+                        selected: effectiveStatusFilter === "all",
+                      }}
                       onPress={() => setStatusFilter("all")}
                       className={cn(
                         "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5",
-                        statusFilter === "all"
+                        effectiveStatusFilter === "all"
                           ? "border-brand-navy bg-brand-navy"
                           : "border-border/80 bg-card",
                       )}
@@ -721,7 +1013,7 @@ export default function MilestoneSprintsScreen() {
                       <Text
                         className={cn(
                           "text-xs font-semibold",
-                          statusFilter === "all"
+                          effectiveStatusFilter === "all"
                             ? "text-white"
                             : "text-foreground",
                         )}
@@ -731,24 +1023,27 @@ export default function MilestoneSprintsScreen() {
                       <View
                         className={cn(
                           "min-w-4.5 items-center justify-center overflow-hidden rounded-[999px] px-1.5 py-0.5",
-                          statusFilter === "all" ? "bg-white/20" : "bg-muted",
+                          effectiveStatusFilter === "all"
+                            ? "bg-white/20"
+                            : "bg-muted",
                         )}
                       >
                         <Text
                           className={cn(
                             "text-micro font-bold leading-none",
-                            statusFilter === "all"
+                            effectiveStatusFilter === "all"
                               ? "text-white"
                               : "text-muted-foreground",
                           )}
                         >
-                          {tasks.length}
+                          {taskItems.length}
                         </Text>
                       </View>
                     </Pressable>
 
-                    {statusCounts.map(([name, count]) => {
-                      const active = statusFilter === name;
+                    {!statusesResolving &&
+                      statusCounts.map(([name, count]) => {
+                      const active = effectiveStatusFilter === name;
                       return (
                         <Pressable
                           key={name}
@@ -832,37 +1127,54 @@ export default function MilestoneSprintsScreen() {
 
                 {/* 3. Unified 2-Band Task Cards */}
                 <View className="gap-3">
-                  {filteredTasks.map((task) => {
+                  {!statusesResolving &&
+                    filteredTasks.map(({ task, resolved }) => {
                     const isUrgent = task.priority === "urgent";
                     const isHigh = task.priority === "high";
+                    const statusLabel = resolved.label || "No status";
                     const statusTone = getToneClasses(
-                      getTaskStatusTone(task.status_name),
+                      getTaskStatusTone(
+                        resolved.label,
+                        resolved.milestoneCategory,
+                      ),
                     );
                     const assignees = getTaskAssigneesDisplay(task);
                     const dueShort = formatShortDate(task.due_date);
                     const subtaskCount =
                       task.subtask_count ?? task.subtasks?.length ?? 0;
                     const subtaskDone =
-                      task.subtasks?.filter((st) =>
-                        (st.status_name ?? "").toLowerCase().includes("done"),
+                      task.subtasks?.filter(
+                        (st) =>
+                          resolveTaskStatus(st, statuses, {
+                            usesMilestoneStatuses,
+                            allMilestoneStatuses,
+                          }).isCompleted,
                       ).length ?? 0;
 
                     return (
                       <Pressable
                         key={task.id}
                         accessibilityRole="button"
-                        onPress={() =>
-                          router.push({
-                            pathname: "/tasks/[taskId]",
-                            params: {
-                              taskId: String(task.id),
-                              unitId: String(unitId),
-                              projectId: String(projectId),
-                              milestoneId: String(milestoneId),
-                              sprintId: String(activeSprint.id),
-                            },
-                          })
-                        }
+                        onPress={() => {
+                          const targetSprintId =
+                            task.sprint > 0
+                              ? task.sprint
+                              : (activeSprint?.id ?? 0);
+                          if (targetSprintId > 0) {
+                            router.push({
+                              pathname: "/tasks/[taskId]",
+                              params: {
+                                taskId: String(task.id),
+                                unitId: String(unitId),
+                                projectId: String(projectId),
+                                milestoneId: String(milestoneId),
+                                sprintId: String(targetSprintId),
+                              },
+                            });
+                          } else {
+                            setMovingTask(task);
+                          }
+                        }}
                         className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs shadow-black/5 active:opacity-90"
                       >
                         {/* Top Band: Task Title + Priority Pill + Interactive Status Dropdown Pill */}
@@ -918,7 +1230,7 @@ export default function MilestoneSprintsScreen() {
                                     statusTone.pillText,
                                   )}
                                 >
-                                  {task.status_name}
+                                  {statusLabel}
                                 </Text>
                                 <Icon
                                   as={ChevronDown}
@@ -961,6 +1273,17 @@ export default function MilestoneSprintsScreen() {
                                   {task.subtasks && task.subtasks.length > 0
                                     ? `${subtaskDone}/${subtaskCount}`
                                     : `${subtaskCount}`}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            {isAllSprints && task.sprint_name ? (
+                              <View className="max-w-32 shrink overflow-hidden rounded-[999px] bg-secondary px-2 py-0.5">
+                                <Text
+                                  numberOfLines={1}
+                                  className="text-micro font-medium text-muted-foreground"
+                                >
+                                  {task.sprint_name}
                                 </Text>
                               </View>
                             ) : null}
@@ -1011,17 +1334,22 @@ export default function MilestoneSprintsScreen() {
                         title={
                           taskSearch.trim() || statusFilter !== "all"
                             ? "No matching tasks"
-                            : "No tasks in this sprint"
+                            : isAllSprints
+                              ? "No tasks in this milestone"
+                              : "No tasks in this sprint"
                         }
                         description={
                           taskSearch.trim() || statusFilter !== "all"
                             ? "Try clearing your search or status filter."
-                            : "Create a task to start tracking work in this sprint."
+                            : isAllSprints
+                              ? "Create a task to start tracking work in this milestone."
+                              : "Create a task to start tracking work in this sprint."
                         }
                       />
                       {!taskSearch.trim() &&
                       statusFilter === "all" &&
-                      permissions.canAdd ? (
+                      permissions.canAdd &&
+                      defaultCreateSprint ? (
                         <Button
                           variant="navy"
                           className="self-center rounded-full px-5"
@@ -1053,6 +1381,13 @@ export default function MilestoneSprintsScreen() {
         sprints={sprints}
         activeSprintId={activeSprint?.id}
         recentSprintIds={recentSprintIds}
+        isAllSelected={isAllSprints}
+        allSprintsSummary={{
+          completed: milestoneCompletedTasks,
+          total: milestoneTotalTasks,
+          pct: milestonePct,
+        }}
+        onSelectAllSprints={selectAllSprints}
         onSelectSprint={(sp) => selectSprintById(sp.id)}
       />
 
@@ -1067,16 +1402,22 @@ export default function MilestoneSprintsScreen() {
         }}
         task={movingTask}
         statuses={statuses}
+        allStatuses={usesMilestoneStatuses ? allMilestoneStatuses : undefined}
+        selectedStatusId={movingTaskResolvedStatusId}
         canMoveToStatus={permissions.canMoveToStatus}
         pending={moveTaskMutation.isPending}
         error={moveTaskMutation.error}
         onSelectStatus={(statusId) => {
           if (!movingTask) return;
-          if (movingTask.status === statusId) {
+          if (movingTaskResolvedStatusId === statusId) {
             setMovingTask(null);
             return;
           }
-          moveTaskMutation.mutate({ taskId: movingTask.id, statusId });
+          moveTaskMutation.mutate({
+            taskId: movingTask.id,
+            statusId,
+            sprintId: movingTask.sprint || undefined,
+          });
         }}
       />
 
@@ -1094,7 +1435,7 @@ export default function MilestoneSprintsScreen() {
               </DialogTitle>
             </DialogHeader>
             <View className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/80 bg-card">
-              {permissions.canAdd && activeSprint ? (
+              {permissions.canAdd && defaultCreateSprint ? (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
@@ -1107,7 +1448,7 @@ export default function MilestoneSprintsScreen() {
                 >
                   <Icon as={Plus} size={17} className="text-primary" />
                   <Text className="text-sm font-semibold text-foreground">
-                    New task in {activeSprint.name}
+                    New task in {defaultCreateSprint.name}
                   </Text>
                 </Pressable>
               ) : null}
@@ -1187,12 +1528,12 @@ export default function MilestoneSprintsScreen() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent variant="sheet" className="gap-3 px-5 pt-3">
           <NewSprintTaskSheetBody
-            activeSprintName={activeSprint?.name}
+            activeSprintName={defaultCreateSprint?.name}
             newTitle={newTitle}
             setNewTitle={setNewTitle}
             newPriority={newPriority}
             setNewPriority={setNewPriority}
-            statuses={statuses}
+            statuses={createStatuses}
             newStatusId={newStatusId}
             defaultStatus={defaultStatus}
             setNewStatusId={setNewStatusId}
@@ -1203,7 +1544,10 @@ export default function MilestoneSprintsScreen() {
             newDescription={newDescription}
             setNewDescription={setNewDescription}
             createError={createError}
-            pending={createTaskMutation.isPending}
+            pending={
+              createTaskMutation.isPending ||
+              createMilestoneTaskMutation.isPending
+            }
             onCancel={() => setCreateOpen(false)}
             onSubmit={() => void handleCreateTask()}
           />
@@ -1477,7 +1821,7 @@ function NewSprintTaskFields({
                       active ? "text-white" : "text-foreground",
                     )}
                   >
-                    {st.name}
+                    {getStatusDisplayName(st)}
                   </Text>
                 </Pressable>
               );

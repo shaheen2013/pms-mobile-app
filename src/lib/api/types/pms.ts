@@ -33,6 +33,17 @@ export interface SprintTask {
   original_status_color: string;
   sprint: number;
   sprint_name: string;
+  milestone_status?: number | null;
+  original_milestone_status?: number | null;
+  milestone_status_detail?: {
+    id: number;
+    name: string;
+    label?: string | null;
+    color?: string;
+    category?: number;
+  } | null;
+  milestone_status_name?: string | null;
+  milestone_status_color?: string | null;
   parent: number | null;
   parent_name: string | null;
   priority: TaskPriority;
@@ -72,6 +83,7 @@ export interface SprintTaskInput {
   status: number;
   original_status: number;
   sprint: number;
+  milestone_status?: number | null;
   priority: TaskPriority;
   estimated_time?: number | null;
   start_date: string | null;
@@ -95,6 +107,7 @@ export interface MilestoneSprint {
 
 export interface Milestone {
   id: number;
+  is_status?: boolean;
   is_favorite?: boolean;
   project: { id: number; title: string; slug: string; active: boolean };
   name: string;
@@ -137,7 +150,101 @@ export interface SprintStatus {
   color: string;
   category: 0 | 1 | 2 | 3;
   category_label: string;
+  milestone_category?: number;
   tasks: SprintTask[];
+}
+
+export interface MilestoneTaskStatus {
+  id: number;
+  milestone?: number;
+  name: string;
+  label: string | null;
+  description?: string;
+  color: string;
+  position: number;
+  category: number;
+  category_label: string;
+  is_default?: boolean;
+  is_archived?: boolean;
+  task_count?: number;
+  all_task_count?: number;
+}
+
+export interface MilestoneStatusCategoryGroup {
+  category: number;
+  category_label: string;
+  statuses: MilestoneTaskStatus[];
+}
+
+export interface MilestoneStatusTaskInput {
+  title: string;
+  description?: string;
+  priority: TaskPriority;
+  start_date?: string | null;
+  due_date?: string | null;
+  assignees?: number[];
+  parent?: number | null;
+  sprint_id?: number;
+}
+
+export type MilestoneStatusTaskUpdate = Partial<
+  Omit<MilestoneStatusTaskInput, "sprint_id"> & { milestone_status: number }
+>;
+
+export interface MilestoneStatusSubtask {
+  id: number;
+  title: string;
+  priority?: TaskPriority;
+  estimated_time?: number | null;
+  subtasks_estimated_time?: number | null;
+  total_working_time?: number | null;
+  cached_total_working_time?: number | null;
+  subtask_total_working_time?: number | null;
+  start_date?: string | null;
+  due_date?: string | null;
+  status?: { id: number; name: string; label?: string | null; color?: string };
+  milestone_status: number | null;
+  milestone_status_detail?: {
+    id: number;
+    name: string;
+    label?: string | null;
+    color?: string;
+    category?: number;
+  } | null;
+  assignees?: SprintTaskUser[];
+  subtask?: MilestoneStatusSubtask[];
+}
+
+export interface MilestoneStatusTaskItem {
+  id: number;
+  title: string;
+  description?: string;
+  status: number;
+  milestone_status: number | null;
+  feature?: { id: number; name: string } | null;
+  child_count?: number;
+  children?: { id: number; name: string }[];
+  subtask?: MilestoneStatusSubtask[];
+  assignees?: SprintTaskUser[];
+  status_since?: string;
+  priority?: TaskPriority;
+  start_date?: string | null;
+  due_date?: string | null;
+  estimated_time?: number | null;
+  subtasks_estimated_time?: number | null;
+  total_working_time?: number | null;
+  subtask_total_working_time?: number | null;
+  position?: number;
+  created_by?: SprintTask["created_by"];
+  watchers?: SprintTaskUser[];
+  tags?: ProjectTag[];
+  comment_count?: number;
+}
+
+export interface MilestoneStatusTaskPage {
+  next: string | null;
+  previous: string | null;
+  results: MilestoneStatusTaskItem[];
 }
 
 export interface SprintChecklistItem {
@@ -303,6 +410,13 @@ export interface SubtaskListTask {
   assignees?: SprintTaskUser[];
   assignee?: SprintTaskUser[];
   milestone_status?: number | null;
+  milestone_status_detail?: {
+    id: number;
+    name: string;
+    label?: string | null;
+    color?: string;
+    category?: number;
+  } | null;
   estimated_time?: number | null;
   cached_total_working_time?: number | null;
 }

@@ -1,19 +1,31 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import {
+  shownMilestoneStatuses,
+  toSprintStatus,
+} from "@/lib/milestone-status";
+import { ApiError } from "../client";
+import {
   createMilestoneSprint,
+  createMilestoneStatusTask,
   createProjectMilestone,
   deleteMilestoneSprint,
   deleteProjectMilestone,
+  fetchMilestoneSprintStatusTasks,
+  fetchMilestoneTaskStatuses,
   fetchProjectMilestones,
   fetchProjectMilestoneSprints,
   fetchSprintStatuses,
+  initializeMilestoneTaskStatuses,
   updateMilestoneSprint,
+  updateMilestoneStatusTask,
   updateProjectMilestone,
   type MilestoneInput,
   type SprintInput,
@@ -51,9 +63,13 @@ import {
   type TaskScope,
 } from "../tasks";
 import type {
+  Milestone,
+  MilestoneStatusTaskInput,
+  MilestoneTaskStatus,
   MyTask,
   SprintChecklistItemInput,
   SprintDependencyStatus,
+  SprintStatus,
   SprintTaskCommentInput,
   SprintTaskInput,
   TrackTimeInput,
@@ -75,6 +91,8 @@ export function useMyTasks(enabled = true) {
       ),
     getNextPageParam: (lastPage) => lastPage.next ?? undefined,
     enabled,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -239,8 +257,232 @@ export function useDeleteSprint(
   });
 }
 
-export function useSprintStatuses(scope: Partial<TaskScope>) {
+export function useMilestoneTaskStatuses(
+  unitId: number | undefined,
+  projectId: number | undefined,
+  milestoneId: number | undefined,
+  options?: {
+    isStatus?: boolean;
+    canInitialize?: boolean;
+    enabled?: boolean;
+  },
+) {
+  const qc = useQueryClient();
   const ready =
+    (options?.enabled ?? true) &&
+    isPositiveId(unitId) &&
+    isPositiveId(projectId) &&
+    isPositiveId(milestoneId);
+  const isStatus = options?.isStatus !== false;
+  const canInitialize = Boolean(options?.canInitialize);
+  const queryEnabled = ready && (isStatus || canInitialize);
+
+  const query = useQuery({
+    queryKey: qk.milestones.statuses(
+      unitId ?? 0,
+      projectId ?? 0,
+      milestoneId ?? 0,
+    ),
+    queryFn: async ({ signal }) => {
+      try {
+        if (!isStatus && canInitialize) {
+          const initialized = await initializeMilestoneTaskStatuses(
+            unitId!,
+            projectId!,
+            milestoneId!,
+            undefined,
+            signal,
+          );
+          qc.setQueryData<Milestone[]>(
+            qk.milestones.all(unitId!, projectId!),
+            (current) =>
+              current?.map((item) =>
+                item.id === milestoneId ? { ...item, is_status: true } : item,
+              ),
+          );
+          return initialized;
+        }
+        return await fetchMilestoneTaskStatuses(
+          unitId!,
+          projectId!,
+          milestoneId!,
+          undefined,
+          signal,
+        );
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          return [] as MilestoneTaskStatus[];
+        }
+        throw err;
+      }
+    },
+    enabled: queryEnabled,
+    retry: isStatus ? undefined : false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+
+  const rawStatuses = useMemo(() => query.data ?? [], [query.data]);
+  const allStatuses = useMemo<SprintStatus[]>(
+    () => rawStatuses.map((status) => toSprintStatus(status)),
+    [rawStatuses],
+  );
+  const statuses = useMemo<SprintStatus[]>(
+    () =>
+      shownMilestoneStatuses(rawStatuses).map((status) =>
+        toSprintStatus(status),
+      ),
+    [rawStatuses],
+  );
+  const usesMilestoneStatuses = allStatuses.length > 0;
+  // Settled with no milestone statuses available -> callers can fall back to sprint statuses.
+  const shouldFallbackToSprintStatuses =
+    ready &&
+    (!queryEnabled ||
+      (!query.isLoading &&
+        (query.isError || (query.isFetched && !usesMilestoneStatuses))));
+
+  return {
+    ...query,
+    rawStatuses,
+    allStatuses,
+    statuses,
+    usesMilestoneStatuses,
+    shouldFallbackToSprintStatuses,
+  };
+}
+
+export function useMilestoneSprintStatusTasks(
+  unitId: number | undefined,
+  projectId: number | undefined,
+  milestoneId: number | undefined,
+  sprintId: number | undefined,
+  rawStatuses: MilestoneTaskStatus[],
+  enabled: boolean,
+) {
+  const statusSignature = useMemo(
+    () =>
+      rawStatuses
+        .filter((st) => !st.is_archived)
+        .map((st) => `${st.id}:${st.task_count ?? ""}`)
+        .join(","),
+    [rawStatuses],
+  );
+
+  const ready =
+    enabled &&
+    isPositiveId(unitId) &&
+    isPositiveId(projectId) &&
+    isPositiveId(milestoneId) &&
+    rawStatuses.length > 0;
+
+  return useQuery({
+    queryKey: [
+      ...qk.milestones.statusTasks(
+        unitId ?? 0,
+        projectId ?? 0,
+        milestoneId ?? 0,
+        sprintId ?? 0,
+      ),
+      statusSignature,
+    ] as const,
+    queryFn: ({ signal }) =>
+      fetchMilestoneSprintStatusTasks(
+        unitId!,
+        projectId!,
+        milestoneId!,
+        sprintId,
+        rawStatuses,
+        undefined,
+        signal,
+      ),
+    enabled: ready,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
+/**
+ * Fetches tasks across every sprint in a milestone via `/sprints/{id}/tasks/`
+ * (used when viewing "All sprints" on a legacy milestone without milestone statuses).
+ */
+export function useAllMilestoneSprintTasks(
+  unitId: number | undefined,
+  projectId: number | undefined,
+  milestoneId: number | undefined,
+  sprints: { id: number; name?: string }[],
+  enabled: boolean,
+) {
+  const ready =
+    enabled &&
+    isPositiveId(unitId) &&
+    isPositiveId(projectId) &&
+    isPositiveId(milestoneId) &&
+    sprints.length > 0;
+
+  const queries = useQueries({
+    queries: sprints.map((sprint) => ({
+      queryKey: qk.tasks.sprintList(
+        unitId ?? 0,
+        projectId ?? 0,
+        milestoneId ?? 0,
+        sprint.id,
+      ),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        fetchSprintTasks(
+          {
+            unitId: unitId!,
+            projectId: projectId!,
+            milestoneId: milestoneId!,
+            sprintId: sprint.id,
+          },
+          undefined,
+          signal,
+        ),
+      enabled: ready,
+      refetchOnMount: "always" as const,
+      refetchOnWindowFocus: "always" as const,
+    })),
+  });
+
+  const dataUpdatedAt = queries.map((q) => q.dataUpdatedAt).join(",");
+  const tasks = useMemo(() => {
+    const out = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < queries.length; i += 1) {
+      const list = queries[i]?.data;
+      const fallbackSprint = sprints[i];
+      if (!Array.isArray(list)) continue;
+      for (const task of list) {
+        if (seen.has(task.id)) continue;
+        seen.add(task.id);
+        out.push({
+          ...task,
+          sprint: task.sprint || fallbackSprint?.id || 0,
+          sprint_name: task.sprint_name || fallbackSprint?.name || "",
+        });
+      }
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataUpdatedAt, sprints.length]);
+
+  const isLoading = ready && queries.some((q) => q.isLoading);
+  const isRefetching = ready && queries.some((q) => q.isRefetching);
+  const error = ready ? queries.find((q) => q.error)?.error : undefined;
+
+  const refetch = async () => {
+    await Promise.all(queries.map((q) => q.refetch()));
+  };
+
+  return { data: tasks, isLoading, isRefetching, error, refetch };
+}
+
+export { useMyTasksMilestoneStatusMap } from "./use-milestone-statuses";
+
+export function useSprintStatuses(scope: Partial<TaskScope>, enabled = true) {
+  const ready =
+    enabled &&
     isPositiveId(scope.unitId) &&
     isPositiveId(scope.projectId) &&
     isPositiveId(scope.milestoneId) &&
@@ -263,6 +505,8 @@ export function useSprintStatuses(scope: Partial<TaskScope>) {
         signal,
       ),
     enabled: ready,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -283,6 +527,8 @@ export function useSprintTasks(scope: Partial<TaskScope>) {
     queryFn: ({ signal }) =>
       fetchSprintTasks(scope as TaskScope, undefined, signal),
     enabled: ready,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -303,6 +549,8 @@ export function useTaskDetail(scope: Partial<TaskScope> & { taskId?: number }) {
         signal,
       ),
     enabled: ready,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -400,32 +648,73 @@ export function useTaskActivity(
   });
 }
 
+function invalidateTaskScopeQueries(
+  qc: ReturnType<typeof useQueryClient>,
+  scope: TaskScope,
+) {
+  void qc.invalidateQueries({ queryKey: qk.tasks.all });
+  void qc.invalidateQueries({
+    queryKey: qk.milestones.all(scope.unitId, scope.projectId),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.milestones.statuses(
+      scope.unitId,
+      scope.projectId,
+      scope.milestoneId,
+    ),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.milestones.statusTasks(
+      scope.unitId,
+      scope.projectId,
+      scope.milestoneId,
+    ),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.sprints.all(scope.unitId, scope.projectId, scope.milestoneId),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.sprints.boardView(
+      scope.unitId,
+      scope.projectId,
+      scope.milestoneId,
+      scope.sprintId,
+    ),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
+  });
+  void qc.invalidateQueries({
+    queryKey: qk.businessUnitDashboard(scope.unitId),
+  });
+  void qc.invalidateQueries({
+    queryKey: ["unit-overview", scope.unitId],
+  });
+}
+
 export function useUpdateTaskStatus(scope: TaskScope & { taskId: number }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (statusId: number) => updateSprintTaskStatus(scope, statusId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.tasks.all });
-      void qc.invalidateQueries({
-        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.sprints.all(
-          scope.unitId,
-          scope.projectId,
-          scope.milestoneId,
-        ),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.businessUnitDashboard(scope.unitId),
-      });
-      void qc.invalidateQueries({
-        queryKey: ["unit-overview", scope.unitId],
-      });
+    mutationFn: (
+      input: number | { statusId: number; useMilestoneStatus?: boolean },
+    ) => {
+      const statusId = typeof input === "number" ? input : input.statusId;
+      const useMilestoneStatus =
+        typeof input === "object" && Boolean(input.useMilestoneStatus);
+      if (useMilestoneStatus) {
+        return updateMilestoneStatusTask(
+          {
+            unitId: scope.unitId,
+            projectId: scope.projectId,
+            milestoneId: scope.milestoneId,
+            taskId: scope.taskId,
+          },
+          { milestone_status: statusId },
+        );
+      }
+      return updateSprintTaskStatus(scope, statusId);
     },
+    onSuccess: () => invalidateTaskScopeQueries(qc, scope),
   });
 }
 
@@ -434,28 +723,7 @@ export function useUpdateTask(scope: TaskScope & { taskId: number }) {
   return useMutation({
     mutationFn: (input: Partial<SprintTaskInput>) =>
       updateSprintTask(scope, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.tasks.all });
-      void qc.invalidateQueries({
-        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.sprints.all(
-          scope.unitId,
-          scope.projectId,
-          scope.milestoneId,
-        ),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.businessUnitDashboard(scope.unitId),
-      });
-      void qc.invalidateQueries({
-        queryKey: ["unit-overview", scope.unitId],
-      });
-    },
+    onSuccess: () => invalidateTaskScopeQueries(qc, scope),
   });
 }
 
@@ -463,28 +731,7 @@ export function useDeleteTask(scope: TaskScope & { taskId: number }) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => deleteSprintTask(scope),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.tasks.all });
-      void qc.invalidateQueries({
-        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.sprints.all(
-          scope.unitId,
-          scope.projectId,
-          scope.milestoneId,
-        ),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.businessUnitDashboard(scope.unitId),
-      });
-      void qc.invalidateQueries({
-        queryKey: ["unit-overview", scope.unitId],
-      });
-    },
+    onSuccess: () => invalidateTaskScopeQueries(qc, scope),
   });
 }
 
@@ -492,28 +739,30 @@ export function useCreateTask(scope: TaskScope) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: SprintTaskInput) => createSprintTask(scope, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.tasks.all });
-      void qc.invalidateQueries({
-        queryKey: qk.milestones.all(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.sprints.all(
-          scope.unitId,
-          scope.projectId,
-          scope.milestoneId,
-        ),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.projectDashboard(scope.unitId, scope.projectId),
-      });
-      void qc.invalidateQueries({
-        queryKey: qk.businessUnitDashboard(scope.unitId),
-      });
-      void qc.invalidateQueries({
-        queryKey: ["unit-overview", scope.unitId],
-      });
-    },
+    onSuccess: () => invalidateTaskScopeQueries(qc, scope),
+  });
+}
+
+export function useCreateMilestoneTask(scope: TaskScope) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      statusId,
+      input,
+    }: {
+      statusId: number;
+      input: MilestoneStatusTaskInput;
+    }) =>
+      createMilestoneStatusTask(
+        {
+          unitId: scope.unitId,
+          projectId: scope.projectId,
+          milestoneId: scope.milestoneId,
+        },
+        statusId,
+        input,
+      ),
+    onSuccess: () => invalidateTaskScopeQueries(qc, scope),
   });
 }
 

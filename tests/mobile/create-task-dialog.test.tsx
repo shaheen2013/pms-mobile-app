@@ -129,6 +129,12 @@ function mockStandardApis(overrides?: {
     }
     if (
       path ===
+      "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/milestone-status/"
+    ) {
+      return [];
+    }
+    if (
+      path ===
       "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/sprints/{sprintId}/statuses/"
     ) {
       return DEFAULT_STATUSES;
@@ -406,6 +412,12 @@ describe("CreateTaskDialog helpers and flows", () => {
         "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/sprints/"
       ) {
         return [{ id: 4, name: "Sprint 1", is_active: true }];
+      }
+      if (
+        path ===
+        "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/milestone-status/"
+      ) {
+        return [];
       }
       if (
         path ===
