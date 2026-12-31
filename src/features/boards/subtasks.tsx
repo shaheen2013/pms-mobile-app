@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock3,
   ListChecks,
   Plus,
   Sparkles,
@@ -53,6 +54,31 @@ function formatShortDue(iso?: string | null): string | null {
   const month = MONTHS_SHORT[Number(match[2]) - 1];
   const day = Number(match[3]);
   return month && Number.isFinite(day) ? `${month} ${day}` : iso;
+}
+
+function formatTrackedDuration(sub: BoardTask): string {
+  const raw = sub as BoardTask & {
+    tracked_time?: number | string | null;
+    logged_minutes?: number | string | null;
+    total_tracked_time?: number | string | null;
+  };
+  const minutes = Math.max(
+    0,
+    Math.round(
+      Number(
+        raw.tracked_time ??
+          raw.total_tracked_time ??
+          raw.logged_minutes ??
+          0,
+      ) || 0,
+    ),
+  );
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    const rem = minutes % 60;
+    return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+  }
+  return `${minutes}m`;
 }
 
 export function BoardSubtasks({
@@ -142,6 +168,7 @@ export function BoardSubtasks({
       },
       {
         onError: (err) => {
+          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
           setToggleError(err);
           setOptimisticDoneMap((prev) => {
             const copy = { ...prev };
@@ -161,27 +188,55 @@ export function BoardSubtasks({
     );
   }
 
-  const rows = useMemo(() => query.data ?? [], [query.data]);
+  // Keep stable original order so unchecking restores exact original position
+  const orderedRows = useMemo(() => {
+    const raw = query.data ?? [];
+    return [...raw].sort((a, b) => {
+      const posDiff = (a.position ?? 0) - (b.position ?? 0);
+      if (posDiff !== 0) return posDiff;
+      return a.id - b.id;
+    });
+  }, [query.data]);
+
   const isSubtaskDone = (sub: BoardTask) =>
     sub.id in optimisticDoneMap
       ? optimisticDoneMap[sub.id]
       : doneColumnIds.includes(sub.column);
 
-  const filteredRows = useMemo(() => {
+  // Move checked subtasks to the bottom; restore unchecked subtasks to original index
+  const sortedAndFilteredRows = useMemo(() => {
     const checkDone = (sub: BoardTask) =>
       sub.id in optimisticDoneMap
         ? optimisticDoneMap[sub.id]
         : doneColumnIds.includes(sub.column);
-    if (filter === "open") return rows.filter((r) => !checkDone(r));
-    if (filter === "done") return rows.filter(checkDone);
-    return rows;
-  }, [rows, filter, optimisticDoneMap, doneColumnIds]);
+
+    const indexed = orderedRows.map((sub, originalIndex) => ({
+      sub,
+      originalIndex,
+      done: checkDone(sub),
+    }));
+
+    const filtered = indexed.filter((entry) => {
+      if (filter === "open") return !entry.done;
+      if (filter === "done") return entry.done;
+      return true;
+    });
+
+    return filtered
+      .sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return a.originalIndex - b.originalIndex;
+      })
+      .map((entry) => entry.sub);
+  }, [orderedRows, filter, optimisticDoneMap, doneColumnIds]);
 
   if (task.parent != null) return null;
 
   const totalCount =
-    query.data !== undefined ? rows.length : Number(task.subtask_count ?? 0);
-  const doneCount = rows.filter(isSubtaskDone).length;
+    query.data !== undefined
+      ? orderedRows.length
+      : Number(task.subtask_count ?? 0);
+  const doneCount = orderedRows.filter(isSubtaskDone).length;
   const openCount = Math.max(0, totalCount - doneCount);
   const progressPct =
     totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
@@ -292,7 +347,9 @@ export function BoardSubtasks({
               <Icon
                 as={Plus}
                 size={15}
-                className={inputFocused ? "text-primary" : "text-muted-foreground"}
+                className={
+                  inputFocused ? "text-primary" : "text-muted-foreground"
+                }
               />
               <Input
                 accessibilityLabel="Board subtask title"
@@ -324,7 +381,7 @@ export function BoardSubtasks({
           ) : null}
 
           {/* Filter Pills when 2+ subtasks exist */}
-          {rows.length > 1 ? (
+          {orderedRows.length > 1 ? (
             <View className="flex-row items-center gap-1.5">
               {(
                 [
@@ -362,7 +419,7 @@ export function BoardSubtasks({
           ) : null}
 
           {/* Empty State */}
-          {rows.length === 0 && !query.isLoading && !query.isError ? (
+          {orderedRows.length === 0 && !query.isLoading && !query.isError ? (
             <View className="flex-row items-center gap-2.5 rounded-2xl border border-dashed border-border/80 bg-secondary/25 px-3.5 py-3">
               <Icon as={Sparkles} size={15} className="text-primary" />
               <Text className="flex-1 text-xs leading-4 text-muted-foreground">
@@ -373,12 +430,14 @@ export function BoardSubtasks({
             </View>
           ) : null}
 
-          {/* Subtask Rows with Quick Toggle + Detail Navigation */}
-          {filteredRows.length > 0 ? (
+          {/* Subtask Rows with Time Badge, Quick Toggle & Auto-Sort */}
+          {sortedAndFilteredRows.length > 0 ? (
             <View className="gap-2">
-              {filteredRows.map((sub) => {
+              {sortedAndFilteredRows.map((sub) => {
                 const subDone = isSubtaskDone(sub);
                 const formattedDue = formatShortDue(sub.due_date);
+                const trackedLabel = formatTrackedDuration(sub);
+                const hasTrackedTime = trackedLabel !== "0m";
                 const subOverdue = Boolean(
                   sub.due_date &&
                     sub.due_date.trim().slice(0, 10) < todayIso &&
@@ -437,7 +496,7 @@ export function BoardSubtasks({
                       }
                       className="min-w-0 flex-1 flex-row items-center justify-between gap-2 active:opacity-75"
                     >
-                      <View className="min-w-0 flex-1 gap-0.5">
+                      <View className="min-w-0 flex-1 gap-1">
                         <Text
                           numberOfLines={2}
                           className={cn(
@@ -450,29 +509,61 @@ export function BoardSubtasks({
                           {sub.title}
                         </Text>
 
-                        {formattedDue ? (
-                          <View className="flex-row items-center gap-1">
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          {/* Tracked Time Badge */}
+                          <View
+                            className={cn(
+                              "flex-row items-center gap-1 rounded-full px-2 py-0.5",
+                              hasTrackedTime
+                                ? "bg-pastel-info"
+                                : "bg-secondary/70",
+                            )}
+                          >
                             <Icon
-                              as={CalendarDays}
-                              size={11}
+                              as={Clock3}
+                              size={10}
                               className={
-                                subOverdue
-                                  ? "text-destructive"
+                                hasTrackedTime
+                                  ? "text-primary"
                                   : "text-muted-foreground"
                               }
                             />
                             <Text
                               className={cn(
-                                "text-micro font-medium",
-                                subOverdue
-                                  ? "text-destructive"
+                                "text-micro font-semibold",
+                                hasTrackedTime
+                                  ? "text-primary"
                                   : "text-muted-foreground",
                               )}
                             >
-                              {formattedDue}
+                              {trackedLabel}
                             </Text>
                           </View>
-                        ) : null}
+
+                          {formattedDue ? (
+                            <View className="flex-row items-center gap-1">
+                              <Icon
+                                as={CalendarDays}
+                                size={11}
+                                className={
+                                  subOverdue
+                                    ? "text-destructive"
+                                    : "text-muted-foreground"
+                                }
+                              />
+                              <Text
+                                className={cn(
+                                  "text-micro font-medium",
+                                  subOverdue
+                                    ? "text-destructive"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                {formattedDue}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
                       </View>
 
                       <View className="flex-row items-center gap-1.5">
@@ -488,7 +579,7 @@ export function BoardSubtasks({
                 );
               })}
             </View>
-          ) : rows.length > 0 ? (
+          ) : orderedRows.length > 0 ? (
             <Text className="py-2 text-center text-xs text-muted-foreground">
               No {filter} subtasks.
             </Text>

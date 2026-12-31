@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -9,6 +10,7 @@ import {
   Clock3,
   FileText,
   Flame,
+  History,
   MoreVertical,
   PencilLine,
   Plus,
@@ -38,7 +40,6 @@ import {
 import { KeyboardSafeView } from "@/components/layout/keyboard-safe-view";
 import { ActivityGroupList } from "@/components/ui/activity-groups";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
-
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
@@ -88,12 +89,14 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
-import type { BoardPerson, BoardPriority } from "@/lib/api/types";
+import { requestAll } from "@/lib/api/pages";
+import { qk } from "@/lib/api/query-keys";
+import type { BoardPerson, BoardPriority, BoardTask } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
-type TaskSheet = null | "tags" | "assignees" | "schedule" | "more";
-type DetailTab = "details" | "comments" | "time" | "activity";
+type TaskSheet = null | "tags" | "assignees" | "schedule" | "activity" | "more";
+type DetailTab = "details" | "comments" | "time";
 type ActivityFilter = "all" | "status" | "comments" | "edits";
 
 interface TaskTagChoice {
@@ -348,12 +351,66 @@ function BoardTaskContent({
 
   const scrollContainer = useScrollLoadMoreContainer();
   const activityInfinite = useInfiniteScroll(activity, {
-    enabled: tab === "activity",
+    enabled: sheet === "activity",
   });
 
   const boardTagsQuery = useBoardScopedTags(unitId, boardId);
 
   const task = query.data;
+
+  const subtasksQuery = useQuery({
+    queryKey: [
+      ...qk.boards.tasks(unitId, boardId),
+      "subtasks",
+      task?.column ?? columnId,
+      taskId,
+    ],
+    enabled:
+      Boolean(task) &&
+      task?.parent == null &&
+      Number.isFinite(unitId) &&
+      unitId > 0 &&
+      Number.isFinite(boardId) &&
+      boardId > 0,
+    queryFn: ({ signal }) =>
+      requestAll<BoardTask>(
+        {
+          method: "GET",
+          path: `/business-unit/${unitId}/${boardId}/columns/${task!.column}/tasks/${task!.id}/subtasks/`,
+        },
+        { signal },
+      ),
+  });
+
+  const subtasksLoggedMinutes = useMemo(() => {
+    if (!task || task.parent != null) return 0;
+    return (subtasksQuery.data ?? []).reduce((sum, sub) => {
+      const raw = sub as BoardTask & {
+        tracked_time?: number | string | null;
+        total_tracked_time?: number | string | null;
+        logged_minutes?: number | string | null;
+      };
+      const mins = Math.max(
+        0,
+        Math.round(
+          Number(
+            raw.tracked_time ??
+              raw.total_tracked_time ??
+              raw.logged_minutes ??
+              0,
+          ) || 0,
+        ),
+      );
+      return sum + mins;
+    }, 0);
+  }, [subtasksQuery.data, task]);
+
+  const directLoggedMinutes = Math.max(
+    0,
+    Math.round(Number(task?.tracked_time ?? 0)),
+  );
+  const totalLoggedMinutes = directLoggedMinutes + subtasksLoggedMinutes;
+
   const taskTags = useMemo(() => {
     if (!task) return [];
     const raw = (task as typeof task & { tags?: unknown }).tags;
@@ -433,8 +490,6 @@ function BoardTaskContent({
     }
     return seen.size;
   }, [commentsQuery.data]);
-
-  const totalLoggedMinutes = Math.round(Number(task?.tracked_time ?? 0));
 
   const assignedPeople: BoardPerson[] = (task?.assignee_ids ?? [])
     .map(
@@ -713,6 +768,7 @@ function BoardTaskContent({
   function refresh() {
     void allBoardTasksQuery.refetch();
     void query.refetch();
+    void subtasksQuery.refetch();
     void board.refetch();
     void columnsQuery.refetch();
     void boardTagsQuery.refetch();
@@ -730,7 +786,7 @@ function BoardTaskContent({
         {/* Balanced Navy Header */}
         <SafeAreaView
           edges={["top"]}
-          className="flex-row items-center gap-3 px-4 py-3.5"
+          className="flex-row items-center gap-2.5 px-4 py-3.5"
         >
           <Button
             variant="navyGhost"
@@ -751,7 +807,7 @@ function BoardTaskContent({
             </Text>
           </View>
           {task ? (
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-1.5">
               <Button
                 variant="navyGhost"
                 size="icon"
@@ -779,6 +835,15 @@ function BoardTaskContent({
                 variant="navyGhost"
                 size="icon"
                 className="size-10 rounded-full bg-white/15"
+                accessibilityLabel="Task activity"
+                onPress={() => setSheet("activity")}
+              >
+                <Icon as={History} size={18} className="text-white" />
+              </Button>
+              <Button
+                variant="navyGhost"
+                size="icon"
+                className="size-10 rounded-full bg-white/15"
                 accessibilityLabel="More task actions"
                 onPress={() => {
                   setSheetError(undefined);
@@ -791,7 +856,7 @@ function BoardTaskContent({
           ) : null}
         </SafeAreaView>
 
-        {/* Rounded White Sheet with Standard Mobile Tabs */}
+        {/* Rounded White Sheet with 3 Primary Tabs */}
         <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-[28px] bg-background">
           {task ? (
             <Tabs
@@ -815,7 +880,6 @@ function BoardTaskContent({
                           ? formatLoggedMinutes(totalLoggedMinutes)
                           : undefined,
                     },
-                    { key: "activity" as const, label: "Activity" },
                   ] as const
                 ).map((item) => {
                   const active = tab === item.key;
@@ -825,7 +889,7 @@ function BoardTaskContent({
                       value={item.key}
                       className="relative h-full flex-1 rounded-none border-0 bg-transparent px-1 shadow-none dark:border-transparent dark:bg-transparent"
                     >
-                      <View className="flex-row items-center justify-center gap-1">
+                      <View className="flex-row items-center justify-center gap-1.5">
                         <Text
                           numberOfLines={1}
                           className={
@@ -903,7 +967,6 @@ function BoardTaskContent({
               scrollEventThrottle={32}
               onScroll={(event) => {
                 scrollContainer.handleScroll(event);
-                activityInfinite.handleScroll(event);
               }}
               refreshControl={
                 <RefreshControl
@@ -1427,67 +1490,13 @@ function BoardTaskContent({
                   unitId={unitId}
                   boardId={boardId}
                   task={task}
+                  subtasks={subtasksQuery.data ?? []}
                   members={members}
                   canEdit={canEdit}
                   canManage={canManage}
                   doneColumn={activeColumn?.category === DONE_COLUMN_CATEGORY}
                   section="time"
                 />
-              ) : null}
-
-              {task && tab === "activity" ? (
-                <View className="gap-3">
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerClassName="flex-row items-center gap-1.5 pb-1"
-                  >
-                    {(
-                      [
-                        { key: "all", label: "All" },
-                        { key: "status", label: "Moves" },
-                        { key: "comments", label: "Comments" },
-                        { key: "edits", label: "Edits" },
-                      ] as const
-                    ).map((entry) => {
-                      const active = activityFilter === entry.key;
-                      return (
-                        <Pressable
-                          key={entry.key}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                          onPress={() => setActivityFilter(entry.key)}
-                          className={cn(
-                            "rounded-full border px-3 py-1",
-                            active
-                              ? "border-brand-navy bg-brand-navy"
-                              : "border-border/80 bg-secondary/40",
-                          )}
-                        >
-                          <Text
-                            className={cn(
-                              "text-xs font-semibold",
-                              active ? "text-white" : "text-foreground",
-                            )}
-                          >
-                            {entry.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-
-                  <ApiFeedback
-                    loading={activity.isLoading}
-                    skeletonVariant="compact"
-                    error={activity.error}
-                  />
-                  <ActivityGroupList
-                    items={filteredActivityItems}
-                    showEmpty={!activity.isLoading && !activity.isError}
-                  />
-                  <LoadMore {...activity} />
-                </View>
               ) : null}
             </ScrollView>
           </ScrollLoadMoreProvider>
@@ -1686,7 +1695,7 @@ function BoardTaskContent({
       ) : null}
 
       {/* Bottom Sheet 2: Assignees */}
-            {task ? (
+      {task ? (
         <Dialog
           open={sheet === "assignees"}
           onOpenChange={(open) => {
@@ -1830,7 +1839,7 @@ function BoardTaskContent({
                           <Icon as={Check} size={14} className="text-white" />
                         ) : (
                           <Icon
-                            as={Plus}
+                                                      as={Plus}
                             size={13}
                             className="text-muted-foreground"
                           />
@@ -1919,8 +1928,6 @@ function BoardTaskContent({
         </Dialog>
       ) : null}
 
-
-
       {/* Bottom Sheet 3: Schedule with Quick Presets */}
       {task ? (
         <Dialog
@@ -1982,7 +1989,7 @@ function BoardTaskContent({
                   </Pressable>
                 );
               })}
-                            {draftStart || draftDue ? (
+              {draftStart || draftDue ? (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
@@ -2060,7 +2067,93 @@ function BoardTaskContent({
         </Dialog>
       ) : null}
 
-      {/* Bottom Sheet 4: Header More Actions */}
+      {/* Bottom Sheet 4: Task Activity (Triggered from Top Header History Icon) */}
+      {task ? (
+        <Dialog
+          open={sheet === "activity"}
+          onOpenChange={(open) => {
+            if (!open) setSheet(null);
+          }}
+        >
+          <DialogContent variant="sheet" className="gap-3 px-5 pb-5 pt-3">
+            <View className="mx-auto h-1 w-10 rounded-full bg-border" />
+            <DialogHeader className="border-b border-border/70 pb-3 pr-10 text-left">
+              <DialogTitle className="text-base font-bold text-foreground">
+                Card activity
+              </DialogTitle>
+              <Text
+                numberOfLines={1}
+                className="text-xs text-muted-foreground"
+              >
+                {board.data?.name ?? "Board"} / #{task.id}
+              </Text>
+            </DialogHeader>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="flex-row items-center gap-1.5"
+            >
+              {(
+                [
+                  { key: "all", label: "All" },
+                  { key: "status", label: "Moves" },
+                  { key: "comments", label: "Comments" },
+                  { key: "edits", label: "Edits" },
+                ] as const
+              ).map((entry) => {
+                const active = activityFilter === entry.key;
+                return (
+                  <Pressable
+                    key={entry.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setActivityFilter(entry.key)}
+                    className={cn(
+                      "rounded-full border px-3 py-1",
+                      active
+                        ? "border-brand-navy bg-brand-navy"
+                        : "border-border/80 bg-secondary/40",
+                    )}
+                  >
+                    <Text
+                      className={cn(
+                        "text-xs font-semibold",
+                        active ? "text-white" : "text-foreground",
+                      )}
+                    >
+                      {entry.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <SheetScrollView
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName="gap-3 py-1"
+              {...activityInfinite.scrollViewProps}
+            >
+              <View onStartShouldSetResponder={() => true} className="gap-3">
+                <ApiFeedback
+                  loading={activity.isLoading}
+                  skeletonVariant="compact"
+                  error={activity.error}
+                />
+                <ActivityGroupList
+                  items={filteredActivityItems}
+                  showEmpty={!activity.isLoading && !activity.isError}
+                />
+                <LoadMore {...activity} />
+              </View>
+            </SheetScrollView>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {/* Bottom Sheet 5: Header More Actions */}
       {task ? (
         <Dialog
           open={sheet === "more"}
@@ -2185,3 +2278,4 @@ export {
 };
 export default BoardTaskDetailScreen;
 
+                            
