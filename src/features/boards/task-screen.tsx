@@ -800,7 +800,7 @@ function BoardTaskContent({
           ))),
   );
 
-  return (
+    return (
     <View className="flex-1 bg-muted dark:bg-background">
       <StatusBar style="light" />
       <View className="mx-auto w-full max-w-2xl flex-1 bg-header-surface">
@@ -878,7 +878,10 @@ function BoardTaskContent({
         </SafeAreaView>
 
         {/* Rounded White Sheet with 3 Primary Tabs */}
-        <KeyboardSafeView className="flex-1 overflow-hidden rounded-t-[28px] bg-background">
+        <KeyboardSafeView
+          iosOffset={96}
+          className="flex-1 overflow-hidden rounded-t-[28px] bg-background"
+        >
           {task ? (
             <Tabs
               value={tab}
@@ -973,557 +976,554 @@ function BoardTaskContent({
             </Tabs>
           ) : null}
 
-          <ScrollLoadMoreProvider register={scrollContainer.register}>
-            <ScrollView
-              className="flex-1"
-              keyboardShouldPersistTaps="handled"
-              contentContainerClassName={cn(
-                "px-4 pt-4",
-                tab === "comments" && "flex-grow",
-              )}
-              contentContainerStyle={{
-                paddingBottom:
-                  Math.max(insets.bottom, 16) +
-                  (tab === "details" && !hideBottomActionBar ? 84 : 28),
-              }}
-              scrollEventThrottle={32}
-              onScroll={(event) => {
-                scrollContainer.handleScroll(event);
-              }}
-              refreshControl={
-                <RefreshControl
-                  refreshing={query.isRefetching}
-                  onRefresh={refresh}
-                />
-              }
-            >
-              <ApiFeedback
-                error={
-                  taskNotFoundError ??
-                  inlineActionError ??
-                  allBoardTasksQuery.error ??
-                  query.error ??
-                  board.error ??
-                  columnsQuery.error ??
-                  update.error ??
-                  favorite.error
+          {task && tab === "comments" ? (
+            <BoardTaskComments
+              key={`${task.id}:${task.column}`}
+              unitId={unitId}
+              boardId={boardId}
+              columnId={task.column}
+              taskId={task.id}
+              canEdit={canEdit}
+              canManage={canManage}
+            />
+          ) : (
+            <ScrollLoadMoreProvider register={scrollContainer.register}>
+              <ScrollView
+                className="flex-1"
+                keyboardShouldPersistTaps="handled"
+                contentContainerClassName="px-4 pt-4"
+                contentContainerStyle={{
+                  paddingBottom:
+                    Math.max(insets.bottom, 16) +
+                    (tab === "details" && !hideBottomActionBar ? 84 : 28),
+                }}
+                scrollEventThrottle={32}
+                onScroll={(event) => {
+                  scrollContainer.handleScroll(event);
+                }}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={query.isRefetching}
+                    onRefresh={refresh}
+                  />
                 }
-                loading={isResolvingTask}
-                skeletonVariant="detail"
-                onRetry={refresh}
-              />
+              >
+                <ApiFeedback
+                  error={
+                    taskNotFoundError ??
+                    inlineActionError ??
+                    allBoardTasksQuery.error ??
+                    query.error ??
+                    board.error ??
+                    columnsQuery.error ??
+                    update.error ??
+                    favorite.error
+                  }
+                  loading={isResolvingTask}
+                  skeletonVariant="detail"
+                  onRetry={refresh}
+                />
 
-              {task && tab === "details" ? (
-                <View className="gap-5">
-                  {/* 1. One-Tap Workflow Stage Stepper */}
-                  <View className="gap-2">
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Workflow Stage
-                      </Text>
-                      {isDone ? (
-                        <View className="flex-row items-center gap-1 rounded-full bg-pastel-success px-2.5 py-0.5">
-                          <Icon
-                            as={CheckCircle2}
-                            size={12}
-                            className="text-success"
-                          />
-                          <Text className="text-xs font-semibold text-success">
-                            Done
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerClassName="flex-row items-center gap-2"
-                    >
-                      {columns.map((column) => {
-                        const selected = column.id === task.column;
-                        const columnIsDone =
-                          column.category === DONE_COLUMN_CATEGORY;
-                        return (
-                          <Pressable
-                            key={column.id}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => handleMoveColumnInline(column.id)}
-                            className={cn(
-                              "h-9 flex-row items-center gap-2 rounded-full border px-3.5 active:opacity-80",
-                              selected
-                                ? columnIsDone
-                                  ? "border-success bg-success"
-                                  : "border-brand-navy bg-brand-navy"
-                                : "border-border/80 bg-card",
-                            )}
-                          >
-                            {selected ? (
-                              <Icon
-                                as={Check}
-                                size={14}
-                                className="text-white"
-                              />
-                            ) : (
-                              <View
-                                className="size-2.5 rounded-full"
-                                style={{
-                                  backgroundColor: column.color ?? "#94a3b8",
-                                }}
-                              />
-                            )}
-                            <Text
-                              className={cn(
-                                "text-sm font-semibold",
-                                selected ? "text-white" : "text-foreground",
-                              )}
-                            >
-                              {column.name}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-
-                  {/* 2. Inline-Editable Title & Description */}
-                  <View className="gap-2.5 border-y border-border/60 py-4">
-                    {editingHero ? (
-                      <View className="gap-3">
-                        <ApiFeedback error={heroError} />
-                        <Input
-                          accessibilityLabel="Card title"
-                          value={draftTitle}
-                          onChangeText={setDraftTitle}
-                          placeholder="Card title..."
-                          autoFocus
-                          className="h-11 rounded-xl border-primary/50 bg-card px-3.5 text-base font-semibold"
-                        />
-                        <DescriptionEditor
-                          accessibilityLabel="Card description"
-                          blocks={draftDescriptionBlocks}
-                          onChangeBlocks={setDraftDescriptionBlocks}
-                          placeholder="Add context, headings, highlights, or links..."
-                          disabled={update.isPending}
-                        />
-                        <View className="flex-row items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-9 rounded-full px-4"
-                            disabled={update.isPending}
-                            onPress={() => setEditingHero(false)}
-                          >
-                            <Text className="text-sm font-medium text-muted-foreground">
-                              Cancel
-                            </Text>
-                          </Button>
-                          <Button
-                            variant="navy"
-                            size="sm"
-                            className="h-9 rounded-full px-5"
-                            disabled={update.isPending || !draftTitle.trim()}
-                            onPress={() => void saveInlineHero()}
-                          >
-                            <Text className="text-sm font-semibold text-white">
-                              {update.isPending ? "Saving..." : "Save"}
-                            </Text>
-                          </Button>
-                        </View>
-                      </View>
-                    ) : (
-                      <>
-                        <View className="flex-row items-start justify-between gap-3">
-                          <Pressable
-                            accessibilityRole={canEdit ? "button" : undefined}
-                            disabled={!canEdit}
-                            onPress={startInlineHeroEdit}
-                            className="min-w-0 flex-1 active:opacity-75"
-                          >
-                            <Text
-                              role="heading"
-                              aria-level={1}
-                              className={cn(
-                                "text-lg font-bold leading-6 text-foreground",
-                                isDone && "text-muted-foreground line-through",
-                              )}
-                            >
-                              {task.title}
-                            </Text>
-                          </Pressable>
-                          {canEdit ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel="Edit title and description inline"
-                              onPress={startInlineHeroEdit}
-                              className="size-8 shrink-0 items-center justify-center rounded-full bg-secondary active:opacity-75"
-                            >
-                              <Icon
-                                as={PencilLine}
-                                size={15}
-                                className="text-foreground"
-                              />
-                            </Pressable>
-                          ) : null}
-                        </View>
-
-                        <Pressable
-                          accessibilityRole={canEdit ? "button" : undefined}
-                          disabled={!canEdit}
-                          onPress={startInlineHeroEdit}
-                          className="flex-row items-start gap-2.5 pt-0.5 active:opacity-75"
-                        >
-                          <Icon
-                            as={FileText}
-                            size={15}
-                            className="mt-0.5 shrink-0 text-muted-foreground"
-                          />
-                          {descriptionHasContent && task ? (
-                            <View className="min-w-0 flex-1">
-                              <CommentRichText
-                                raw={task.description}
-                                compactImages
-                                textClassName="text-sm leading-5 text-foreground/90"
-                              />
-                            </View>
-                          ) : (
-                            <Text className="flex-1 text-sm italic leading-5 text-muted-foreground">
-                              {canEdit
-                                ? "Tap to write a description or notes..."
-                                : "No description provided."}
-                            </Text>
-                          )}
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-
-                  {/* 3. One-Tap Segmented Priority Control */}
-                  <View className="gap-2">
-                    <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Priority
-                    </Text>
-                    <View className="flex-row gap-2">
-                      {PRIORITY_SEGMENTS.map((seg) => {
-                        const selected = activePriority === seg.value;
-                        return (
-                          <Pressable
-                            key={seg.value}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                            disabled={!canEdit || update.isPending}
-                            onPress={() => handlePriorityInline(seg.value)}
-                            className={cn(
-                              "h-10 flex-1 flex-row items-center justify-center gap-2 rounded-xl border active:opacity-80",
-                              selected
-                                ? seg.activeBg
-                                : "border-border/80 bg-card",
-                            )}
-                          >
-                            {seg.value === "urgent" ? (
-                              <Icon
-                                as={Flame}
-                                size={14}
-                                className={
-                                  selected ? "text-white" : "text-destructive"
-                                }
-                              />
-                            ) : (
-                              <View
-                                className={cn("size-2 rounded-full", seg.dot)}
-                              />
-                            )}
-                            <Text
-                              className={cn(
-                                "text-sm font-semibold",
-                                selected ? seg.activeText : "text-foreground",
-                              )}
-                            >
-                              {seg.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* 4. Interactive Schedule & Time Strip */}
-                  <View className="flex-row gap-2.5">
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit card schedule"
-                      disabled={!canEdit || update.isPending}
-                      onPress={() => {
-                        setDraftStart(task.start_date ?? "");
-                        setDraftDue(task.due_date ?? "");
-                        setSheetError(undefined);
-                        setSheet("schedule");
-                      }}
-                      className="min-w-0 flex-1 gap-1.5 rounded-2xl border border-border/80 bg-card p-3.5 active:bg-secondary/40"
-                    >
+                {task && tab === "details" ? (
+                  <View className="gap-5">
+                    {/* 1. One-Tap Workflow Stage Stepper */}
+                    <View className="gap-2">
                       <View className="flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-1.5">
-                          <Icon
-                            as={CalendarDays}
-                            size={14}
-                            className="text-primary"
-                          />
-                          <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            Schedule
-                          </Text>
-                        </View>
-                        {dueBadge ? (
-                          <View
-                            className={cn(
-                              "rounded-full px-2 py-0.5",
-                              dueBadge.tone === "danger" &&
-                                "bg-destructive/15",
-                              dueBadge.tone === "warning" &&
-                                "bg-pastel-warning",
-                              dueBadge.tone === "success" &&
-                                "bg-pastel-success",
-                              dueBadge.tone === "neutral" && "bg-secondary",
-                            )}
-                          >
-                            <Text
-                              className={cn(
-                                "text-xs font-semibold",
-                                dueBadge.tone === "danger" &&
-                                  "text-destructive",
-                                dueBadge.tone === "warning" && "text-warning",
-                                dueBadge.tone === "success" && "text-success",
-                                dueBadge.tone === "neutral" &&
-                                  "text-muted-foreground",
-                              )}
-                            >
-                              {dueBadge.label}
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Workflow Stage
+                        </Text>
+                        {isDone ? (
+                          <View className="flex-row items-center gap-1 rounded-full bg-pastel-success px-2.5 py-0.5">
+                            <Icon
+                              as={CheckCircle2}
+                              size={12}
+                              className="text-success"
+                            />
+                            <Text className="text-xs font-semibold text-success">
+                              Done
                             </Text>
                           </View>
                         ) : null}
                       </View>
-                      <Text
-                        numberOfLines={1}
-                        className="text-sm font-semibold text-foreground"
+
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerClassName="flex-row items-center gap-2"
                       >
-                        {task.due_date
-                          ? `${task.start_date ? `${formatShortDate(task.start_date)} -> ` : "Due "}${formatShortDate(task.due_date)}`
-                          : task.start_date
-                            ? `From ${formatShortDate(task.start_date)}`
-                            : "Set dates"}
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Open time tracking"
-                      onPress={() => setTab("time")}
-                      className="w-32 gap-1.5 rounded-2xl border border-border/80 bg-card p-3.5 active:bg-secondary/40"
-                    >
-                      <View className="flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-1.5">
-                          <Icon
-                            as={Clock3}
-                            size={14}
-                            className="text-primary"
-                          />
-                          <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            Time
-                          </Text>
-                        </View>
-                        <Icon
-                          as={ChevronRight}
-                          size={14}
-                          className="text-muted-foreground"
-                        />
-                      </View>
-                      <Text
-                        numberOfLines={1}
-                        className="text-sm font-semibold text-foreground"
-                      >
-                        {formatLoggedMinutes(totalLoggedMinutes)}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  {/* 5. Assignees Quick-Manage Rail */}
-                  <View className="gap-2.5 border-t border-border/60 pt-4">
-                    <View className="flex-row items-center justify-between">
-                      <View className="flex-row items-center gap-2">
-                        <Icon
-                          as={Users}
-                          size={15}
-                          className="text-muted-foreground"
-                        />
-                        <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Assignees ({assignedPeople.length})
-                        </Text>
-                      </View>
-                      {canEdit ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Manage assignees"
-                          onPress={() => {
-                            setDraftAssignees(task.assignee_ids);
-                            setSheetError(undefined);
-                            setSheet("assignees");
-                          }}
-                          className="flex-row items-center gap-1 rounded-full bg-pastel-info px-3 py-1 active:opacity-80"
-                        >
-                          <Icon as={Plus} size={12} className="text-primary" />
-                          <Text className="text-xs font-semibold text-primary">
-                            {assignedPeople.length > 0 ? "Edit" : "Assign"}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-
-                    {assignedPeople.length > 0 ? (
-                      <View className="flex-row flex-wrap gap-2">
-                        {assignedPeople.map((person) => {
-                          const uri = resolveMediaUrl(person.image);
+                        {columns.map((column) => {
+                          const selected = column.id === task.column;
+                          const columnIsDone =
+                            column.category === DONE_COLUMN_CATEGORY;
                           return (
                             <Pressable
-                              key={person.id}
+                              key={column.id}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                              disabled={!canEdit || update.isPending}
+                              onPress={() => handleMoveColumnInline(column.id)}
+                              className={cn(
+                                "h-9 flex-row items-center gap-2 rounded-full border px-3.5 active:opacity-80",
+                                selected
+                                  ? columnIsDone
+                                    ? "border-success bg-success"
+                                    : "border-brand-navy bg-brand-navy"
+                                  : "border-border/80 bg-card",
+                              )}
+                            >
+                              {selected ? (
+                                <Icon
+                                  as={Check}
+                                  size={14}
+                                  className="text-white"
+                                />
+                              ) : (
+                                <View
+                                  className="size-2.5 rounded-full"
+                                  style={{
+                                    backgroundColor: column.color ?? "#94a3b8",
+                                  }}
+                                />
+                              )}
+                              <Text
+                                className={cn(
+                                  "text-sm font-semibold",
+                                  selected ? "text-white" : "text-foreground",
+                                )}
+                              >
+                                {column.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+
+                    {/* 2. Inline-Editable Title & Description */}
+                    <View className="gap-2.5 border-y border-border/60 py-4">
+                      {editingHero ? (
+                        <View className="gap-3">
+                          <ApiFeedback error={heroError} />
+                          <Input
+                            accessibilityLabel="Card title"
+                            value={draftTitle}
+                            onChangeText={setDraftTitle}
+                            placeholder="Card title..."
+                            autoFocus
+                            className="h-11 rounded-xl border-primary/50 bg-card px-3.5 text-base font-semibold"
+                          />
+                          <DescriptionEditor
+                            accessibilityLabel="Card description"
+                            blocks={draftDescriptionBlocks}
+                            onChangeBlocks={setDraftDescriptionBlocks}
+                            placeholder="Add context, headings, highlights, or links..."
+                            disabled={update.isPending}
+                          />
+                          <View className="flex-row items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-9 rounded-full px-4"
+                              disabled={update.isPending}
+                              onPress={() => setEditingHero(false)}
+                            >
+                              <Text className="text-sm font-medium text-muted-foreground">
+                                Cancel
+                              </Text>
+                            </Button>
+                            <Button
+                              variant="navy"
+                              size="sm"
+                              className="h-9 rounded-full px-5"
+                              disabled={update.isPending || !draftTitle.trim()}
+                              onPress={() => void saveInlineHero()}
+                            >
+                              <Text className="text-sm font-semibold text-white">
+                                {update.isPending ? "Saving..." : "Save"}
+                              </Text>
+                            </Button>
+                          </View>
+                        </View>
+                      ) : (
+                        <>
+                          <View className="flex-row items-start justify-between gap-3">
+                            <Pressable
                               accessibilityRole={canEdit ? "button" : undefined}
                               disabled={!canEdit}
-                              onPress={() => {
-                                setDraftAssignees(task.assignee_ids);
-                                setSheetError(undefined);
-                                setSheet("assignees");
-                              }}
-                              className="flex-row items-center gap-2 rounded-full border border-border/80 bg-card py-1 pl-1.5 pr-3 active:opacity-80"
+                              onPress={startInlineHeroEdit}
+                              className="min-w-0 flex-1 active:opacity-75"
                             >
-                              <Avatar alt={person.full_name} className="size-6">
-                                {uri ? <AvatarImage source={{ uri }} /> : null}
-                                <AvatarFallback className="bg-pastel-info">
-                                  <Text className="text-xs font-bold text-primary">
-                                    {initialsOf(person.full_name)}
-                                  </Text>
-                                </AvatarFallback>
-                              </Avatar>
-                              <Text className="text-sm font-medium text-foreground">
-                                {person.full_name}
+                              <Text
+                                role="heading"
+                                aria-level={1}
+                                className={cn(
+                                  "text-lg font-bold leading-6 text-foreground",
+                                  isDone && "text-muted-foreground line-through",
+                                )}
+                              >
+                                {task.title}
+                              </Text>
+                            </Pressable>
+                            {canEdit ? (
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Edit title and description inline"
+                                onPress={startInlineHeroEdit}
+                                className="size-8 shrink-0 items-center justify-center rounded-full bg-secondary active:opacity-75"
+                              >
+                                <Icon
+                                  as={PencilLine}
+                                  size={15}
+                                  className="text-foreground"
+                                />
+                              </Pressable>
+                            ) : null}
+                          </View>
+
+                          <Pressable
+                            accessibilityRole={canEdit ? "button" : undefined}
+                            disabled={!canEdit}
+                            onPress={startInlineHeroEdit}
+                            className="flex-row items-start gap-2.5 pt-0.5 active:opacity-75"
+                          >
+                            <Icon
+                              as={FileText}
+                              size={15}
+                              className="mt-0.5 shrink-0 text-muted-foreground"
+                            />
+                            {descriptionHasContent && task ? (
+                              <View className="min-w-0 flex-1">
+                                <CommentRichText
+                                  raw={task.description}
+                                  compactImages
+                                  textClassName="text-sm leading-5 text-foreground/90"
+                                />
+                              </View>
+                            ) : (
+                              <Text className="flex-1 text-sm italic leading-5 text-muted-foreground">
+                                {canEdit
+                                  ? "Tap to write a description or notes..."
+                                  : "No description provided."}
+                              </Text>
+                            )}
+                          </Pressable>
+                        </>
+                      )}
+                    </View>
+
+                    {/* 3. One-Tap Segmented Priority Control */}
+                    <View className="gap-2">
+                      <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Priority
+                      </Text>
+                      <View className="flex-row gap-2">
+                        {PRIORITY_SEGMENTS.map((seg) => {
+                          const selected = activePriority === seg.value;
+                          return (
+                            <Pressable
+                              key={seg.value}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                              disabled={!canEdit || update.isPending}
+                              onPress={() => handlePriorityInline(seg.value)}
+                              className={cn(
+                                "h-10 flex-1 flex-row items-center justify-center gap-2 rounded-xl border active:opacity-80",
+                                selected
+                                  ? seg.activeBg
+                                  : "border-border/80 bg-card",
+                              )}
+                            >
+                              {seg.value === "urgent" ? (
+                                <Icon
+                                  as={Flame}
+                                  size={14}
+                                  className={
+                                    selected ? "text-white" : "text-destructive"
+                                  }
+                                />
+                              ) : (
+                                <View
+                                  className={cn("size-2 rounded-full", seg.dot)}
+                                />
+                              )}
+                              <Text
+                                className={cn(
+                                  "text-sm font-semibold",
+                                  selected ? seg.activeText : "text-foreground",
+                                )}
+                              >
+                                {seg.label}
                               </Text>
                             </Pressable>
                           );
                         })}
                       </View>
-                    ) : (
-                      <Text className="text-sm text-muted-foreground">
-                        Unassigned · Tap Assign to delegate this card.
-                      </Text>
-                    )}
-                  </View>
+                    </View>
 
-                  {/* 6. Tags Quick-Manage Rail */}
-                  {taskTags.length > 0 || canEdit ? (
+                    {/* 4. Interactive Schedule & Time Strip */}
+                    <View className="flex-row gap-2.5">
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit card schedule"
+                        disabled={!canEdit || update.isPending}
+                        onPress={() => {
+                          setDraftStart(task.start_date ?? "");
+                          setDraftDue(task.due_date ?? "");
+                          setSheetError(undefined);
+                          setSheet("schedule");
+                        }}
+                        className="min-w-0 flex-1 gap-1.5 rounded-2xl border border-border/80 bg-card p-3.5 active:bg-secondary/40"
+                      >
+                        <View className="flex-row items-center justify-between">
+                          <View className="flex-row items-center gap-1.5">
+                            <Icon
+                              as={CalendarDays}
+                              size={14}
+                              className="text-primary"
+                            />
+                            <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              Schedule
+                            </Text>
+                          </View>
+                          {dueBadge ? (
+                            <View
+                              className={cn(
+                                "rounded-full px-2 py-0.5",
+                                dueBadge.tone === "danger" &&
+                                  "bg-destructive/15",
+                                dueBadge.tone === "warning" &&
+                                  "bg-pastel-warning",
+                                dueBadge.tone === "success" &&
+                                  "bg-pastel-success",
+                                dueBadge.tone === "neutral" && "bg-secondary",
+                              )}
+                            >
+                              <Text
+                                className={cn(
+                                  "text-xs font-semibold",
+                                  dueBadge.tone === "danger" &&
+                                    "text-destructive",
+                                  dueBadge.tone === "warning" && "text-warning",
+                                  dueBadge.tone === "success" && "text-success",
+                                  dueBadge.tone === "neutral" &&
+                                    "text-muted-foreground",
+                                )}
+                              >
+                                {dueBadge.label}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-foreground"
+                        >
+                          {task.due_date
+                            ? `${task.start_date ? `${formatShortDate(task.start_date)} -> ` : "Due "}${formatShortDate(task.due_date)}`
+                            : task.start_date
+                              ? `From ${formatShortDate(task.start_date)}`
+                              : "Set dates"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open time tracking"
+                        onPress={() => setTab("time")}
+                        className="w-32 gap-1.5 rounded-2xl border border-border/80 bg-card p-3.5 active:bg-secondary/40"
+                      >
+                        <View className="flex-row items-center justify-between">
+                          <View className="flex-row items-center gap-1.5">
+                            <Icon
+                              as={Clock3}
+                              size={14}
+                              className="text-primary"
+                            />
+                            <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              Time
+                            </Text>
+                          </View>
+                          <Icon
+                            as={ChevronRight}
+                            size={14}
+                            className="text-muted-foreground"
+                          />
+                        </View>
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-foreground"
+                        >
+                          {formatLoggedMinutes(totalLoggedMinutes)}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* 5. Assignees Quick-Manage Rail */}
                     <View className="gap-2.5 border-t border-border/60 pt-4">
                       <View className="flex-row items-center justify-between">
                         <View className="flex-row items-center gap-2">
                           <Icon
-                            as={Tag}
+                            as={Users}
                             size={15}
                             className="text-muted-foreground"
                           />
                           <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            Tags ({taskTags.length})
+                            Assignees ({assignedPeople.length})
                           </Text>
                         </View>
                         {canEdit ? (
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="Manage card tags"
-                            onPress={openTagsSheet}
+                            accessibilityLabel="Manage assignees"
+                            onPress={() => {
+                              setDraftAssignees(task.assignee_ids);
+                              setSheetError(undefined);
+                              setSheet("assignees");
+                            }}
                             className="flex-row items-center gap-1 rounded-full bg-pastel-info px-3 py-1 active:opacity-80"
                           >
-                            <Icon
-                              as={Plus}
-                              size={12}
-                              className="text-primary"
-                            />
+                            <Icon as={Plus} size={12} className="text-primary" />
                             <Text className="text-xs font-semibold text-primary">
-                              {taskTags.length > 0 ? "Edit" : "Add tag"}
+                              {assignedPeople.length > 0 ? "Edit" : "Assign"}
                             </Text>
                           </Pressable>
                         ) : null}
                       </View>
 
-                      {taskTags.length > 0 ? (
+                      {assignedPeople.length > 0 ? (
                         <View className="flex-row flex-wrap gap-2">
-                          {taskTags.map((tag) => (
-                            <Pressable
-                              key={tag.name}
-                              accessibilityRole={canEdit ? "button" : undefined}
-                              disabled={!canEdit}
-                              onPress={openTagsSheet}
-                              className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 active:opacity-80"
-                            >
-                              {tag.color ? (
-                                <View
-                                  className="size-2 rounded-full"
-                                  style={{ backgroundColor: tag.color }}
-                                />
-                              ) : null}
-                              <Text className="text-xs font-semibold text-foreground">
-                                {tag.name}
-                              </Text>
-                            </Pressable>
-                          ))}
+                          {assignedPeople.map((person) => {
+                            const uri = resolveMediaUrl(person.image);
+                            return (
+                              <Pressable
+                                key={person.id}
+                                accessibilityRole={canEdit ? "button" : undefined}
+                                disabled={!canEdit}
+                                onPress={() => {
+                                  setDraftAssignees(task.assignee_ids);
+                                  setSheetError(undefined);
+                                  setSheet("assignees");
+                                }}
+                                className="flex-row items-center gap-2 rounded-full border border-border/80 bg-card py-1 pl-1.5 pr-3 active:opacity-80"
+                              >
+                                <Avatar alt={person.full_name} className="size-6">
+                                  {uri ? <AvatarImage source={{ uri }} /> : null}
+                                  <AvatarFallback className="bg-pastel-info">
+                                    <Text className="text-xs font-bold text-primary">
+                                      {initialsOf(person.full_name)}
+                                    </Text>
+                                  </AvatarFallback>
+                                </Avatar>
+                                <Text className="text-sm font-medium text-foreground">
+                                  {person.full_name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
                         </View>
                       ) : (
                         <Text className="text-sm text-muted-foreground">
-                          No tags applied yet.
+                          Unassigned · Tap Assign to delegate this card.
                         </Text>
                       )}
                     </View>
-                  ) : null}
 
-                  {/* 7. Subtasks Section */}
-                  <View className="border-t border-border/60 pt-3">
-                    <BoardSubtasks
-                      key={`${task.id}:${task.column}`}
-                      unitId={unitId}
-                      boardId={boardId}
-                      task={task}
-                      canEdit={canEdit}
-                      doneColumnIds={doneColumnIds}
-                    />
+                    {/* 6. Tags Quick-Manage Rail */}
+                    {taskTags.length > 0 || canEdit ? (
+                      <View className="gap-2.5 border-t border-border/60 pt-4">
+                        <View className="flex-row items-center justify-between">
+                          <View className="flex-row items-center gap-2">
+                            <Icon
+                              as={Tag}
+                              size={15}
+                              className="text-muted-foreground"
+                            />
+                            <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              Tags ({taskTags.length})
+                            </Text>
+                          </View>
+                          {canEdit ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Manage card tags"
+                              onPress={openTagsSheet}
+                              className="flex-row items-center gap-1 rounded-full bg-pastel-info px-3 py-1 active:opacity-80"
+                            >
+                              <Icon
+                                as={Plus}
+                                size={12}
+                                className="text-primary"
+                              />
+                              <Text className="text-xs font-semibold text-primary">
+                                {taskTags.length > 0 ? "Edit" : "Add tag"}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+
+                        {taskTags.length > 0 ? (
+                          <View className="flex-row flex-wrap gap-2">
+                            {taskTags.map((tag) => (
+                              <Pressable
+                                key={tag.name}
+                                accessibilityRole={canEdit ? "button" : undefined}
+                                disabled={!canEdit}
+                                onPress={openTagsSheet}
+                                className="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 active:opacity-80"
+                              >
+                                {tag.color ? (
+                                  <View
+                                    className="size-2 rounded-full"
+                                    style={{ backgroundColor: tag.color }}
+                                  />
+                                ) : null}
+                                <Text className="text-xs font-semibold text-foreground">
+                                  {tag.name}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : (
+                          <Text className="text-sm text-muted-foreground">
+                            No tags applied yet.
+                          </Text>
+                        )}
+                      </View>
+                    ) : null}
+
+                    {/* 7. Subtasks Section */}
+                    <View className="border-t border-border/60 pt-3">
+                      <BoardSubtasks
+                        key={`${task.id}:${task.column}`}
+                        unitId={unitId}
+                        boardId={boardId}
+                        task={task}
+                        canEdit={canEdit}
+                        doneColumnIds={doneColumnIds}
+                      />
+                    </View>
                   </View>
-                </View>
-              ) : null}
+                ) : null}
 
-              {task && tab === "comments" ? (
-                <BoardTaskComments
-                  key={`${task.id}:${task.column}`}
-                  unitId={unitId}
-                  boardId={boardId}
-                  columnId={task.column}
-                  taskId={task.id}
-                  canEdit={canEdit}
-                  canManage={canManage}
-                />
-              ) : null}
+                {task && tab === "time" ? (
+                  <BoardTaskProperties
+                    key={`${task.id}:${task.column}:${task.updated_at ?? ""}`}
+                    unitId={unitId}
+                    boardId={boardId}
+                    task={task}
+                    subtasks={subtasksQuery.data ?? []}
+                    members={members}
+                    canEdit={canEdit}
+                    canManage={canManage}
+                    doneColumn={activeColumn?.category === DONE_COLUMN_CATEGORY}
+                    section="time"
+                  />
+                ) : null}
+              </ScrollView>
+            </ScrollLoadMoreProvider>
+          )}
 
-              {task && tab === "time" ? (
-                <BoardTaskProperties
-                  key={`${task.id}:${task.column}:${task.updated_at ?? ""}`}
-                  unitId={unitId}
-                  boardId={boardId}
-                  task={task}
-                  subtasks={subtasksQuery.data ?? []}
-                  members={members}
-                  canEdit={canEdit}
-                  canManage={canManage}
-                  doneColumn={activeColumn?.category === DONE_COLUMN_CATEGORY}
-                  section="time"
-                />
-              ) : null}
-            </ScrollView>
-          </ScrollLoadMoreProvider>
-
-          {/* Sticky One-Thumb Bottom Action Bar on Details Tab */}
+                    {/* Sticky One-Thumb Bottom Action Bar on Details Tab */}
           {task && tab === "details" && !hideBottomActionBar ? (
             <View
               style={{ paddingBottom: Math.max(insets.bottom, 12) }}
@@ -1861,7 +1861,7 @@ function BoardTaskContent({
                           <Icon as={Check} size={14} className="text-white" />
                         ) : (
                           <Icon
-                                                      as={Plus}
+                            as={Plus}
                             size={13}
                             className="text-muted-foreground"
                           />
@@ -2299,5 +2299,3 @@ export {
   BoardTaskDetailScreen as TaskDetailScreen,
 };
 export default BoardTaskDetailScreen;
-
-                            

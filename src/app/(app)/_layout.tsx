@@ -21,7 +21,10 @@ export default function AppLayout() {
             <Tabs.Screen name="my-work" options={{ title: "My Work" }} />
             <Tabs.Screen name="products" options={{ title: "Products" }} />
             <Tabs.Screen name="account" options={{ title: "Profile" }} />
-            <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
+            <Tabs.Screen
+              name="inbox"
+              options={{ title: "Inbox", href: null }}
+            />
             <Tabs.Screen
               name="milestones"
               options={{ title: "Milestones", href: null }}

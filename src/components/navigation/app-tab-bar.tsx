@@ -26,7 +26,7 @@ const TAB_ICONS = {
   account: UserRound,
 };
 
-const HIDDEN_TAB_ROUTES = new Set(["milestones"]);
+const HIDDEN_TAB_ROUTES = new Set(["milestones", "inbox"]);
 const PRODUCTS_VIRTUAL_KEY = "__products__";
 
 const BAR_HEIGHT = 44;
