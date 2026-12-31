@@ -53,6 +53,7 @@ import {
   normalizeScopedBoardTags,
   useBoardOverviewTasks,
 } from "@/features/boards/queries";
+import { sortBoardTasks } from "@/features/boards/board-sort";
 import { apiClient } from "@/lib/api/authenticated-client";
 import {
   normalizeBoardActivity,
@@ -1251,5 +1252,115 @@ describe("Mobile Board matches the web workflow", () => {
       { id: 51, name: "Hxggx", color: null },
       { name: "Djcuk", color: undefined },
     ]);
+  });
+
+  test("sortBoardTasks supports manual, created, title, due (nulls last), and priority without mutating input", () => {
+    const items: BoardTask[] = [
+      {
+        ...task(1, "Zebra", 55),
+        position: 2,
+        priority: "low",
+        created_at: "2026-12-01T00:00:00Z",
+        due_date: null,
+      },
+      {
+        ...task(2, "alpha", 55),
+        position: 0,
+        priority: "urgent",
+        created_at: "2026-12-03T00:00:00Z",
+        due_date: "2026-12-20",
+      },
+      {
+        ...task(3, "Middle", 55),
+        position: 1,
+        priority: "high",
+        created_at: "2026-12-02T00:00:00Z",
+        due_date: "2026-12-10",
+      },
+    ];
+    const snapshot = items.map((t) => t.id);
+
+    expect(sortBoardTasks(items, "position").map((t) => t.id)).toEqual([2, 3, 1]);
+    expect(sortBoardTasks(items, "created_desc").map((t) => t.id)).toEqual([2, 3, 1]);
+    expect(sortBoardTasks(items, "created_asc").map((t) => t.id)).toEqual([1, 3, 2]);
+    expect(sortBoardTasks(items, "title_asc").map((t) => t.id)).toEqual([2, 3, 1]);
+    expect(sortBoardTasks(items, "due_asc").map((t) => t.id)).toEqual([3, 2, 1]);
+    expect(sortBoardTasks(items, "priority_desc").map((t) => t.id)).toEqual([2, 3, 1]);
+    expect(items.map((t) => t.id)).toEqual(snapshot);
+  });
+
+  test("BoardsScreen overview Tasks tab lets users change server ordering", async () => {
+    const screen = await render(<BoardsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByRole("tab", { name: /Tasks/ }));
+    const sortTrigger = await screen.findByLabelText("Open task sort options");
+
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, opts]) =>
+            op.path.includes("overview/tasks") &&
+            opts?.query?.ordering === "due_in_days",
+        ),
+      ).toBe(true),
+    );
+
+    await fireEvent.press(sortTrigger);
+    await fireEvent.press(await screen.findByText("Latest due"));
+
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, opts]) =>
+            op.path.includes("overview/tasks") &&
+            opts?.query?.ordering === "-due_in_days",
+        ),
+      ).toBe(true),
+    );
+
+    await fireEvent.press(screen.getByLabelText("Open task sort options"));
+    await fireEvent.press(await screen.findByText("Longest in status"));
+
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([op, opts]) =>
+            op.path.includes("overview/tasks") &&
+            opts?.query?.ordering === "-time_in_status",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  test("BoardScreen sorts tasks in List/Board views and pauses reorder when sorted", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (op, options) => {
+      if (op.path.endsWith("/tasks/")) {
+        return options?.path?.columnId === 1
+          ? [
+              { ...task(1, "Zebra task", 55), position: 0, priority: "low" },
+              { ...task(2, "Alpha task", 55), position: 1, priority: "urgent" },
+            ]
+          : [];
+      }
+      return base(op, options);
+    });
+
+    const screen = await render(<BoardScreen />, { wrapper: Wrapper });
+    await screen.findByLabelText("Open task Zebra task");
+    await screen.findByLabelText("Open task Alpha task");
+
+    await fireEvent.press(screen.getByLabelText("Open task sort options"));
+    await fireEvent.press(await screen.findByText("Title (A → Z)"));
+
+    expect(await screen.findByText(/reorder paused/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Actions for Alpha task"));
+    expect(
+      await screen.findByText(
+        "Switch sort back to Manual order to move tasks up or down.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
   });
 });

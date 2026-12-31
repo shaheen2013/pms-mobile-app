@@ -73,6 +73,13 @@ import {
   BoardTaskCardView,
 } from "@/features/boards/board-kanban";
 import { BoardSettings } from "@/features/boards/board-settings";
+import {
+  BOARD_TASK_SORT_OPTIONS,
+  BoardSortSheet,
+  BoardSortTrigger,
+  sortBoardTasks,
+  type BoardTaskSortKey,
+} from "@/features/boards/board-sort";
 import { BoardAvatars } from "@/features/boards/board-ui";
 import { applyOptimisticMove } from "@/features/boards/kanban-dnd";
 import {
@@ -229,6 +236,8 @@ function BoardWorkspace({
   const [assignee, setAssignee] = useState("all");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [taskSort, setTaskSort] = useState<BoardTaskSortKey>("position");
+  const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false);
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [activityOpen, setActivityOpen] = useState(false);
@@ -357,7 +366,7 @@ function BoardWorkspace({
     );
   }
 
-  const visible = tasks.filter((task) => {
+  const filteredVisible = tasks.filter((task) => {
     if (task.parent) return false;
     if (!(task.title ?? "").toLowerCase().includes(search.trim().toLowerCase())) {
       return false;
@@ -398,6 +407,8 @@ function BoardWorkspace({
     }
     return true;
   });
+  const isCustomSort = taskSort !== "position";
+  const visible = sortBoardTasks(filteredVisible, taskSort);
 
   const hasActiveFilters = Boolean(
     search ||
@@ -822,6 +833,21 @@ function BoardWorkspace({
               </ScrollView>
             ) : null}
 
+            {!boardQuery.isLoading && !tasksQuery.isLoading ? (
+              <View className="flex-row items-center justify-between gap-2 pt-0.5">
+                <Text className="text-xs text-muted-foreground">
+                  {visible.length} {visible.length === 1 ? "task" : "tasks"}
+                  {isCustomSort ? " · reorder paused" : ""}
+                </Text>
+                <BoardSortTrigger
+                  options={BOARD_TASK_SORT_OPTIONS}
+                  value={taskSort}
+                  defaultValue="position"
+                  onPress={() => setSortSheetOpen(true)}
+                />
+              </View>
+            ) : null}
+
             {searchOpen || search.length > 0 ? (
               <View className="h-10 flex-row items-center gap-2 rounded-xl border border-pastel-info-border bg-pastel-info/20 px-3">
                 <Icon as={Search} size={15} className="text-primary" />
@@ -881,6 +907,7 @@ function BoardWorkspace({
               columnWidth={columnWidth}
               canEdit={canEdit}
               pending={pending}
+              dragDisabled={isCustomSort}
               refreshing={tasksQuery.isRefetching}
               hasActiveFilters={hasActiveFilters}
               onRefresh={refresh}
@@ -1049,7 +1076,7 @@ function BoardWorkspace({
                 <Button
                   variant="outline"
                   className="flex-1"
-                  disabled={pending || actionIndex <= 0}
+                  disabled={pending || isCustomSort || actionIndex <= 0}
                   onPress={() =>
                     move(actionTask, actionTask.column, actionIndex - 1)
                   }
@@ -1062,6 +1089,7 @@ function BoardWorkspace({
                   className="flex-1"
                   disabled={
                     pending ||
+                    isCustomSort ||
                     actionIndex < 0 ||
                     actionIndex >= actionColumnTasks.length - 1
                   }
@@ -1073,6 +1101,11 @@ function BoardWorkspace({
                   <Text>Move down</Text>
                 </Button>
               </View>
+              {isCustomSort ? (
+                <Text className="text-xs text-muted-foreground">
+                  Switch sort back to Manual order to move tasks up or down.
+                </Text>
+              ) : null}
               <Button
                 variant="navy"
                 onPress={() => {
@@ -1099,6 +1132,17 @@ function BoardWorkspace({
           ) : null}
         </DialogContent>
       </Dialog>
+
+      {/* Sort Tasks Bottom Sheet */}
+      <BoardSortSheet
+        open={sortSheetOpen}
+        onOpenChange={setSortSheetOpen}
+        title="Sort tasks"
+        subtitle="Choose how tasks are ordered in each column"
+        options={BOARD_TASK_SORT_OPTIONS}
+        value={taskSort}
+        onSelect={setTaskSort}
+      />
 
       {/* Filter Bottom Sheet */}
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>

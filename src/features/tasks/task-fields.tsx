@@ -1,11 +1,11 @@
 import { ApiError } from "@/lib/api/client";
-import { messageText } from "@/lib/api/communication";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { DescriptionEditor } from "@/components/ui/description-editor";
 import { SheetScrollView } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,11 @@ import type {
   SprintTaskInput,
   TaskPriority,
 } from "@/lib/api/types";
+import {
+  parseEditableDescriptionBlocks,
+  type RichBlockNode,
+  serializeDescriptionBlocks,
+} from "@/lib/rich-text";
 
 const INLINE_ERROR_KEYS = new Set([
   "title",
@@ -145,8 +150,8 @@ export function TaskFields({
   const members = useProjectMembers(unitId, projectId);
   const me = useCurrentEmployee();
   const [title, setTitle] = useState(task?.title ?? "");
-  const [description, setDescription] = useState(
-    messageText(task?.description ?? ""),
+  const [descriptionBlocks, setDescriptionBlocks] = useState<RichBlockNode[]>(
+    () => parseEditableDescriptionBlocks(task?.description),
   );
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "normal",
@@ -219,10 +224,10 @@ export function TaskFields({
     setValidation(undefined);
     onSave({
       title: title.trim(),
-      description:
-        task && description === messageText(task.description)
-          ? task.description
-          : description,
+      description: serializeDescriptionBlocks(
+        descriptionBlocks,
+        task?.description,
+      ),
       priority,
       start_date: start || null,
       due_date: due || null,
@@ -230,7 +235,7 @@ export function TaskFields({
     });
   }, [
     assignees,
-    description,
+    descriptionBlocks,
     due,
     effectiveMax,
     effectiveMin,
@@ -286,14 +291,12 @@ export function TaskFields({
           {fieldErrors.title.join(" ")}
         </Text>
       ) : null}
-      <Input
+      <DescriptionEditor
         accessibilityLabel="Task description"
-        placeholder="Description"
-        value={description}
-        onChangeText={setDescription}
-        multiline
-        textAlignVertical="top"
-        className="h-auto min-h-24 py-2.5"
+        placeholder="Description, headings, highlights..."
+        blocks={descriptionBlocks}
+        onChangeBlocks={setDescriptionBlocks}
+        disabled={pending}
       />
       {fieldErrors?.description ? (
         <Text className="text-xs text-destructive">
