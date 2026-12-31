@@ -44,7 +44,6 @@ import {
   formatRelativeDueText,
   formatShortDate,
   getMilestoneStatusInfo,
-  getTodayIsoDate,
   getToneClasses,
 } from "@/features/milestones/project-ui-helpers";
 import { ProjectKnowledgeTab } from "@/features/projects/project-knowledge-tab";
@@ -222,7 +221,7 @@ export default function ProjectDetailScreen() {
         start_date: m.start_date,
         end_date: m.end_date,
         estimated_hours: m.estimated_hours,
-        status: m.status ?? undefined,
+        status: m.status ?? "",
         is_active: m.is_active,
         order: m.order,
         tasks_done: m.completed_task_count,
@@ -254,12 +253,11 @@ export default function ProjectDetailScreen() {
   }, [data?.milestones.items, milestonesQuery.data]);
 
   const milestoneCounts = useMemo(() => {
-    const todayIso = getTodayIsoDate();
     let active = 0;
     let overdue = 0;
     for (const m of allMilestones) {
       if (m.is_active) active += 1;
-      if (m.end_date && m.end_date < todayIso && m.pct < 100) overdue += 1;
+      if (getMilestoneStatusInfo(m).isOverdue) overdue += 1;
     }
     return {
       all: allMilestones.length || (data?.milestones.total ?? 0),
@@ -270,11 +268,10 @@ export default function ProjectDetailScreen() {
   }, [allMilestones, data?.milestones]);
 
   const filteredMilestones = useMemo(() => {
-    const todayIso = getTodayIsoDate();
     return allMilestones.filter((m) => {
       if (milestoneFilter === "active") return m.is_active;
       if (milestoneFilter === "overdue") {
-        return Boolean(m.end_date) && m.end_date! < todayIso && m.pct < 100;
+        return getMilestoneStatusInfo(m).isOverdue;
       }
       return true;
     });
@@ -569,7 +566,7 @@ export default function ProjectDetailScreen() {
         numberOfLines={1}
         className="text-caption font-medium text-muted-foreground"
       >
-        {data.milestones.overdue} overdue
+        {milestoneCounts.overdue} overdue
       </Text>
     </View>
   </Pressable>
@@ -710,19 +707,17 @@ export default function ProjectDetailScreen() {
                           />
                         ) : (
                           filteredMilestones.map((item) => {
-                            const statusInfo = getMilestoneStatusInfo({
-                              status: item.status,
-                              is_active: item.is_active,
-                              end_date: item.end_date,
-                              pct: item.pct,
-                              sprints_count: item.sprints_count,
-                            });
+                            const statusInfo = getMilestoneStatusInfo(item);
                             const tone = getToneClasses(statusInfo.tone);
                             const dateLabel = formatShortDate(item.end_date);
-                            const relLabel = formatRelativeDueText(
-                              item.end_date,
-                              statusInfo.label === "Done",
-                            );
+                            // A cancelled milestone is neither done nor due.
+                            const relLabel =
+                              item.status === "cancelled"
+                                ? ""
+                                : formatRelativeDueText(
+                                    item.end_date,
+                                    statusInfo.isClosed,
+                                  );
                             const dueText = [dateLabel, relLabel]
                               .filter(Boolean)
                               .join(" · ");
@@ -763,16 +758,19 @@ export default function ProjectDetailScreen() {
       </View>
 
       <View className="flex-row items-center gap-1">
-        <View className={cn("rounded-full px-2.5 py-0.5", tone.pillBg)}>
-          <Text
-            className={cn(
-              "bg-transparent text-micro font-bold",
-              tone.pillText,
-            )}
-          >
-            {statusInfo.label}
-          </Text>
-        </View>
+        {/* Undefined until the full list, which has the status, loads. */}
+        {item.status !== undefined ? (
+          <View className={cn("rounded-full px-2.5 py-0.5", tone.pillBg)}>
+            <Text
+              className={cn(
+                "bg-transparent text-micro font-bold",
+                tone.pillText,
+              )}
+            >
+              {statusInfo.label}
+            </Text>
+          </View>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Actions for ${item.name}`}
