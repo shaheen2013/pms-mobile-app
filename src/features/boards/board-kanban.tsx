@@ -248,6 +248,7 @@ export function BoardKanban({
   columnWidth,
   canEdit,
   pending,
+  dragDisabled = false,
   refreshing,
   hasActiveFilters,
   onRefresh,
@@ -263,6 +264,7 @@ export function BoardKanban({
   columnWidth: number;
   canEdit: boolean;
   pending: boolean;
+  dragDisabled?: boolean;
   refreshing: boolean;
   hasActiveFilters: boolean;
   onRefresh: () => void;
@@ -739,7 +741,7 @@ export function BoardKanban({
                             members={members}
                             canEdit={canEdit}
                             isDragging={isSelf}
-                            dragDisabled={pending}
+                            dragDisabled={pending || dragDisabled}
                             onOpenTask={onOpenTask}
                             onTaskActions={onTaskActions}
                             onDragStart={startDrag}

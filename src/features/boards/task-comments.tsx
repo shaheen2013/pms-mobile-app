@@ -13,6 +13,7 @@ import { Pressable, View } from "react-native";
 import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
+  buildCommentInput,
   buildEditedCommentInput,
   CommentAttachmentRow,
   CommentComposerCard,
@@ -27,6 +28,7 @@ import { useAttachInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { isRemoteHttpUrl, resolveMediaUrl } from "@/lib/api/config";
 import {
   useBoardTaskComments,
+  useCreateBoardTaskComment,
   useDeleteBoardTaskComment,
   useToggleBoardTaskCommentReaction,
 } from "@/lib/api/hooks/use-boards-blockers";
@@ -96,6 +98,7 @@ export function BoardTaskComments({
   const remove = useDeleteBoardTaskComment(unitId, boardId, columnId, taskId);
   const extra = useBoardCommentAction(unitId, boardId, columnId, taskId);
   const react = useToggleBoardTaskCommentReaction(unitId, boardId, taskId);
+  const create = useCreateBoardTaskComment(unitId, boardId, columnId, taskId);
 
   const [filter, setFilter] = useState<CommentFilter>("all");
   const [collapsedThreads, setCollapsedThreads] = useState<
@@ -110,6 +113,15 @@ export function BoardTaskComments({
     RichMediaBlockItem[]
   >([]);
   const [editError, setEditError] = useState<unknown>();
+  const [body, setBody] = useState("");
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [replyTo, setReplyTo] = useState<{
+    parentId: number;
+    authorName: string;
+  }>();
+  const [replyBody, setReplyBody] = useState("");
+  const [replyFiles, setReplyFiles] = useState<UploadFile[]>([]);
+  const [replyError, setReplyError] = useState<unknown>();
 
   const [pendingDeleteCommentId, setPendingDeleteCommentId] = useState<
     number | null
@@ -164,6 +176,46 @@ export function BoardTaskComments({
     setEditError(undefined);
   }
 
+  function closeReply() {
+    setReplyTo(undefined);
+    setReplyBody("");
+    setReplyFiles([]);
+    setReplyError(undefined);
+  }
+
+  async function submitTopLevel() {
+    if (!body.trim() && !files.length) {
+      setError(new Error("Write a comment or attach a file."));
+      return;
+    }
+    setError(undefined);
+    try {
+      await create.mutateAsync(
+        buildCommentInput(body, files, undefined, mentionOptions),
+      );
+      setBody("");
+      setFiles([]);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function submitReply(parentId: number) {
+    if (!replyBody.trim() && !replyFiles.length) {
+      setReplyError(new Error("Write a reply or attach a file."));
+      return;
+    }
+    setReplyError(undefined);
+    try {
+      await create.mutateAsync(
+        buildCommentInput(replyBody, replyFiles, parentId, mentionOptions),
+      );
+      closeReply();
+    } catch (err) {
+      setReplyError(err);
+    }
+  }
+
   async function submitEdit(commentId: number, existingAttachmentCount = 0) {
     if (
       !editBody.trim() &&
@@ -198,7 +250,13 @@ export function BoardTaskComments({
     threadParentId?: number,
   ) {
     const own = isOwnComment(row);
-    const authorName = row.author_detail?.name ?? "Member";
+    const fullAuthorName = nested
+      ? (rows.find((item) => item.id === threadParentId)?.author_detail?.name ??
+        row.author_detail?.name ??
+        "Member")
+      : (row.author_detail?.name ?? "Member");
+    const authorName =
+      fullAuthorName.trim().split(/\s+/)[0] || "Member";
     const avatarUri = resolveMediaUrl(row.author_detail?.image);
     const timeLabel = compactTimeAgo(row.created_at);
     const reactions = (
@@ -225,7 +283,7 @@ export function BoardTaskComments({
           <CommentComposerCard
             title="Edit comment"
             inputLabel="Edit board comment"
-            submitLabel="Save"
+            submitLabel="Save comment"
             autoFocus
             body={editBody}
             onChangeBody={setEditBody}
@@ -415,7 +473,7 @@ export function BoardTaskComments({
               }
               extraActions={
                 <View className="flex-row items-center gap-1">
-                  {canEdit && onReplyToComment ? (
+                  {canEdit ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={"Reply to comment " + row.id}
@@ -425,10 +483,12 @@ export function BoardTaskComments({
                           ...prev,
                           [targetParentId]: false,
                         }));
-                        onReplyToComment({
+                        const target = {
                           parentId: targetParentId,
                           authorName,
-                        });
+                        };
+                        setReplyTo(target);
+                        onReplyToComment?.(target);
                       }}
                       className={cn(
                         "h-7 flex-row items-center gap-1 rounded-full px-2.5 active:opacity-80",
@@ -588,6 +648,78 @@ export function BoardTaskComments({
         <View className="gap-3.5">
           {visibleRows.map((row) => renderComment(row))}
         </View>
+      ) : null}
+
+      {replyTo ? (
+        <CommentComposerCard
+          title={`Reply to ${replyTo.authorName}`}
+          inputLabel="Reply to board comment"
+          submitLabel="Reply"
+          compact
+          autoFocus
+          editing={false}
+          replying
+          body={replyBody}
+          onChangeBody={(next) =>
+            setReplyBody(typeof next === "function" ? next(replyBody) : next)
+          }
+          mentionOptions={mentionOptions}
+          mentionError={people.error}
+          submitError={replyError}
+          files={replyFiles}
+          onRemoveFile={(index) =>
+            setReplyFiles((old) => old.filter((_, i) => i !== index))
+          }
+          onPickImages={() => {
+            void pickImages()
+              .then((picked) => setReplyFiles((old) => [...old, ...picked]))
+              .catch(setReplyError);
+          }}
+          onPickFiles={() => {
+            void pickFiles()
+              .then((picked) => setReplyFiles((old) => [...old, ...picked]))
+              .catch(setReplyError);
+          }}
+          busy={create.isPending}
+          onCancelContext={closeReply}
+          onSubmit={() => void submitReply(replyTo.parentId)}
+        />
+      ) : canEdit ? (
+        <CommentComposerCard
+          inputLabel="Board comment"
+          submitLabel="Comment"
+          compact
+          editing={false}
+          replying={false}
+          body={body}
+          onChangeBody={(next) =>
+            setBody(typeof next === "function" ? next(body) : next)
+          }
+          mentionOptions={mentionOptions}
+          mentionError={people.error}
+          submitError={error}
+          files={files}
+          onRemoveFile={(index) =>
+            setFiles((old) => old.filter((_, i) => i !== index))
+          }
+          onPickImages={() => {
+            void pickImages()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
+          onPickFiles={() => {
+            void pickFiles()
+              .then((picked) => setFiles((old) => [...old, ...picked]))
+              .catch(setError);
+          }}
+          busy={create.isPending}
+          onCancelContext={() => {
+            setBody("");
+            setFiles([]);
+            setError(undefined);
+          }}
+          onSubmit={() => void submitTopLevel()}
+        />
       ) : null}
 
       <LoadMore {...query} />

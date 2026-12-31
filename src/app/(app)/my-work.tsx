@@ -49,12 +49,17 @@ import {
   CreateTaskDialog,
   type CreatedTaskContext,
 } from "@/features/dashboard/components/create-task-dialog";
+import {
+  getTaskStatusTone,
+  getToneClasses,
+} from "@/features/milestones/project-ui-helpers";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { getApiErrorMessage } from "@/lib/api/config";
 import {
   useBusinessUnitProjects,
   useCurrentEmployee,
 } from "@/lib/api/hooks/use-business-units";
+import { useMyTasksMilestoneStatusMap } from "@/lib/api/hooks/use-milestone-statuses";
 import { useMyTasks } from "@/lib/api/hooks/use-pms";
 import type { MyTask, TaskPriority } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -133,15 +138,6 @@ const PRIORITIES: { value: "all" | TaskPriority; label: string }[] = [
   { value: "normal", label: "Normal" },
   { value: "low", label: "Low" },
 ];
-
-function isCompletedTask(task: MyTask): boolean {
-  const status = (task.status_name ?? "").toLowerCase();
-  return (
-    status.includes("done") ||
-    status.includes("complete") ||
-    status.includes("closed")
-  );
-}
 
 function todayKey(): string {
   const today = new Date();
@@ -530,6 +526,9 @@ export default function MyWorkScreen() {
     return deduped;
   }, [activeUnitId, query.data?.pages]);
 
+  const milestoneStatusMap = useMyTasksMilestoneStatusMap(allTasks);
+  const isCompletedTask = milestoneStatusMap.resolve;
+
   const isTaskAccessible = useMemo(
     () => (task: MyTask) => {
       const raw = task as MyTask & {
@@ -563,16 +562,17 @@ export default function MyWorkScreen() {
 
   const totalCount = allTasks.length;
   const activeCount = useMemo(
-    () => allTasks.filter((task) => !isCompletedTask(task)).length,
-    [allTasks],
+    () => allTasks.filter((task) => !isCompletedTask(task).isCompleted).length,
+    [allTasks, isCompletedTask],
   );
   const completedCount = totalCount - activeCount;
 
   const filtered = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return allTasks.filter((task) => {
-      if (filter === "completed" && !isCompletedTask(task)) return false;
-      if (filter === "active" && isCompletedTask(task)) return false;
+      const resolvedStatus = isCompletedTask(task);
+      if (filter === "completed" && !resolvedStatus.isCompleted) return false;
+      if (filter === "active" && resolvedStatus.isCompleted) return false;
       if (priorityFilter !== "all" && task.priority !== priorityFilter) {
         return false;
       }
@@ -582,6 +582,7 @@ export default function MyWorkScreen() {
           task.title,
           (task as MyTask & { project_title?: string }).project_title ?? "",
           task.sprint_name,
+          resolvedStatus.label,
           task.status_name,
           task.due_date ?? "",
         ]
@@ -593,7 +594,7 @@ export default function MyWorkScreen() {
       }
       return true;
     });
-  }, [allTasks, filter, priorityFilter, search]);
+  }, [allTasks, filter, isCompletedTask, priorityFilter, search]);
 
   const compareTasks = (a: MyTask, b: MyTask) => {
     const dueA = dateOnly(a.due_date) ?? "9999-12-31";
@@ -620,8 +621,12 @@ export default function MyWorkScreen() {
     }
   };
 
-  const completedTasks = filtered.filter(isCompletedTask).sort(compareTasks);
-  const activeTasks = filtered.filter((task) => !isCompletedTask(task));
+  const completedTasks = filtered
+    .filter((task) => isCompletedTask(task).isCompleted)
+    .sort(compareTasks);
+  const activeTasks = filtered.filter(
+    (task) => !isCompletedTask(task).isCompleted,
+  );
 
   const overdueTasks = activeTasks
     .filter((task) => {
@@ -657,7 +662,11 @@ export default function MyWorkScreen() {
     const contextBreadcrumb = [projectLabel, task.sprint_name]
       .filter(Boolean)
       .join(" · ");
-    const completed = isCompletedTask(task);
+    const resolvedStatus = isCompletedTask(task);
+    const statusLabel = resolvedStatus.label || task.status_name;
+    const statusTone = getToneClasses(
+      getTaskStatusTone(statusLabel, resolvedStatus.milestoneCategory),
+    );
 
     return (
       <Pressable
@@ -749,15 +758,11 @@ export default function MyWorkScreen() {
           )}
         >
           <View className="min-w-0 flex-1 flex-row items-center gap-2">
-            {task.status_name ? (
+            {statusLabel ? (
               <View
                 className={cn(
                   "overflow-hidden rounded-[999px] px-2 py-0.5",
-                  !accessible
-                    ? "bg-muted"
-                    : completed
-                      ? "bg-pastel-success"
-                      : "bg-pastel-info",
+                  !accessible ? "bg-muted" : statusTone.pillBg,
                 )}
               >
                 <Text
@@ -766,12 +771,10 @@ export default function MyWorkScreen() {
                     "bg-transparent text-micro font-semibold",
                     !accessible
                       ? "text-muted-foreground"
-                      : completed
-                        ? "text-success"
-                        : "text-primary",
+                      : statusTone.pillText,
                   )}
                 >
-                  {task.status_name}
+                  {statusLabel}
                 </Text>
               </View>
             ) : null}

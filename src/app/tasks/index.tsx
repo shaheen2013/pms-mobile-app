@@ -48,6 +48,16 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
 type WorkspaceTaskTab = "in_progress" | "all";
+
+/**
+ * `/overview/tasks/` filters by milestone status category (1 In progress,
+ * 2 In review, 3 Done), while the dashboard's `tasks.in_progress` has no
+ * review bucket and counts both as in progress. Ask for both so the list
+ * covers what the Home card counts.
+ */
+const IN_PROGRESS_PARAMS = { category: "1,2", include_completed: "true" };
+const ALL_PARAMS = { include_completed: "true" };
+
 type TaskSortKey =
   | "default"
   | "earliest_due"
@@ -193,12 +203,9 @@ export default function WorkspaceTasksScreen() {
   const unitId =
     Number.isFinite(parsedUnitId) && parsedUnitId > 0 ? parsedUnitId : undefined;
 
-  const inProgressParams = useMemo(() => ({ category: "1" }), []);
-  const allParams = useMemo(() => ({ include_completed: "true" }), []);
-
   const dashboardQuery = useBusinessUnitDashboard(unitId);
-  const inProgressQuery = useUnitOverviewTasks(unitId, inProgressParams, true);
-  const allQuery = useUnitOverviewTasks(unitId, allParams, true);
+  const inProgressQuery = useUnitOverviewTasks(unitId, IN_PROGRESS_PARAMS, true);
+  const allQuery = useUnitOverviewTasks(unitId, ALL_PARAMS, true);
 
   const inProgressTasks = useMemo(
     () => dedupeTasks(inProgressQuery.data?.pages),

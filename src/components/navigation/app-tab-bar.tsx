@@ -26,7 +26,7 @@ const TAB_ICONS = {
   account: UserRound,
 };
 
-const HIDDEN_TAB_ROUTES = new Set(["milestones", "inbox"]);
+const HIDDEN_TAB_ROUTES = new Set(["milestones"]);
 const PRODUCTS_VIRTUAL_KEY = "__products__";
 
 const BAR_HEIGHT = 44;
@@ -220,7 +220,9 @@ export function AppTabBar({
       (item) => item.name === "projects" || item.name === "products",
     );
 
-    if (!hasProductsRoute) {
+    const hasInboxRoute = items.some((item) => item.name === "inbox");
+
+    if (!hasProductsRoute && !hasInboxRoute) {
       const accountIdx = items.findIndex((item) => item.name === "account");
       const productsEntry = {
         key: PRODUCTS_VIRTUAL_KEY,

@@ -84,6 +84,7 @@ export interface BoardsOverviewQuery {
   date_from?: string;
   date_to?: string;
   include_done?: boolean;
+  ordering?: string;
 }
 export interface BoardsOverviewTask {
   id: number;

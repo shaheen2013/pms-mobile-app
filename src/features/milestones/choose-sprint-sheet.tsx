@@ -1,4 +1,4 @@
-import { Search, Zap } from "lucide-react-native";
+import { Layers, Search, Zap } from "lucide-react-native";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -34,12 +34,21 @@ interface SprintSection {
   items: { sprint: SprintListItem; subtitle?: string }[];
 }
 
+export interface AllSprintsSummary {
+  completed: number;
+  total: number;
+  pct: number;
+}
+
 export function ChooseSprintSheet({
   open,
   onOpenChange,
   sprints,
   activeSprintId,
   recentSprintIds,
+  isAllSelected = false,
+  allSprintsSummary,
+  onSelectAllSprints,
   onSelectSprint,
 }: {
   open: boolean;
@@ -47,6 +56,9 @@ export function ChooseSprintSheet({
   sprints: SprintListItem[];
   activeSprintId?: number;
   recentSprintIds: number[];
+  isAllSelected?: boolean;
+  allSprintsSummary?: AllSprintsSummary;
+  onSelectAllSprints?: () => void;
   onSelectSprint: (sprint: SprintListItem) => void;
 }) {
   return (
@@ -56,6 +68,16 @@ export function ChooseSprintSheet({
           sprints={sprints}
           activeSprintId={activeSprintId}
           recentSprintIds={recentSprintIds}
+          isAllSelected={isAllSelected}
+          allSprintsSummary={allSprintsSummary}
+          onSelectAllSprints={
+            onSelectAllSprints
+              ? () => {
+                  onSelectAllSprints();
+                  onOpenChange(false);
+                }
+              : undefined
+          }
           onSelectSprint={(sp) => {
             onSelectSprint(sp);
             onOpenChange(false);
@@ -70,11 +92,17 @@ function ChooseSprintSheetBody({
   sprints,
   activeSprintId,
   recentSprintIds,
+  isAllSelected = false,
+  allSprintsSummary,
+  onSelectAllSprints,
   onSelectSprint,
 }: {
   sprints: SprintListItem[];
   activeSprintId?: number;
   recentSprintIds: number[];
+  isAllSelected?: boolean;
+  allSprintsSummary?: AllSprintsSummary;
+  onSelectAllSprints?: () => void;
   onSelectSprint: (sprint: SprintListItem) => void;
 }) {
   const { sheetMaxHeight, isKeyboardVisible } = useDialogSheetMetrics();
@@ -370,7 +398,47 @@ function ChooseSprintSheetBody({
               </Text>
             </View>
           ) : (
-            sections.map((section) => (
+            <>
+              {onSelectAllSprints && filter === "all" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View all sprints"
+                  accessibilityState={{ selected: isAllSelected }}
+                  onPress={onSelectAllSprints}
+                  className={cn(
+                    "flex-row items-center gap-3 rounded-xl border px-2.5 py-2.5 active:bg-secondary/60",
+                    isAllSelected
+                      ? "border-primary/40 bg-selected-surface"
+                      : "border-border/70 bg-card",
+                  )}
+                >
+                  <View className="size-7 items-center justify-center rounded-lg bg-pastel-info">
+                    <Icon as={Layers} size={15} className="text-primary" />
+                  </View>
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-bold text-foreground"
+                    >
+                      All sprints
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {allSprintsSummary
+                        ? `${allSprintsSummary.completed}/${allSprintsSummary.total} tasks done · ${sprints.length} ${sprints.length === 1 ? "sprint" : "sprints"}`
+                        : `All tasks across ${sprints.length} ${sprints.length === 1 ? "sprint" : "sprints"}`}
+                    </Text>
+                  </View>
+                  {allSprintsSummary ? (
+                    <Text className="w-9 text-right text-xs font-bold text-primary">
+                      {allSprintsSummary.pct}%
+                    </Text>
+                  ) : null}
+                </Pressable>
+              ) : null}
+              {sections.map((section) => (
               <View
                 key={section.key}
                 onLayout={(e) => {
@@ -390,13 +458,14 @@ function ChooseSprintSheetBody({
                       sprint={sprint}
                       category={getSprintCategory(sprint)}
                       subtitle={subtitle ?? ""}
-                      selected={sprint.id === activeSprintId}
+                      selected={!isAllSelected && sprint.id === activeSprintId}
                       onPress={() => onSelectSprint(sprint)}
                     />
                   ))}
                 </View>
               </View>
-            ))
+              ))}
+            </>
           )}
         </ScrollView>
 

@@ -82,7 +82,7 @@ function formatTotalMinutes(minutes: number): string {
   if (total >= 60) {
     const hours = Math.floor(total / 60);
     const rem = total % 60;
-    return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+    return rem > 0 ? `${hours}h ${rem}m` : `${total}m`;
   }
   return `${total}m`;
 }
@@ -136,20 +136,21 @@ function resolveEntryUser(
     };
   }
   if (entry.user && typeof entry.user === "object") {
+    const user = entry.user;
     const name =
-      entry.user.full_name?.trim() ||
-      (entry.user as { name?: string }).name?.trim() ||
-      entry.user.email?.trim() ||
+      user.full_name?.trim() ||
+      user.name?.trim() ||
+      user.email?.trim() ||
       "Team member";
     const matched =
-      entry.user.id != null
+      user.id != null
         ? members.find(
-            (m) => m.user.id === entry.user?.id || m.id === entry.user?.id,
+            (m) => m.user.id === user.id || m.id === user.id,
           )
         : undefined;
     return {
       name,
-      image: entry.user.image ?? matched?.user.image,
+      image: user.image ?? matched?.user.image,
     };
   }
   return { name: "Team member" };
@@ -374,7 +375,7 @@ export function BoardTaskProperties({
     }, 0);
   }, [subtasks, subtasksTime.data, task.parent]);
 
-  const parentLoggedMinutes = time.data
+  const parentLoggedMinutes = time.data?.length
     ? time.data.reduce(
         (sum, entry) =>
           sum + Math.max(0, Math.round(Number(entry.working_time) || 0)),
@@ -690,7 +691,9 @@ export function BoardTaskProperties({
                 Total logged time
               </Text>
               <Text className="text-xl font-bold tracking-tight text-foreground">
-                {formatTotalMinutes(combinedLoggedMinutes)}
+                {combinedLoggedMinutes > 0
+                  ? `${formatTotalMinutes(combinedLoggedMinutes)} logged`
+                  : "0m logged"}
               </Text>
             </View>
           </View>
@@ -915,7 +918,7 @@ export function BoardTaskProperties({
                         : "text-foreground",
                     )}
                   >
-                    {isCustomDate ? activeWorkDateLabel : "Pick date"}
+                    {isCustomDate ? activeWorkDateLabel : "+ Pick work date"}
                   </Text>
                 </Pressable>
               </View>

@@ -36,7 +36,14 @@
       ],
       "expo-secure-store",
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Mediusware PMS to access your photos to insert images into task descriptions.",
+          "cameraPermission": "Allow Mediusware PMS to use your camera to capture images for task descriptions."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

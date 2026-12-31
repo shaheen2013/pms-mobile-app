@@ -631,7 +631,7 @@ export function AppHeader() {
                 onChangeText={setQuery}
                 returnKeyType="search"
                 onSubmitEditing={() => recordRecentQuery(query)}
-                className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-[15px] shadow-none sm:h-full"
+                className="h-full flex-1 border-0 bg-transparent px-0 py-0 text-subhead shadow-none sm:h-full"
                 autoFocus
               />
               {hasQuery ? (
@@ -687,7 +687,7 @@ export function AppHeader() {
                         >
                           <Text
                             className={cn(
-                              "text-[11px] font-bold leading-none",
+                              "text-xs font-bold leading-none",
                               active ? "text-white" : "text-muted-foreground",
                             )}
                           >
@@ -800,7 +800,7 @@ export function AppHeader() {
                             <View className="min-w-0 flex-1 gap-0.5">
                               <Text
                                 numberOfLines={1}
-                                className="text-[15px] font-semibold text-foreground"
+                                className="text-subhead font-semibold text-foreground"
                               >
                                 {result.title}
                               </Text>
@@ -819,7 +819,7 @@ export function AppHeader() {
                                   {result.subtitle ? (
                                     <Text
                                       numberOfLines={1}
-                                      className="shrink text-[13px] text-muted-foreground"
+                                      className="shrink text-sm text-muted-foreground"
                                     >
                                       {result.subtitle}
                                     </Text>
@@ -850,7 +850,7 @@ export function AppHeader() {
                       className="text-muted-foreground"
                     />
                   </View>
-                  <Text className="text-center text-[15px] font-semibold text-foreground">
+                  <Text                   className="text-center text-subhead font-semibold text-foreground">
                     {hasQuery
                       ? `No matches for "${query.trim()}"`
                       : `No ${
@@ -861,7 +861,7 @@ export function AppHeader() {
                               : `${scope}s`
                         } found`}
                   </Text>
-                  <Text className="text-center text-[13px] leading-[18px] text-muted-foreground">
+                  <Text                   className="text-center text-sm leading-[18px] text-muted-foreground">
                     {scope !== "all"
                       ? "Try switching back to All or using a broader keyword."
                       : "Search by task title, product name, board, or milestone."}

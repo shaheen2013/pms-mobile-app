@@ -22,6 +22,7 @@ import type { PropsWithChildren } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import MilestoneSprintsScreen from "@/app/milestones/[milestoneId]";
+import { getMilestoneStatusInfo } from "@/features/milestones/project-ui-helpers";
 import ProjectDetailScreen from "@/app/projects/[projectId]";
 import { apiClient } from "@/lib/api/authenticated-client";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -75,6 +76,32 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   client.clear();
+});
+
+describe("getMilestoneStatusInfo", () => {
+  test.each([
+    ["planned", "Planned", true],
+    ["in_progress", "In Progress", true],
+    ["in_review", "In Review", true],
+    ["on_hold", "On Hold", true],
+    ["completed", "Completed", false],
+    ["cancelled", "Cancelled", false],
+    ["", "No status", true],
+  ])("past-due %s shows %s", (status, label, isOverdue) => {
+    expect(
+      getMilestoneStatusInfo({ status, end_date: "2020-01-01", pct: 40 }),
+    ).toMatchObject({ label, isOverdue });
+  });
+
+  test("progress does not change the stored status", () => {
+    expect(
+      getMilestoneStatusInfo({
+        status: "in_progress",
+        end_date: "2099-01-01",
+        pct: 100,
+      }),
+    ).toMatchObject({ label: "In Progress", isOverdue: false });
+  });
 });
 
 describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
@@ -210,7 +237,11 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     const screen = await render(<ProjectDetailScreen />, { wrapper: Wrapper });
     await screen.findByText("PG - Internal");
     expect(screen.getByText("Test SBU")).toBeTruthy();
-    expect(screen.getByText("5 overdue")).toBeTruthy();
+    // Counted from the listed milestones, not the dashboard's own number.
+    await screen.findByText("1 overdue");
+    // Past its end date but still in progress: keeps its stored status.
+    expect(screen.getAllByText("In Progress")).toHaveLength(2);
+    expect(screen.getByText(/^Dec 8 · \d+d overdue$/)).toBeTruthy();
     expect(screen.getByText("4 running")).toBeTruthy();
     expect(screen.getByText("Launch PMS")).toBeTruthy();
     expect(screen.getByText("Milestone-1")).toBeTruthy();
@@ -321,6 +352,9 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
           next: null,
         };
       }
+      if (op.path.endsWith("/milestone-status/")) {
+        return [];
+      }
       if (op.path.endsWith("/statuses/")) {
         return [
           { id: 1, name: "Backlog", label: null, position: 1, color: "#475569", category: 0, category_label: "Not started", tasks: [] },
@@ -369,7 +403,7 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
     });
 
     const screen = await render(<MilestoneSprintsScreen />, { wrapper: Wrapper });
-    await screen.findByText("Sprint 1,043");
+    await screen.findByText("All sprints");
     await screen.findByText("Fix sync bug");
     expect(screen.getByText("High")).toBeTruthy();
     expect(screen.getByText("MK")).toBeTruthy();
@@ -377,7 +411,7 @@ describe("ProjectDetailScreen & MilestoneSprintsScreen redesign", () => {
 
     // Open Choose sprint sheet and switch to Sprint 776
     await fireEvent.press(
-      screen.getByLabelText("Change sprint, currently Sprint 1,043"),
+      screen.getByLabelText("Change sprint, currently All sprints"),
     );
     await screen.findByText("2 total");
     await fireEvent.press(screen.getByText("Sprint 776"));

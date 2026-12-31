@@ -150,33 +150,47 @@ export function getToneClasses(tone: SemanticTone): {
   }
 }
 
+/** Milestone statuses as the API stores them, labelled as on the web. */
+const MILESTONE_STATUS_INFO: Record<
+  string,
+  { label: string; tone: SemanticTone }
+> = {
+  planned: { label: "Planned", tone: "neutral" },
+  in_progress: { label: "In Progress", tone: "info" },
+  in_review: { label: "In Review", tone: "planning" },
+  completed: { label: "Completed", tone: "success" },
+  on_hold: { label: "On Hold", tone: "warning" },
+  cancelled: { label: "Cancelled", tone: "destructive" },
+};
+
+/**
+ * The badge is the stored status, never one derived from dates or progress.
+ * Overdue is separate: past the end date while neither completed nor
+ * cancelled, as the web counts it.
+ */
 export function getMilestoneStatusInfo(params: {
   status?: string | null;
-  is_active?: boolean;
   end_date?: string | null;
   pct: number;
-  sprints_count?: number;
-}): { label: string; tone: SemanticTone; isOverdue: boolean } {
-  const { status, is_active, end_date, pct, sprints_count } = params;
+}): {
+  label: string;
+  tone: SemanticTone;
+  isOverdue: boolean;
+  isClosed: boolean;
+} {
+  const { status, end_date, pct } = params;
   const raw = (status ?? "").toLowerCase().trim();
-  const today = getTodayIsoDate();
-  const isDone = raw === "done" || raw === "completed" || pct >= 100;
-  const isOverdue = Boolean(end_date) && end_date! < today && !isDone;
-
-  if (isOverdue) {
-    return { label: "Overdue", tone: "warning", isOverdue: true };
-  }
-  if (isDone) {
-    return { label: "Done", tone: "success", isOverdue: false };
-  }
-  if (
-    raw === "in_progress" ||
-    raw === "active" ||
-    (is_active && (pct > 0 || (sprints_count ?? 0) > 0))
-  ) {
-    return { label: "In progress", tone: "info", isOverdue: false };
-  }
-  return { label: "Not started", tone: "neutral", isOverdue: false };
+  // Without a status (e.g. the dashboard's short list), go by progress.
+  const isClosed = raw
+    ? raw === "completed" || raw === "cancelled"
+    : pct >= 100;
+  const isOverdue =
+    !isClosed && Boolean(end_date) && end_date! < getTodayIsoDate();
+  const info = MILESTONE_STATUS_INFO[raw] ?? {
+    label: status || "No status",
+    tone: "neutral" as const,
+  };
+  return { ...info, isOverdue, isClosed };
 }
 
 export type SprintCategory = "running" | "upcoming" | "overdue" | "done";
@@ -248,13 +262,17 @@ export function getSprintYear(sprint: SprintListItem): string | null {
   return parts ? String(parts.year) : null;
 }
 
-export function getTaskStatusTone(statusName?: string | null): SemanticTone {
+export function getTaskStatusTone(
+  statusName?: string | null,
+  milestoneCategory?: number,
+): SemanticTone {
   const s = (statusName ?? "").toLowerCase().trim();
   if (
     s.includes("done") ||
     s.includes("complete") ||
     s.includes("resolved") ||
-    s.includes("approved")
+    s.includes("approved") ||
+    s.includes("paid")
   ) {
     return "success";
   }
@@ -273,6 +291,15 @@ export function getTaskStatusTone(statusName?: string | null): SemanticTone {
     return "destructive";
   }
   if (s.includes("todo") || s.includes("to do") || s.includes("dev")) {
+    return "info";
+  }
+  if (milestoneCategory === 3 || (milestoneCategory !== undefined && milestoneCategory >= 5)) {
+    return "success";
+  }
+  if (milestoneCategory === 1 || milestoneCategory === 2) {
+    return "warning";
+  }
+  if (milestoneCategory === 0) {
     return "info";
   }
   return "neutral";

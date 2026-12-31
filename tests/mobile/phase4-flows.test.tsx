@@ -424,12 +424,15 @@ describe("Phase 4 user flows with real Reusables controls and mocked API", () =>
     });
     expect(await screen.findByText("Make mobile task view clean")).toBeTruthy();
     expect(screen.queryByLabelText("Task title")).toBeNull();
+    expect(screen.getByText("Log time")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Edit title and description inline"));
     expect(await screen.findByLabelText("Card title")).toBeTruthy();
     expect(screen.getByLabelText("Card description")).toBeTruthy();
+    expect(screen.queryByText("Log time")).toBeNull();
     await fireEvent.press(screen.getByText("Cancel"));
     expect(screen.queryByLabelText("Card title")).toBeNull();
+    expect(screen.getByText("Log time")).toBeTruthy();
   });
 
   test("sprint task detail resolves status label from statuses when status_name is missing", async () => {

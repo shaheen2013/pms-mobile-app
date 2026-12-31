@@ -64,6 +64,8 @@ import {
   EVERYONE_MENTION_ID,
   hasRichTextMedia,
   parseRichTextBlocks,
+  RICH_BG_COLORS,
+  RICH_TEXT_COLORS,
   type RichBlockNode,
   type RichInlineNode,
   type RichMediaBlockItem,
@@ -133,30 +135,6 @@ function attachmentFileName(raw: string): string {
     return last;
   }
 }
-
-const RICH_TEXT_COLORS: Record<string, string> = {
-  gray: "#9b9a97",
-  brown: "#64473a",
-  red: "#e03e3e",
-  orange: "#d9730d",
-  yellow: "#dfab01",
-  green: "#4d6461",
-  blue: "#0b6e99",
-  purple: "#6940a5",
-  pink: "#ad1a72",
-};
-
-const RICH_BG_COLORS: Record<string, string> = {
-  gray: "#ebeced",
-  brown: "#e9e5e3",
-  red: "#fbe4e4",
-  orange: "#f6e9d9",
-  yellow: "#fbf3db",
-  green: "#ddedea",
-  blue: "#ddebf1",
-  purple: "#eae4f2",
-  pink: "#f4dfeb",
-};
 
 function openExternalLink(url: string) {
   if (/^mailto:/i.test(url)) {
@@ -670,12 +648,12 @@ function renderRichBlocks(
         element = (
           <Text
             className={cn(
-              "font-bold text-foreground",
-              level === 1
-                ? "text-base leading-6"
+              "text-foreground",
+              level <= 1
+                ? "text-xl font-bold leading-7"
                 : level === 2
-                  ? "text-sm leading-5"
-                  : "text-sm font-semibold leading-5",
+                  ? "text-lg font-bold leading-6"
+                  : "text-base font-semibold leading-6",
             )}
           >
             {inlineContent}
@@ -1457,7 +1435,13 @@ export function CommentComposerCard({
         "h-9 gap-1.5 rounded-xl px-4",
         compactMode && "size-9 rounded-full px-0",
       )}
-      accessibilityLabel={compactMode ? "Send comment" : actionLabel}
+      accessibilityLabel={
+        submitLabel
+          ? actionLabel
+          : compactMode
+            ? "Send comment"
+            : actionLabel
+      }
       disabled={busy}
       onPress={() => {
         setEmojiPickerOpen(false);

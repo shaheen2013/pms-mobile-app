@@ -314,7 +314,7 @@ export default function ProductsTabScreen() {
                     <View className="flex-row items-center justify-between gap-2">
                       <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
                         <Text
-                          className="shrink text-[15px] font-bold text-foreground"
+                          className="shrink text-subhead font-bold text-foreground"
                           numberOfLines={1}
                         >
                           {project.title}
@@ -350,7 +350,7 @@ export default function ProductsTabScreen() {
 
                     {hasDistinctDescription ? (
                       <Text
-                        className="text-[13px] leading-[18px] text-muted-foreground"
+                        className="text-sm leading-[18px] text-muted-foreground"
                         numberOfLines={2}
                       >
                         {cleanDesc}
