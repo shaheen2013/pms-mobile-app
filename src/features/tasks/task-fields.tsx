@@ -6,6 +6,7 @@ import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { DescriptionEditor } from "@/components/ui/description-editor";
 import { SheetScrollView } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,11 @@ import type {
   SprintTaskInput,
   TaskPriority,
 } from "@/lib/api/types";
+import {
+  buildEditedDescription,
+  extractRichTextMedia,
+  type RichMediaBlockItem,
+} from "@/lib/rich-text";
 
 const INLINE_ERROR_KEYS = new Set([
   "title",
@@ -148,6 +154,9 @@ export function TaskFields({
   const [description, setDescription] = useState(
     messageText(task?.description ?? ""),
   );
+  const [descriptionMedia, setDescriptionMedia] = useState<
+    RichMediaBlockItem[]
+  >(() => extractRichTextMedia(task?.description));
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "normal",
   );
@@ -219,10 +228,11 @@ export function TaskFields({
     setValidation(undefined);
     onSave({
       title: title.trim(),
-      description:
-        task && description === messageText(task.description)
-          ? task.description
-          : description,
+      description: buildEditedDescription(
+        description,
+        descriptionMedia,
+        task?.description,
+      ),
       priority,
       start_date: start || null,
       due_date: due || null,
@@ -231,6 +241,7 @@ export function TaskFields({
   }, [
     assignees,
     description,
+    descriptionMedia,
     due,
     effectiveMax,
     effectiveMin,
@@ -286,14 +297,14 @@ export function TaskFields({
           {fieldErrors.title.join(" ")}
         </Text>
       ) : null}
-      <Input
+      <DescriptionEditor
         accessibilityLabel="Task description"
         placeholder="Description"
         value={description}
         onChangeText={setDescription}
-        multiline
-        textAlignVertical="top"
-        className="h-auto min-h-24 py-2.5"
+        media={descriptionMedia}
+        onChangeMedia={setDescriptionMedia}
+        disabled={pending}
       />
       {fieldErrors?.description ? (
         <Text className="text-xs text-destructive">

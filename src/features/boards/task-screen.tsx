@@ -41,8 +41,10 @@ import { ApiFeedback, LoadMore } from "@/components/ui/api-feedback";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { CommentRichText } from "@/components/ui/comment-ui";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-action";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { DescriptionEditor } from "@/components/ui/description-editor";
 import {
   Dialog,
   DialogContent,
@@ -89,6 +91,12 @@ import {
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
+import {
+  buildEditedDescription,
+  extractRichTextMedia,
+  hasRichTextMedia,
+  type RichMediaBlockItem,
+} from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -335,6 +343,9 @@ function BoardTaskContent({
   const [editingHero, setEditingHero] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
+  const [draftDescriptionMedia, setDraftDescriptionMedia] = useState<
+    RichMediaBlockItem[]
+  >([]);
   const [heroError, setHeroError] = useState<unknown>();
 
   const [draftTags, setDraftTags] = useState<TaskTagChoice[]>([]);
@@ -486,6 +497,7 @@ function BoardTaskContent({
     if (!task || !canEdit) return;
     setDraftTitle(task.title);
     setDraftDescription(messageText(task.description));
+    setDraftDescriptionMedia(extractRichTextMedia(task.description));
     setHeroError(undefined);
     setEditingHero(true);
   }
@@ -498,11 +510,11 @@ function BoardTaskContent({
       return;
     }
     setHeroError(undefined);
-    const originalPlain = messageText(task.description).trim();
-    const nextDescription =
-      draftDescription.trim() === originalPlain
-        ? task.description
-        : draftDescription.trim();
+    const nextDescription = buildEditedDescription(
+      draftDescription,
+      draftDescriptionMedia,
+      task.description,
+    );
     try {
       await update.mutateAsync({
         columnId: task.column,
@@ -722,6 +734,9 @@ function BoardTaskContent({
 
   const activePriority = normalizedPriorityOf(task?.priority);
   const descriptionBody = task ? messageText(task.description) : "";
+  const descriptionHasContent = Boolean(
+    descriptionBody || (task && hasRichTextMedia(task.description)),
+  );
 
   return (
     <View className="flex-1 bg-muted dark:bg-background">
@@ -1016,14 +1031,14 @@ function BoardTaskContent({
                           autoFocus
                           className="h-11 rounded-xl border-primary/50 bg-card px-3.5 text-base font-semibold"
                         />
-                        <Input
+                        <DescriptionEditor
                           accessibilityLabel="Card description"
                           value={draftDescription}
                           onChangeText={setDraftDescription}
+                          media={draftDescriptionMedia}
+                          onChangeMedia={setDraftDescriptionMedia}
                           placeholder="Add context, links, or acceptance criteria..."
-                          multiline
-                          textAlignVertical="top"
-                          className="min-h-24 rounded-xl border-border/80 bg-card px-3.5 py-2.5 text-sm"
+                          disabled={update.isPending}
                         />
                         <View className="flex-row items-center justify-end gap-2">
                           <Button
@@ -1097,19 +1112,21 @@ function BoardTaskContent({
                             size={15}
                             className="mt-0.5 shrink-0 text-muted-foreground"
                           />
-                          <Text
-                            selectable
-                            className={
-                              descriptionBody
-                                ? "flex-1 text-sm leading-5 text-foreground/90"
-                                : "flex-1 text-sm italic leading-5 text-muted-foreground"
-                            }
-                          >
-                            {descriptionBody ||
-                              (canEdit
+                          {descriptionHasContent && task ? (
+                            <View className="min-w-0 flex-1">
+                              <CommentRichText
+                                raw={task.description}
+                                compactImages
+                                textClassName="text-sm leading-5 text-foreground/90"
+                              />
+                            </View>
+                          ) : (
+                            <Text className="flex-1 text-sm italic leading-5 text-muted-foreground">
+                              {canEdit
                                 ? "Tap to write a description or notes..."
-                                : "No description provided.")}
-                          </Text>
+                                : "No description provided."}
+                            </Text>
+                          )}
                         </Pressable>
                       </>
                     )}

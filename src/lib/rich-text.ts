@@ -370,3 +370,86 @@ export function buildEditedCommentBody(
     mention_everyone,
   };
 }
+
+/** Matches Web DocEditor's inline image limit (5 MB). */
+export const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
+
+let inlineMediaSeq = 0;
+
+/**
+ * Wraps an inline image URL (typically `data:image/...;base64,...`) as a
+ * BlockNote image block identical to what the Web DocEditor saves.
+ */
+export function createImageBlockItem(
+  url: string,
+  name = "image.jpg",
+): RichMediaBlockItem {
+  inlineMediaSeq += 1;
+  const key = `inline-img-${Date.now()}-${inlineMediaSeq}`;
+  const cleanName = name.trim() || "image.jpg";
+  const block: RichBlockNode = {
+    id: key,
+    type: "image",
+    props: {
+      url,
+      name: cleanName,
+      caption: "",
+    },
+  };
+  return {
+    key,
+    type: "image",
+    url,
+    name: cleanName,
+    caption: "",
+    block,
+  };
+}
+
+/**
+ * Serializes a task description combining plain text with BlockNote media
+ * blocks (images inserted on Mobile or existing Web media blocks).
+ * Preserves original BlockNote formatting/order when unchanged.
+ */
+export function buildEditedDescription(
+  editedText: string,
+  media: readonly RichMediaBlockItem[] = [],
+  originalRaw?: string | null,
+): string {
+  const trimmedText = editedText.trim();
+  const originalBlocks = parseRichTextBlocks(originalRaw);
+  const originalPlain = originalBlocks
+    ? richBlocksToPlainText(originalBlocks).trim()
+    : (originalRaw ?? "").trim();
+  const textUnchanged = trimmedText === originalPlain;
+
+  if (originalBlocks && textUnchanged) {
+    const originalMedia = extractRichTextMedia(originalRaw);
+    const sameMedia =
+      originalMedia.length === media.length &&
+      originalMedia.every(
+        (item, index) => item.url === media[index]?.url && item.type === media[index]?.type,
+      );
+    if (sameMedia) {
+      return originalRaw ?? "";
+    }
+  }
+
+  if (media.length === 0) {
+    return trimmedText;
+  }
+
+  const textBlocks: RichBlockNode[] =
+    originalBlocks && textUnchanged
+      ? originalBlocks.filter((block) => !MEDIA_BLOCK_TYPES.has(block.type ?? ""))
+      : trimmedText
+        ? trimmedText.split("\n").map((line) => ({
+            type: "paragraph",
+            content: line
+              ? [{ type: "text", text: line, styles: {} }]
+              : [],
+          }))
+        : [];
+
+  return JSON.stringify([...textBlocks, ...media.map((item) => item.block)]);
+}

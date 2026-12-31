@@ -6,6 +6,7 @@ import { ApiFeedback } from "@/components/ui/api-feedback";
 import { AssigneePicker } from "@/components/ui/assignee-picker";
 import { Button } from "@/components/ui/button";
 import { DateTimePickerField } from "@/components/ui/date-time-picker";
+import { DescriptionEditor } from "@/components/ui/description-editor";
 import {
   Dialog,
   DialogContent,
@@ -28,6 +29,10 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import type { BoardColumn, BoardMember, BoardPriority } from "@/lib/api/types";
+import {
+  buildEditedDescription,
+  type RichMediaBlockItem,
+} from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { DONE_COLUMN_CATEGORY } from "./permissions";
 
@@ -179,6 +184,9 @@ export function BoardTaskForm({
   );
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionMedia, setDescriptionMedia] = useState<
+    RichMediaBlockItem[]
+  >([]);
   const [priority, setPriority] = useState<BoardPriority>("low");
   const [selectedTags, setSelectedTags] = useState<BoardTagChoice[]>([]);
   const [manualTagInput, setManualTagInput] = useState("");
@@ -286,7 +294,7 @@ export function BoardTaskForm({
         columnId: column.id,
         input: {
           title: cleanTitle,
-          description: safeTrim(description),
+          description: buildEditedDescription(description, descriptionMedia),
           priority,
           assignee_ids: assignees,
           start_date: normalizedStart,
@@ -313,6 +321,8 @@ export function BoardTaskForm({
           setTitle={setTitle}
           description={description}
           setDescription={setDescription}
+          descriptionMedia={descriptionMedia}
+          setDescriptionMedia={setDescriptionMedia}
           columns={columns}
           columnId={columnId}
           setColumnId={setColumnId}
@@ -348,6 +358,8 @@ function BoardTaskFormBody({
   setTitle,
   description,
   setDescription,
+  descriptionMedia,
+  setDescriptionMedia,
   columns,
   columnId,
   setColumnId,
@@ -377,6 +389,8 @@ function BoardTaskFormBody({
   setTitle: (v: string) => void;
   description: string;
   setDescription: (v: string) => void;
+  descriptionMedia: RichMediaBlockItem[];
+  setDescriptionMedia: (next: RichMediaBlockItem[]) => void;
   columns: BoardColumn[];
   columnId?: number;
   setColumnId: (id: number) => void;
@@ -445,15 +459,15 @@ function BoardTaskFormBody({
             autoFocus
             className="h-11 rounded-xl border-border/80 bg-background px-3.5 text-sm font-semibold shadow-none"
           />
-          <Input
+          <DescriptionEditor
             accessibilityLabel="Task description"
             placeholder="Add details (optional)"
             value={description}
             onChangeText={setDescription}
+            media={descriptionMedia}
+            onChangeMedia={setDescriptionMedia}
             onFocus={onInputFocus}
-            multiline
-            textAlignVertical="top"
-            className="min-h-16 rounded-xl border-border/80 bg-background px-3.5 py-2.5 text-sm leading-5 shadow-none"
+            disabled={pending}
           />
         </View>
 

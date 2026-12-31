@@ -35,6 +35,7 @@ import { TaskDetailSkeleton } from "@/components/ui/app-skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CommentRichText } from "@/components/ui/comment-ui";
 import {
   ConfirmAction,
   ConfirmAlertDialog,
@@ -92,6 +93,7 @@ import type {
   SprintTask,
 } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { hasRichTextMedia } from "@/lib/rich-text";
 import { createReconnectingSocket } from "@/lib/ws/socket-client";
 import { useAuthStore } from "@/store/use-auth-store";
 
@@ -995,18 +997,20 @@ export default function TaskDetailScreen() {
                       onPress={() => setEditOpen(true)}
                       className="rounded-xl bg-secondary/40 p-3.5"
                     >
-                      <Text
-                        className={
-                          messageText(task.description)
-                            ? "text-sm leading-6 text-foreground"
-                            : "text-xs italic leading-5 text-muted-foreground"
-                        }
-                      >
-                        {messageText(task.description) ||
-                          (permissions.canChange
+                      {messageText(task.description) ||
+                      hasRichTextMedia(task.description) ? (
+                        <CommentRichText
+                          raw={task.description}
+                          compactImages
+                          textClassName="text-sm leading-6 text-foreground"
+                        />
+                      ) : (
+                        <Text className="text-xs italic leading-5 text-muted-foreground">
+                          {permissions.canChange
                             ? "Tap to add a description"
-                            : "No description provided.")}
-                      </Text>
+                            : "No description provided."}
+                        </Text>
+                      )}
                     </Pressable>
                   </View>
 
