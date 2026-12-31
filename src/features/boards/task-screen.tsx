@@ -76,6 +76,7 @@ import {
   useInfiniteScroll,
   useScrollLoadMoreContainer,
 } from "@/hooks/use-infinite-scroll";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { messageText } from "@/lib/api/communication";
 import { resolveMediaUrl } from "@/lib/api/config";
 import {
@@ -314,6 +315,7 @@ function BoardTaskContent({
   taskId: number;
 }) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const hasExplicitColumnId =
     Number.isFinite(initialColumnId) && initialColumnId > 0;
   const board = useBoardDetail(unitId, boardId);
@@ -358,6 +360,7 @@ function BoardTaskContent({
   const [inlineActionError, setInlineActionError] = useState<unknown>();
 
   const scrollContainer = useScrollLoadMoreContainer();
+  const hideBottomActionBar = editingHero || keyboardHeight > 0;
   const activityInfinite = useInfiniteScroll(activity, {
     enabled: tab === "activity",
   });
@@ -913,7 +916,8 @@ function BoardTaskContent({
               )}
               contentContainerStyle={{
                 paddingBottom:
-                  Math.max(insets.bottom, 16) + (tab === "details" ? 84 : 28),
+                  Math.max(insets.bottom, 16) +
+                  (tab === "details" && !hideBottomActionBar ? 84 : 28),
               }}
               scrollEventThrottle={32}
               onScroll={(event) => {
@@ -1510,7 +1514,7 @@ function BoardTaskContent({
           </ScrollLoadMoreProvider>
 
           {/* Sticky One-Thumb Bottom Action Bar on Details Tab */}
-          {task && tab === "details" ? (
+          {task && tab === "details" && !hideBottomActionBar ? (
             <View
               style={{ paddingBottom: Math.max(insets.bottom, 12) }}
               className="flex-row items-center gap-2.5 border-t border-border/70 bg-card px-4 pt-2.5"
