@@ -106,7 +106,7 @@ const mockWorkspaceTasks = [
     milestone: { id: 21, name: "M1 Setup", serial_number: null },
     feature: null,
     assignees: [],
-    status: { id: 3, name: "Done", label: "Done", color: "#16a34a", category: 2 },
+    status: { id: 4, name: "Done", label: "Done", color: "#16a34a", category: 3 },
     is_blocked: false,
     is_completed: true,
     priority: "normal",
@@ -122,6 +122,18 @@ const mockWorkspaceTasks = [
     days_overdue: 0,
   },
 ];
+mockWorkspaceTasks.push({
+  ...mockWorkspaceTasks[0]!,
+  id: 203,
+  title: "Review payment retries",
+  status: { id: 3, name: "In Review", label: "In Review", color: "#f59e0b", category: 2 },
+});
+
+/** Filters like the API: comma-separated milestone status categories. */
+const mockInProgressRows = (query: Record<string, unknown>) =>
+  mockWorkspaceTasks.filter((task) =>
+    String(query.category).split(",").includes(String(task.status.category)),
+  );
 
 jest.mock("@/lib/api/hooks/use-business-units", () => ({
   useBusinessUnitDashboard: () => ({
@@ -169,12 +181,12 @@ jest.mock("@/lib/api/hooks/use-unit-overview", () => ({
     data: {
       pages: [
         {
-          count: query.category === "1" ? 1 : 2,
+          count: query.category ? mockInProgressRows(query).length : 3,
           page: 1,
           page_size: 20,
           next: null,
           previous: null,
-          results: query.category === "1" ? [mockWorkspaceTasks[0]] : mockWorkspaceTasks,
+          results: query.category ? mockInProgressRows(query) : mockWorkspaceTasks,
         },
       ],
     },
@@ -297,8 +309,11 @@ describe("Workspace Overview card navigation and screens", () => {
     const screen = await render(<WorkspaceTasksScreen />, { wrapper: Wrapper });
     expect(screen.getAllByText("In Progress").length).toBeGreaterThan(0);
     expect(screen.getByText("All")).toBeTruthy();
-    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
     expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText("3")).toBeTruthy();
+    // In review counts as in progress on the dashboard, so it is listed too.
+    expect(screen.getByText("Review payment retries")).toBeTruthy();
+    expect(screen.queryByText("Audit invoice exports")).toBeNull();
 
     await fireEvent.press(screen.getByText("Refactor checkout webhook"));
     expect(router.push).toHaveBeenCalledWith({
