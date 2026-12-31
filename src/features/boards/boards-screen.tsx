@@ -55,6 +55,12 @@ import { useAuthStore } from "@/store/use-auth-store";
 import { BoardForm } from "./board-form";
 import { boardDescriptionPreview } from "./board-description";
 import { BoardAvatars, BoardTaskMeta } from "./board-ui";
+import {
+  BoardSortSheet,
+  BoardSortTrigger,
+  OVERVIEW_TASK_SORT_OPTIONS,
+  type OverviewTaskSortKey,
+} from "./board-sort";
 import { BOARD_CATEGORIES, boardProgress } from "./permissions";
 import {
   useBoardFavorite,
@@ -114,6 +120,8 @@ function BoardsWorkspace({
   const [overviewFilters, setOverviewFilters] = useState<BoardsOverviewQuery>(
     {},
   );
+  const [taskSort, setTaskSort] = useState<OverviewTaskSortKey>("due_in_days");
+  const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   const overview = view === "overview";
@@ -137,7 +145,12 @@ function BoardsWorkspace({
     return () => clearTimeout(timer);
   }, [search]);
 
-  const tasks = useBoardOverviewTasks(unitId, tab, overviewQuery, overview);
+  const tasks = useBoardOverviewTasks(
+    unitId,
+    tab,
+    { ...overviewQuery, ordering: taskSort },
+    overview,
+  );
   const taskRows = tasks.data?.pages.flatMap((page) => page.results) ?? [];
   const savedBoardsCount = allBoards.filter((b) => b.is_favorite).length;
   const boardSearch = search.trim().toLowerCase();
@@ -1057,8 +1070,8 @@ function BoardsWorkspace({
               </Button>
             ) : null}
 
-            {!loading && !error && rows.length > 0 ? (
-              <View className="flex-row items-center justify-between pt-0.5">
+            {!loading && ((!error && rows.length > 0) || overview) ? (
+              <View className="flex-row items-center justify-between gap-2 pt-0.5">
                 <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {overview
                     ? TASK_SECTION_LABELS[tab]
@@ -1066,9 +1079,21 @@ function BoardsWorkspace({
                       ? "Saved boards"
                       : "Boards"}
                 </Text>
-                <Text className="text-xs text-muted-foreground">
-                  {rows.length} shown
-                </Text>
+                <View className="flex-row items-center gap-2">
+                  {rows.length > 0 ? (
+                    <Text className="text-xs text-muted-foreground">
+                      {rows.length} shown
+                    </Text>
+                  ) : null}
+                  {overview ? (
+                    <BoardSortTrigger
+                      options={OVERVIEW_TASK_SORT_OPTIONS}
+                      value={taskSort}
+                      defaultValue="due_in_days"
+                      onPress={() => setSortSheetOpen(true)}
+                    />
+                  ) : null}
+                </View>
               </View>
             ) : null}
           </View>
@@ -1274,6 +1299,15 @@ function BoardsWorkspace({
           </>
         )}
       </FilterSheet>
+      <BoardSortSheet
+        open={sortSheetOpen}
+        onOpenChange={setSortSheetOpen}
+        title="Sort board tasks"
+        subtitle="Choose how tasks are ordered across boards"
+        options={OVERVIEW_TASK_SORT_OPTIONS}
+        value={taskSort}
+        onSelect={setTaskSort}
+      />
       {createOpen ? (
         <BoardForm
           unitId={unitId}

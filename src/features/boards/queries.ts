@@ -82,8 +82,15 @@ export function useBoardOverviewTasks(
   filters: BoardsOverviewQuery,
   enabled: boolean,
 ) {
+  const { ordering, ...restFilters } = filters;
+  const resolvedOrdering = ordering ?? "due_in_days";
   return useInfiniteQuery({
-    queryKey: [...qk.boards.all(unitId), "overview-tasks", tab, filters],
+    queryKey: [
+      ...qk.boards.all(unitId),
+      "overview-tasks",
+      tab,
+      { ...restFilters, ordering: resolvedOrdering },
+    ],
     initialPageParam: null as string | null,
     queryFn: async ({ signal, pageParam }) =>
       (await apiClient.request(
@@ -94,9 +101,9 @@ export function useBoardOverviewTasks(
         {
           path: { unitId },
           query: {
-            ...filters,
+            ...restFilters,
             tab,
-            ordering: "due_in_days",
+            ordering: resolvedOrdering,
             page: 1,
             page_size: 20,
             ...pageQuery(pageParam),
