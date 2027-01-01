@@ -20,14 +20,22 @@ import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { RuntimeErrorBoundary } from "@/components/layout/app-error-boundary";
 import { NotificationBanner } from "@/features/notifications/notification-banner";
 import { useAppColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/api/query-client";
 import { applyDefaultAppearance } from "@/lib/appearance";
+import {
+  clearCrashUser,
+  initCrashReporting,
+  setCrashUser,
+} from "@/lib/monitoring/crash-reporter";
 import { NAV_THEME } from "@/lib/theme";
 import { useAuthStore } from "@/store/use-auth-store";
 import { useLiveConnections } from "@/lib/ws/live-connections";
 import { useThemeStore } from "@/store/use-theme-store";
+
+export { AppErrorBoundary as ErrorBoundary } from "@/components/layout/app-error-boundary";
 
 applyDefaultAppearance();
 
@@ -40,6 +48,10 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+
+  useEffect(() => {
+    return initCrashReporting();
+  }, []);
 
   useEffect(() => {
     void hydrateTheme();
@@ -76,9 +88,11 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <QueryClientProvider client={queryClient}>
-        <RootNavigator />
-      </QueryClientProvider>
+      <RuntimeErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <RootNavigator />
+        </QueryClientProvider>
+      </RuntimeErrorBoundary>
     </GestureHandlerRootView>
   );
 }
@@ -89,7 +103,23 @@ function RootNavigator() {
   useLiveConnections();
   const colorScheme = useAppColorScheme();
   const signedIn = useAuthStore((s) => s.signedIn);
+  const userId = useAuthStore((s) => {
+    const id = s.user?.id;
+    return typeof id === "number" || typeof id === "string"
+      ? String(id)
+      : undefined;
+  });
+  const workspaceId = useAuthStore((s) => s.selectedWorkspace.id || undefined);
+  const access = useAuthStore((s) => s.access);
   const checkSessionExpiry = useAuthStore((s) => s.checkSessionExpiry);
+
+  useEffect(() => {
+    if (!signedIn) {
+      clearCrashUser();
+      return;
+    }
+    setCrashUser({ id: userId, workspaceId, access });
+  }, [signedIn, userId, workspaceId, access]);
 
   useEffect(() => {
     if (!signedIn) return;
