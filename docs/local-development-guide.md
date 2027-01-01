@@ -310,7 +310,7 @@ pms-mobile-app/
 
 ## 9. Building a Local Android APK (Testing on Phone)
 
-> **Important:** The repository currently uses debug signing (`signingConfigs.debug`) and placeholder ID (`com.anonymous.pmsmobileapp`) for local dev/QA builds. For Play Store releases, configure a real keystore and production package ID first.
+> **Important:** The repository uses `com.mediusware.pms` in `app.json` for both Android (`package`) and iOS (`bundleIdentifier`), while local dev/QA Android builds still use debug signing (`signingConfigs.debug`). If you already have an older local `android/` folder, regenerate it with `npx expo prebuild --platform android --clean` before building. For Play Store releases, configure a real production keystore.
 
 ```bash
 # Ensure native android folder exists

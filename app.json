@@ -8,6 +8,7 @@
     "scheme": "pmsmobileapp",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.mediusware.pms",
       "icon": "./assets/brand/app-icon.png"
     },
     "android": {
@@ -17,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "versionCode": 5,
-      "package": "com.anonymous.pmsmobileapp"
+      "package": "com.mediusware.pms"
     },
     "web": {
       "bundler": "metro",
