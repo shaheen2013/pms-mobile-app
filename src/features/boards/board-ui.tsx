@@ -1,10 +1,21 @@
-import { View } from "react-native";
 import { CalendarDays, Clock3, GitBranch } from "lucide-react-native";
+import { View } from "react-native";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
 import { PriorityPill } from "@/components/ui/semantic-pills";
 import { Text } from "@/components/ui/text";
 import type { BoardPerson, BoardPriority } from "@/lib/api/types";
+
+function formatDuration(value?: string | number | null): string {
+  const totalMinutes = Math.round(Number(value) || 0);
+  if (totalMinutes >= 60) {
+    const hours = Math.floor(totalMinutes / 60);
+    const remainder = totalMinutes % 60;
+    return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+  }
+  return `${totalMinutes}m`;
+}
 
 export function BoardAvatars({
   people,
@@ -51,7 +62,6 @@ export function BoardAvatars({
   );
 }
 
-
 export function BoardPriorityBadge({ priority }: { priority?: BoardPriority }) {
   return <PriorityPill priority={priority} mapNormalToLow />;
 }
@@ -87,7 +97,7 @@ export function BoardTaskMeta({
         <View className="flex-row items-center gap-1">
           <Icon as={Clock3} size={12} className="text-muted-foreground" />
           <Text className="text-caption text-muted-foreground">
-            {Number(minutes)}m
+            {formatDuration(minutes)}
           </Text>
         </View>
       ) : null}

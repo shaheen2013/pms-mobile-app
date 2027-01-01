@@ -535,36 +535,26 @@ export async function updateTaskComment(
       );
     }
   }
-  const hasFiles = Boolean(input.files?.length);
-  if (!hasFiles) {
-    return (await client.request(
-      { method: "PATCH", path: `${TASK_BASE}/{taskId}/comments/{commentId}/` },
-      {
-        path: scope,
-        body: {
-          body: input.body,
-          ...(input.parent_id != null ? { parent_id: input.parent_id } : {}),
-          mentioned_ids: input.mentioned_ids ?? [],
-          mention_everyone: Boolean(input.mention_everyone),
-        },
-      },
-    )) as SprintTaskComment;
-  }
   const body = new FormData();
   body.append("body", input.body);
-  if (input.parent_id != null)
+  if (input.parent_id != null) {
     body.append("parent_id", String(input.parent_id));
-  (input.mentioned_ids ?? []).forEach((id) =>
-    body.append("mentioned_ids", String(id)),
-  );
+  }
+  (input.mentioned_ids ?? []).forEach((id) => {
+    body.append("mentioned_ids", String(id));
+  });
   body.append("mention_everyone", String(Boolean(input.mention_everyone)));
   input.files?.forEach((file) => appendUpload(body, "attachments", file));
   return (await client.request(
-    { method: "PATCH", path: `${TASK_BASE}/{taskId}/comments/{commentId}/` },
+    {
+      method: "PATCH",
+      path: `${TASK_BASE}/{taskId}/comments/{commentId}/`,
+      consumes: ["multipart/form-data"],
+    },
     {
       path: scope,
       body,
-      timeoutMs: UPLOAD_TIMEOUT_MS,
+      ...(input.files?.length ? { timeoutMs: UPLOAD_TIMEOUT_MS } : {}),
     },
   )) as SprintTaskComment;
 }
@@ -581,7 +571,7 @@ export async function deleteSprintTaskCommentAttachment(
   await client.request(
     {
       method: "DELETE",
-      path: "/pms/{unitId}/projects/{projectId}/milestones/{milestoneId}/features/{sprintId}/tasks/{taskId}/comments/{commentId}/attachments/{attachmentId}/",
+      path: `${TASK_BASE}/{taskId}/comments/{commentId}/attachments/{attachmentId}/`,
     },
     { path: scope, signal },
   );

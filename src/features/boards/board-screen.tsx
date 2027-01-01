@@ -1,3 +1,4 @@
+import { useQueries } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -109,6 +110,8 @@ import {
 } from "@/lib/api/hooks/use-boards-blockers";
 import { useCurrentEmployee } from "@/lib/api/hooks/use-business-units";
 import { useUnitPermissions } from "@/lib/api/hooks/use-permissions";
+import { requestAll } from "@/lib/api/pages";
+import { qk } from "@/lib/api/query-keys";
 import type { BoardMember, BoardRole, BoardTask } from "@/lib/api/types";
 import { resolveUserProfile } from "@/lib/user-profile";
 import { cn } from "@/lib/utils";
@@ -137,6 +140,25 @@ const PRIORITY_OPTIONS = [
 
 function isNumericOnly(value: string): boolean {
   return /^\d+$/.test(value.trim());
+}
+
+function getTaskTrackedMinutes(task: BoardTask): number {
+  const raw = task as BoardTask & {
+    tracked_time?: number | string | null;
+    total_tracked_time?: number | string | null;
+    logged_minutes?: number | string | null;
+  };
+  return Math.max(
+    0,
+    Math.round(
+      Number(
+        raw.tracked_time ??
+          raw.total_tracked_time ??
+          raw.logged_minutes ??
+          0,
+      ) || 0,
+    ),
+  );
 }
 
 function extractTaskTags(task: BoardTask): { key: string; label: string }[] {
@@ -265,19 +287,84 @@ function BoardWorkspace({
   const rawTasks = [...(tasksQuery.data ?? [])].sort(
     (a, b) => a.position - b.position,
   );
+
+  const parentTasksWithSubtasks = useMemo(
+    () =>
+      rawTasks.filter(
+        (task) => !task.parent && Number(task.subtask_count ?? 0) > 0,
+      ),
+    [rawTasks],
+  );
+
+  const subtaskQueries = useQueries({
+    queries: parentTasksWithSubtasks.map((parentTask) => ({
+      queryKey: [
+        ...qk.boards.tasks(unitId, boardId),
+        "subtasks",
+        parentTask.column,
+        parentTask.id,
+      ],
+      enabled:
+        Number.isFinite(unitId) &&
+        unitId > 0 &&
+        Number.isFinite(boardId) &&
+        boardId > 0,
+      staleTime: 30_000,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        requestAll<BoardTask>(
+          {
+            method: "GET",
+            path: `/business-unit/${unitId}/${boardId}/columns/${parentTask.column}/tasks/${parentTask.id}/subtasks/`,
+          },
+          { signal },
+        ),
+    })),
+  });
+
+  const subtaskMinutesByParentId = useMemo(() => {
+    const map = new Map<number, number>();
+    parentTasksWithSubtasks.forEach((parentTask, index) => {
+      const subs = subtaskQueries[index]?.data ?? [];
+      if (subs.length === 0) return;
+      const totalSubMins = subs.reduce(
+        (sum, sub) => sum + getTaskTrackedMinutes(sub),
+        0,
+      );
+      if (totalSubMins > 0) {
+        map.set(parentTask.id, totalSubMins);
+      }
+    });
+    return map;
+  }, [parentTasksWithSubtasks, subtaskQueries]);
+
   const useOptimistic =
     optimisticMove !== null &&
     (update.isPending ||
       tasksQuery.dataUpdatedAt === optimisticMove.baselineUpdatedAt);
+
   const tasks = useMemo(() => {
-    if (!useOptimistic || !optimisticMove) return rawTasks;
-    return applyOptimisticMove(
-      rawTasks,
-      optimisticMove.taskId,
-      optimisticMove.columnId,
-      optimisticMove.position,
-    ).sort((a, b) => a.position - b.position);
-  }, [optimisticMove, rawTasks, useOptimistic]);
+    const base =
+      !useOptimistic || !optimisticMove
+        ? rawTasks
+        : applyOptimisticMove(
+            rawTasks,
+            optimisticMove.taskId,
+            optimisticMove.columnId,
+            optimisticMove.position,
+          ).sort((a, b) => a.position - b.position);
+
+    if (subtaskMinutesByParentId.size === 0) return base;
+
+    return base.map((item) => {
+      if (item.parent) return item;
+      const subMins = subtaskMinutesByParentId.get(item.id) ?? 0;
+      if (subMins <= 0) return item;
+      return {
+        ...item,
+        tracked_time: getTaskTrackedMinutes(item) + subMins,
+      };
+    });
+  }, [optimisticMove, rawTasks, subtaskMinutesByParentId, useOptimistic]);
 
   // Fetch tags strictly scoped to THIS board
   const boardTagsQuery = useBoardScopedTags(unitId, boardId);
@@ -514,6 +601,9 @@ function BoardWorkspace({
     void columnsQuery.refetch();
     void tasksQuery.refetch();
     void boardTagsQuery.refetch();
+    for (const q of subtaskQueries) {
+      void q.refetch();
+    }
   }
 
   function openTask(task: BoardTask) {
@@ -1133,7 +1223,6 @@ function BoardWorkspace({
         </DialogContent>
       </Dialog>
 
-      {/* Sort Tasks Bottom Sheet */}
       <BoardSortSheet
         open={sortSheetOpen}
         onOpenChange={setSortSheetOpen}
@@ -1144,7 +1233,6 @@ function BoardWorkspace({
         onSelect={setTaskSort}
       />
 
-      {/* Filter Bottom Sheet */}
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
         <DialogContent variant="sheet" className="gap-0 px-5 pt-2.5">
           <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
@@ -1182,7 +1270,6 @@ function BoardWorkspace({
             showsVerticalScrollIndicator={false}
             contentContainerClassName="py-1"
           >
-            {/* 1. Quick Focus */}
             <View className="gap-2.5 border-b border-border/50 py-3.5">
               <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Quick focus
@@ -1272,7 +1359,6 @@ function BoardWorkspace({
               </View>
             </View>
 
-            {/* 2. Assignee */}
             <View className="gap-2 border-b border-border/50 py-3.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1324,7 +1410,6 @@ function BoardWorkspace({
               </Pressable>
             </View>
 
-            {/* 3. Status Category */}
             <View className="gap-2.5 border-b border-border/50 py-3.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1372,7 +1457,6 @@ function BoardWorkspace({
               </View>
             </View>
 
-            {/* 4. Priority */}
             <View className="gap-2.5 border-b border-border/50 py-3.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1428,7 +1512,6 @@ function BoardWorkspace({
               </View>
             </View>
 
-            {/* 5. Tags */}
             <View className="gap-2.5 py-3.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1515,7 +1598,6 @@ function BoardWorkspace({
         </DialogContent>
       </Dialog>
 
-      {/* Bottom-Sheet Assignee Picker */}
       <Dialog
         open={assigneeSheetOpen}
         onOpenChange={(open) => {
@@ -1755,7 +1837,7 @@ function BoardWorkspace({
                 ))}
               </View>
 
-              {board?.my_role === "owner" ? (
+                            {board?.my_role === "owner" ? (
                 <View className="gap-3 border-t border-border/70 pt-3.5">
                   <View className="flex-row items-center gap-2.5">
                     <View className="size-8 items-center justify-center rounded-xl bg-pastel-warning">
@@ -1769,7 +1851,7 @@ function BoardWorkspace({
                       <Text className="text-sm font-bold text-foreground">
                         Transfer ownership
                       </Text>
-                                            <Text className="text-xs text-muted-foreground">
+                      <Text className="text-xs text-muted-foreground">
                         Hand over full board control to another member
                       </Text>
                     </View>

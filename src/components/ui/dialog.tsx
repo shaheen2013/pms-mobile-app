@@ -6,7 +6,6 @@ import * as DialogPrimitive from "@rn-primitives/dialog";
 import { X } from "lucide-react-native";
 import * as React from "react";
 import {
-  PanResponder,
   Platform,
   ScrollView as RNScrollView,
   StyleSheet,
@@ -23,6 +22,8 @@ import {
   type ViewProps,
 } from "react-native";
 import {
+  Gesture,
+  GestureDetector,
   GestureHandlerRootView,
   ScrollView as GestureScrollView,
 } from "react-native-gesture-handler";
@@ -400,49 +401,49 @@ function DialogOverlay({
     <FullWindowOverlay>
       <OverlayRoot {...overlayRootProps}>
         <SheetMetricsContext.Provider value={metrics}>
-        <View
-          onLayout={handleOverlayLayout}
-          className={cn(
-            "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center p-4",
-            Platform.select({
-              web: "fixed",
-            }),
-            className,
-          )}
-          style={
-            variant === "sheet" && effectiveKeyboardOffset > 0
-              ? { paddingBottom: effectiveKeyboardOffset }
-              : undefined
-          }
-        >
-          <DialogPrimitive.Overlay
+          <View
+            onLayout={handleOverlayLayout}
             className={cn(
-              "absolute inset-0 bg-black/45",
+              "absolute bottom-0 left-0 right-0 top-0 flex items-center justify-center p-4",
               Platform.select({
-                web: "animate-in fade-in-0 cursor-default",
+                web: "fixed",
               }),
+              className,
             )}
-            onPress={Platform.select({
-              web: onOverlayPress,
-              native: () => onOpenChange(false),
-            })}
-            {...props}
-          />
-
-          <NativeOnlyAnimatedView
             style={
-              variant === "sheet"
-                ? { maxHeight: sheetMaxHeight, flexShrink: 1, width: "100%" }
+              variant === "sheet" && effectiveKeyboardOffset > 0
+                ? { paddingBottom: effectiveKeyboardOffset }
                 : undefined
             }
-            className={cn("w-full items-center", contentContainerClassName)}
-            entering={contentEntering}
-            exiting={contentExiting}
           >
-            {children}
-          </NativeOnlyAnimatedView>
-        </View>
-      </SheetMetricsContext.Provider>
+            <DialogPrimitive.Overlay
+              className={cn(
+                "absolute inset-0 bg-black/45",
+                Platform.select({
+                  web: "animate-in fade-in-0 cursor-default",
+                }),
+              )}
+              onPress={Platform.select({
+                web: onOverlayPress,
+                native: () => onOpenChange(false),
+              })}
+              {...props}
+            />
+
+            <NativeOnlyAnimatedView
+              style={
+                variant === "sheet"
+                  ? { maxHeight: sheetMaxHeight, flexShrink: 1, width: "100%" }
+                  : undefined
+              }
+              className={cn("w-full items-center", contentContainerClassName)}
+              entering={contentEntering}
+              exiting={contentExiting}
+            >
+              {children}
+            </NativeOnlyAnimatedView>
+          </View>
+        </SheetMetricsContext.Provider>
       </OverlayRoot>
     </FullWindowOverlay>
   );
@@ -519,7 +520,7 @@ function DialogSheetContentInner({
   React.useEffect(() => {
     if (dismissAttempt === 0 || !open) return;
     const timer = setTimeout(() => {
-      dragY.set(withSpring(0, { damping: 18, stiffness: 220 }));
+      dragY.set(withSpring(0, { damping: 20, stiffness: 260 }));
     }, 80);
     return () => clearTimeout(timer);
   }, [dismissAttempt, open, dragY]);
@@ -533,41 +534,39 @@ function DialogSheetContentInner({
     transform: [{ translateY: dragY.value }],
   }));
 
-  const panResponder = React.useMemo(
+  const panGesture = React.useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_evt, gestureState) => {
-          if (variant !== "sheet") return false;
-          return (
-            gestureState.dy > 4 &&
-            Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
-          );
-        },
-        onPanResponderMove: (_evt, gestureState) => {
-          dragY.set(gestureState.dy > 0 ? gestureState.dy : 0);
-        },
-        onPanResponderRelease: (_evt, gestureState) => {
-          if (gestureState.dy > 80 || gestureState.vy > 0.6) {
-            dragY.set(
-              withTiming(
-                windowHeight,
-                { duration: 190, easing: Easing.out(Easing.cubic) },
-                (finished) => {
-                  if (finished) {
-                    runOnJS(attemptClose)();
-                  }
-                },
-              ),
+      Gesture.Pan()
+        .enabled(variant === "sheet")
+        .activeOffsetY(8)
+        .failOffsetY(-8)
+        .failOffsetX([-24, 24])
+        .onUpdate((event) => {
+          "worklet";
+          dragY.value = event.translationY > 0 ? event.translationY : 0;
+        })
+        .onEnd((event) => {
+          "worklet";
+          if (event.translationY > 70 || event.velocityY > 500) {
+            dragY.value = withTiming(
+              windowHeight,
+              { duration: 200, easing: Easing.out(Easing.cubic) },
+              (finished) => {
+                if (finished) {
+                  runOnJS(attemptClose)();
+                }
+              },
             );
           } else {
-            dragY.set(withSpring(0, { damping: 18, stiffness: 220 }));
+            dragY.value = withSpring(0, { damping: 20, stiffness: 260 });
           }
-        },
-        onPanResponderTerminate: () => {
-          dragY.set(withSpring(0, { damping: 18, stiffness: 220 }));
-        },
-      }),
+        })
+        .onFinalize((_event, success) => {
+          "worklet";
+          if (!success && dragY.value > 0 && dragY.value < windowHeight) {
+            dragY.value = withSpring(0, { damping: 20, stiffness: 260 });
+          }
+        }),
     [attemptClose, dragY, variant, windowHeight],
   );
 
@@ -593,58 +592,67 @@ function DialogSheetContentInner({
         }
         {...props}
       >
-        <Animated.View
-          className={cn(
-            "bg-background border-border z-50 flex w-full flex-col gap-4 border shadow-lg shadow-black/5",
-            variant === "sheet"
-              ? "rounded-b-none rounded-t-3xl border-b-0 px-5 pt-3"
-              : "rounded-lg p-6",
-            className,
-          )}
-          style={[
-            variant === "sheet"
-              ? {
-                  maxHeight: sheetMaxHeight,
-                  flexShrink: 1,
-                  flexGrow: 0,
-                  overflow: "hidden",
-                  paddingBottom: sheetBottomPadding,
-                }
-              : null,
-            variant === "sheet" ? animatedSheetStyle : null,
-            style,
-          ]}
-        >
-          {variant === "sheet" ? (
-            <View
-              {...panResponder.panHandlers}
-              className="absolute inset-x-14 top-0 z-20 h-9 items-center justify-center"
-            />
-          ) : null}
-
-          <>{children}</>
-          {shouldRenderClose ? (
-            <DialogPrimitive.Close
-              className={cn(
-                variant === "sheet"
-                  ? "absolute right-4 top-5 z-30 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
-                  : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
-                Platform.select({
-                  web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
-                }),
-              )}
-              hitSlop={12}
-            >
-              <Icon
-                as={X}
+        <GestureDetector gesture={panGesture}>
+          <Animated.View
+            collapsable={false}
+            className={cn(
+              "bg-background border-border z-50 flex w-full flex-col gap-4 border shadow-lg shadow-black/5",
+              variant === "sheet"
+                ? "rounded-b-none rounded-t-3xl border-b-0 px-5 pt-3"
+                : "rounded-lg p-6",
+              className,
+            )}
+            style={[
+              variant === "sheet"
+                ? {
+                    maxHeight: sheetMaxHeight,
+                    flexShrink: 1,
+                    flexGrow: 0,
+                    overflow: "hidden",
+                    paddingBottom: sheetBottomPadding,
+                  }
+                : null,
+              variant === "sheet" ? animatedSheetStyle : null,
+              style,
+            ]}
+          >
+            {variant === "sheet" ? (
+              <View
+                collapsable={false}
+                pointerEvents="box-only"
+                accessibilityLabel="Drag down to close sheet"
+                style={{ backgroundColor: "transparent" }}
                 className={cn(
-                  "text-muted-foreground web:pointer-events-none size-4 shrink-0",
+                  "absolute left-0 top-0 z-20 h-14",
+                  shouldRenderClose ? "right-14" : "right-0",
                 )}
               />
-              <Text className="sr-only">Close</Text>
-            </DialogPrimitive.Close>
-          ) : null}
-        </Animated.View>
+            ) : null}
+
+            <>{children}</>
+            {shouldRenderClose ? (
+              <DialogPrimitive.Close
+                className={cn(
+                  variant === "sheet"
+                    ? "absolute right-4 top-5 z-30 size-8 items-center justify-center rounded-full bg-muted/80 active:bg-muted"
+                    : "absolute right-4 top-4 rounded opacity-70 active:opacity-100",
+                  Platform.select({
+                    web: "ring-offset-background focus:ring-ring data-[state=open]:bg-accent transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-offset-2",
+                  }),
+                )}
+                hitSlop={12}
+              >
+                <Icon
+                  as={X}
+                  className={cn(
+                    "text-muted-foreground web:pointer-events-none size-4 shrink-0",
+                  )}
+                />
+                <Text className="sr-only">Close</Text>
+              </DialogPrimitive.Close>
+            ) : null}
+          </Animated.View>
+        </GestureDetector>
       </DialogPrimitive.Content>
     </DialogSheetCloseVisibilityContext.Provider>
   );
