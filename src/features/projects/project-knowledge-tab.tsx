@@ -15,6 +15,7 @@ import { Linking, Pressable, ScrollView, View } from "react-native";
 
 import { ApiFeedback } from "@/components/ui/api-feedback";
 import { Button } from "@/components/ui/button";
+import { CommentRichText, formatCommentBody } from "@/components/ui/comment-ui";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +35,7 @@ import type {
   ProjectBriefItem,
   ProjectDocumentItem,
 } from "@/lib/api/types";
+import { hasRichTextMedia } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
 type KnowledgeFilter =
@@ -60,6 +62,48 @@ function getDocExtension(doc: ProjectDocumentItem): string {
   if (match) return match[1].toUpperCase();
   if (doc.url) return "LINK";
   return "DOC";
+}
+
+/** One-line plain text for a field saved as BlockNote JSON or plain text. */
+function previewText(raw?: string | null): string {
+  return formatCommentBody(raw).replace(/\s+/g, " ");
+}
+
+/** First value with something to show; an empty BlockNote document has none. */
+function firstWithContent(
+  ...values: (string | null | undefined)[]
+): string | undefined {
+  return (
+    values.find((value) => previewText(value) || hasRichTextMedia(value)) ??
+    undefined
+  );
+}
+
+function briefTitle(b: ProjectBriefItem): string {
+  return (
+    b.question_label ||
+    previewText(b.question) ||
+    b.title ||
+    b.section ||
+    `Brief #${b.id}`
+  );
+}
+
+function discoveryTitle(d: DiscoveryLogItem): string {
+  return previewText(d.question) || d.title || `Discovery #${d.id}`;
+}
+
+function KnowledgeRichText({
+  raw,
+  emptyText,
+}: {
+  raw?: string;
+  emptyText: string;
+}) {
+  if (!raw) {
+    return <Text className="text-sm leading-6 text-foreground">{emptyText}</Text>;
+  }
+  return <CommentRichText raw={raw} textClassName="leading-6" />;
 }
 
 export function ProjectKnowledgeTab({
@@ -97,7 +141,7 @@ export function ProjectKnowledgeTab({
     () =>
       briefs.filter((b) => {
         if (!q) return true;
-        return `${b.question ?? ""} ${b.question_label ?? ""} ${b.answer ?? ""} ${b.title ?? ""} ${b.section ?? ""} ${b.content ?? ""} ${b.description ?? ""}`
+        return `${previewText(b.question)} ${b.question_label ?? ""} ${previewText(b.answer)} ${b.title ?? ""} ${b.section ?? ""} ${previewText(b.content)} ${previewText(b.description)}`
           .toLowerCase()
           .includes(q);
       }),
@@ -108,7 +152,7 @@ export function ProjectKnowledgeTab({
     () =>
       discovery.filter((d) => {
         if (!q) return true;
-        return `${d.question ?? ""} ${d.finding ?? ""} ${d.status_display ?? ""} ${d.milestone_name ?? ""} ${d.sprint_name ?? ""} ${d.title ?? ""} ${d.status ?? ""} ${d.findings ?? ""} ${d.summary ?? ""} ${d.description ?? ""}`
+        return `${previewText(d.question)} ${previewText(d.finding)} ${d.status_display ?? ""} ${d.milestone_name ?? ""} ${d.sprint_name ?? ""} ${d.title ?? ""} ${d.status ?? ""} ${previewText(d.findings)} ${previewText(d.summary)} ${previewText(d.description)}`
           .toLowerCase()
           .includes(q);
       }),
@@ -283,19 +327,16 @@ export function ProjectKnowledgeTab({
           items={filteredBriefs}
           renderItem={(b) => ({
             id: b.id,
-            title:
-              b.question_label ||
-              b.question ||
-              b.title ||
-              b.section ||
-              `Brief #${b.id}`,
+            title: briefTitle(b),
             subtitle:
-              b.answer ||
+              previewText(b.answer) ||
               (b.updated_at
                 ? `Updated ${formatRelativeTimeAgo(b.updated_at)}`
                 : b.created_at
                   ? `Added ${formatRelativeTimeAgo(b.created_at)}`
-                  : b.content || b.description || "Product brief"),
+                  : previewText(b.content) ||
+                    previewText(b.description) ||
+                    "Product brief"),
             badge: (
               <View className="size-9 items-center justify-center rounded-xl bg-pastel-info">
                 <Icon as={FileText} size={16} className="text-primary" />
@@ -321,12 +362,12 @@ export function ProjectKnowledgeTab({
           items={filteredDiscovery}
           renderItem={(d) => ({
             id: d.id,
-            title: d.question || d.title || `Discovery #${d.id}`,
+            title: discoveryTitle(d),
             subtitle:
-              d.finding ||
-              d.findings ||
-              d.summary ||
-              d.description ||
+              previewText(d.finding) ||
+              previewText(d.findings) ||
+              previewText(d.summary) ||
+              previewText(d.description) ||
               (d.milestone_name
                 ? `${d.milestone_name}${d.status_display ? ` · ${d.status_display}` : ""}`
                 : d.created_at
@@ -560,24 +601,23 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
             Product Brief
           </Text>
           <DialogTitle className="mt-0.5 text-lg font-bold text-foreground">
-            {b.question_label ||
-              b.question ||
-              b.title ||
-              b.section ||
-              `Brief #${b.id}`}
+            {briefTitle(b)}
           </DialogTitle>
+          {b.question_label && previewText(b.question) ? (
+            <Text className="mt-0.5 text-sm text-muted-foreground">
+              {previewText(b.question)}
+            </Text>
+          ) : null}
           {b.updated_at ? (
             <Text className="mt-1 text-xs text-muted-foreground">
               Updated {formatRelativeTimeAgo(b.updated_at)}
             </Text>
           ) : null}
         </View>
-        <Text className="text-sm leading-6 text-foreground">
-          {b.answer ||
-            b.content ||
-            b.description ||
-            "No detailed content provided."}
-        </Text>
+        <KnowledgeRichText
+          raw={firstWithContent(b.answer, b.content, b.description)}
+          emptyText="No detailed content provided."
+        />
       </ScrollView>
     );
   }
@@ -596,7 +636,7 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
             Discovery Log
           </Text>
           <DialogTitle className="mt-0.5 text-lg font-bold text-foreground">
-            {d.question || d.title || `Discovery #${d.id}`}
+            {discoveryTitle(d)}
           </DialogTitle>
           {d.milestone_name || d.created_at || d.status_display || d.status ? (
             <Text className="mt-1 text-xs text-muted-foreground">
@@ -611,13 +651,15 @@ function KnowledgeDetailContent({ detail }: { detail: KnowledgeDetailItem }) {
             </Text>
           ) : null}
         </View>
-        <Text className="text-sm leading-6 text-foreground">
-          {d.finding ||
-            d.findings ||
-            d.summary ||
-            d.description ||
-            "No findings recorded."}
-        </Text>
+        <KnowledgeRichText
+          raw={firstWithContent(
+            d.finding,
+            d.findings,
+            d.summary,
+            d.description,
+          )}
+          emptyText="No findings recorded."
+        />
       </ScrollView>
     );
   }
